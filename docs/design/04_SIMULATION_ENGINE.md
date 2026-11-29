@@ -168,6 +168,28 @@ MoveDecision:
 
 部分許可が出た場合、残りIDを待機群へ分割。待機群は`CapacityReleased`等を購読し、解除時刻に同じ境界で再評価する。
 
+### 4.5.1 境界判定の実装契約（#64、実装済み）
+
+実装: `process` の `MoveRequest`、`MoveDecision`、`MoveState`、`EntityPlacement`、`WaitReason`、`BoundaryResolver`、`CapacityLedger`。
+
+- **判定は副作用を持たない。** `BoundaryResolver.decide` は入力の写し（対象の所属・State・版）、台帳の読み取り、信号の値から結果を返す。台帳や個体の状態は変えない。
+- **判定の順序:** 対象IDを昇順に処理する。同じ入力は常に同じ結果になる。
+- **結果の振り分け（先に当てはまったものを採用）:**
+
+| 条件 | 結果 |
+| --- | --- |
+| 個体が存在しない、所属区間が境界の出発区間と一致しない、版が要求の期待版と異なる | Invalid |
+| 個体が `ON_SEGMENT`（境界の手前ではない） | Transition（`WAITING_AT_BOUNDARY` へ） |
+| 信号が赤 | Wait（`SIGNAL_RED`） |
+| 競合領域が他の通行者に占有されている | Wait（`CONFLICT_ZONE_BUSY`） |
+| 残りの空き数が0 | Wait（`CAPACITY_FULL`） |
+| 上記に当てはまらない | Allowed。残りの空き数を1減らす |
+
+- **部分許可:** 空き数の範囲で承認し、超えた分は `CAPACITY_FULL` で待機させる。承認の数は台帳の空きを超えない。
+- **相互排他の検査:** `MoveDecision` は、四つの集合が重ならず、和が要求IDと一致しないと作れない。
+- **台帳の確定:** `CapacityLedger.admit` は空きと競合領域を検査してから、占有数と競合領域の占有者数をまとめて増やす。失敗時は何も変えない。退出は `leave` で解放する。
+- **未対応:** 経路の版（routeRevision）の検査、`WaitKey` による待機の購読と再評価（4.6）、同時刻の処理順（EventQueue との接続）は後続で扱う。
+
 ## 4.6 待機群の購読と取りこぼし防止
 
 `WaitKey(targetId, reason, conditionRevision)`に対してID集団/待機順を登録する。
