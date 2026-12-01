@@ -1,0 +1,104 @@
+package com.tomiya.citybuilder.process
+
+import com.tomiya.citybuilder.shared.EntityId
+import com.tomiya.citybuilder.shared.EntityRecord
+import com.tomiya.citybuilder.shared.EventRecord
+import com.tomiya.citybuilder.shared.WorldSnapshot
+
+/*
+{
+  "責務": { "WorldSnapshotter": "論理時刻・集団登録・イベントキューの三つを、セーブ用の値へ書き出し、そこから復元する" },
+  "フィールド": {},
+  "処理": [
+    "時刻・個体・イベントキューを読み取って保存用の値を作る",
+    "保存用の値から三つの状態を作り直す",
+    "復元後に派生索引と正規状態の一致を検査する"
+  ],
+  "副作用": {},
+  "補足": ["セーブ境界（イベント処理の完了点）でだけ呼ぶ", "Dataは形式変換だけを行い、ここでは保存形式を扱わない"]
+}
+*/
+class WorldSnapshotter {
+
+    /*
+    {
+      "責務": { "capture": "現在の状態を保存用の値へ書き出す。状態は変えない" },
+      "処理": [
+        "個体の移動条件をID昇順で書き出す",
+        "イベントキューの状態を書き出す",
+        "イベントの内容が64bit整数であることを確認する"
+      ],
+      "引数": {
+        "clock": "論理時刻",
+        "registry": "集団登録（正規状態）",
+        "queue": "イベントキュー"
+      },
+      "戻り値": { "snapshot": "保存用の値" },
+      "エラー": { "IllegalArgumentException": "イベントの内容が64bit整数でない" }
+    }
+    */
+    fun capture(clock: SimulationClock, registry: GroupRegistry, queue: EventQueue): WorldSnapshot {
+        val entities = registry.allIds().sortedBy { it.raw }.map { id ->
+            val key = registry.keyOf(id) ?: throw IllegalStateException("正規状態に無い個体があります: ${id.raw}")
+            EntityRecord(id.raw, key.segmentId, key.nextBoundaryId, key.travelModelRevision)
+        }
+        val state = queue.exportState()
+        return WorldSnapshot(
+            tick = clock.tick,
+            entities = entities,
+            nextSequence = state.nextSequence,
+            lastPopped = state.lastPopped?.let { toRecord(it) },
+            instantPopCount = state.eventsAtLastInstant,
+            events = state.events.map { toRecord(it) },
+        )
+    }
+
+    /*
+    {
+      "責務": { "restore": "保存用の値から時刻・集団登録・イベントキューを作り直す" },
+      "処理": [
+        "個体を登録して集団登録を作る",
+        "イベントを復元する",
+        "時刻を設定する",
+        "集団登録と正規状態の一致を検査する"
+      ],
+      "引数": { "snapshot": "保存用の値" },
+      "戻り値": { "world": "復元された時刻・集団登録・イベントキュー" },
+      "エラー": { "IllegalArgumentException": "個体IDの重複、イベントの矛盾、時刻の不整合" }
+    }
+    */
+    fun restore(snapshot: WorldSnapshot): RestoredWorld {
+        val clock = SimulationClock(snapshot.tick)
+        val registry = GroupRegistry()
+        snapshot.entities.forEach { record ->
+            registry.register(EntityId(record.id), GroupKey(record.segmentId, record.nextBoundaryId, record.travelModelRevision))
+        }
+        // 復元後の状態が正規状態と一致しなければ、以降の再現性が保証できないため拒否する
+        check(registry.isConsistent()) { "復元した集団登録が正規状態と一致しません" }
+        val queue = EventQueue.fromState(
+            EventQueueState(
+                events = snapshot.events.map { toEvent(it) },
+                nextSequence = snapshot.nextSequence,
+                lastPopped = snapshot.lastPopped?.let { toEvent(it) },
+                eventsAtLastInstant = snapshot.instantPopCount,
+            ),
+        )
+        return RestoredWorld(clock, registry, queue)
+    }
+
+    // 復元した三つの状態をまとめて返す値
+    data class RestoredWorld(val clock: SimulationClock, val registry: GroupRegistry, val queue: EventQueue)
+
+    // イベントを保存用の値へ変換する（内容は64bit整数に限る）
+    private fun toRecord(event: ScheduledEvent): EventRecord {
+        val payload = event.payload as? Long ?: throw IllegalArgumentException("保存できるのは64bit整数の内容だけです")
+        return EventRecord(event.scheduledAtMs, event.microRound, event.phase.order, event.stableSequence, payload)
+    }
+
+    // 保存用の値からイベントを作り直す
+    private fun toEvent(record: EventRecord): ScheduledEvent {
+        val phase = EventPhase.entries.firstOrNull { it.order == record.phaseOrder }
+            ?: throw IllegalArgumentException("未知の位相です: ${record.phaseOrder}")
+        return ScheduledEvent(record.scheduledAtMs, record.microRound, phase, record.stableSequence, record.payload)
+    }
+}

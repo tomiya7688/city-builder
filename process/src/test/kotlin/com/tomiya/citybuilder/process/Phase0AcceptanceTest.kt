@@ -153,8 +153,70 @@ class Phase0AcceptanceTest {
 
     // C10: 同時刻のイベント中に停止・保存・ロードしても、完了した境界から同じ順序・状態で再開する
     @Test
-    @Disabled("未実装: 状態の直列化と復元（#59 再現性/保存の基礎）")
-    fun c10SaveAndLoadResumesIdentically() {}
+    fun c10SaveAndLoadResumesIdentically() {
+        val uninterrupted = c10Play(World.fresh(), stopAfter = null)
+        // 同時刻（3000ms）の二つ目のイベントを処理した直後で止める（同時刻の途中の位置）
+        val saved = c10Play(World.fresh(), stopAfter = 4).snapshot!!
+        // 保存した値から作り直し、残りを続ける
+        val restored = WorldSnapshotter().restore(saved)
+        val resumed = c10Play(World(restored.clock, restored.registry, restored.queue), stopAfter = null)
+        // 中断しない場合と、順序・最終状態・時刻が一致する
+        assertEquals(uninterrupted.trace.drop(4), resumed.trace)
+        assertEquals(uninterrupted.fingerprint, resumed.fingerprint)
+        assertEquals(uninterrupted.tick, resumed.tick)
+    }
+
+    // 初期状態を作る最小の世界（時計・集団・イベントキュー）
+    private class World(
+        val clock: SimulationClock,
+        val registry: GroupRegistry,
+        val queue: EventQueue,
+    ) {
+        companion object {
+            // 20人を区間1に置き、5秒ごとのイベントと、3秒の同時刻の二つのイベントを積む
+            fun fresh(): World {
+                val registry = GroupRegistry()
+                (1L..20L).forEach { registry.register(EntityId(it), GroupKey(1L, 0L, 1L)) }
+                val queue = EventQueue()
+                (1L..5L).forEach { queue.schedule(it * 1000L, 0, EventPhase.MOVE_COMPLETE, it) }
+                queue.schedule(3_000L, 0, EventPhase.CONDITION, 100L)
+                queue.schedule(3_000L, 0, EventPhase.BOUNDARY, 200L)
+                return World(SimulationClock(), registry, queue)
+            }
+        }
+    }
+
+    // 途中停止の結果（停止時の保存値があれば含む）
+    private class C10Result(
+        val trace: List<String>,
+        val fingerprint: String,
+        val tick: Long,
+        val snapshot: com.tomiya.citybuilder.shared.WorldSnapshot?,
+    )
+
+    // イベントを順に処理する。各イベントは順序を反映する移動を行い、指定数で止めて保存値を返す
+    private fun c10Play(world: World, stopAfter: Int?): C10Result {
+        val trace = mutableListOf<String>()
+        var popped = 0
+        var snapshot: com.tomiya.citybuilder.shared.WorldSnapshot? = null
+        while (true) {
+            val event = world.queue.popNext() ?: break
+            world.clock.advanceTo(event.scheduledAtMs)
+            popped++
+            trace.add("${event.scheduledAtMs}/${event.phase}/${event.stableSequence}/${event.payload}")
+            // 順序に依存する移動: 区間1の先頭2人を、内容に応じた区間へ移す
+            val movers = world.registry.allIds().filter { world.registry.keyOf(it)?.segmentId == 1L }
+                .sortedBy { it.raw }.take(2)
+            val target = (event.payload as Long) % 3 + 2
+            world.registry.transfer(movers, GroupKey(target, 0L, 1L))
+            if (popped == stopAfter) {
+                // セーブ境界: 処理の完了点でだけ保存する
+                snapshot = WorldSnapshotter().capture(world.clock, world.registry, world.queue)
+                break
+            }
+        }
+        return C10Result(trace, WorldFingerprint().compute(world.registry, world.clock.tick), world.clock.tick, snapshot)
+    }
 
     // 要求を作る補助（ID集合と境界から一回分の要求を作る）
     private fun request(requestId: Long, ids: Set<EntityId>, boundary: Boundary): MoveRequest =

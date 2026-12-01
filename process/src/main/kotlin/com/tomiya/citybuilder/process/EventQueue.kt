@@ -160,7 +160,64 @@ class EventQueue(
         canceledSequences.clear()
     }
 
+    /*
+    {
+      "責務": { "exportState": "境界（イベント取出し後）の未取出しイベントと採番状態を、保存用の値として返す" },
+      "処理": [
+        "取消し済みを除いた未取出しイベントを順序どおりに集める",
+        "採番の次の値と直前に取り出した情報を添える"
+      ],
+      "戻り値": { "state": "復元に必要な全状態" },
+      "補足": ["取消し済みのイベントは保存しない（復元後は存在しない扱い）"]
+    }
+    */
+    fun exportState(): EventQueueState {
+        // 取消し済み以外を順序どおりに並べる（ヒープの内部配列の順には依存しない）
+        val live = heap.filter { pendingSequences.contains(it.stableSequence) }.sorted()
+        return EventQueueState(live, nextSequence, lastPopped, eventsAtLastInstant)
+    }
+
     companion object {
+        /*
+        {
+          "責務": { "fromState": "保存された状態からイベントキューを復元する" },
+          "処理": [
+            "未取出しイベントの安定順序番号が重複しないか検査する",
+            "採番の次の値より小さいか検査する",
+            "直前に取り出した順序より後か検査する",
+            "状態を設定したキューを作る"
+          ],
+          "引数": {
+            "state": "保存されていた状態",
+            "maxEventsPerInstant": "同一時刻に取り出せる上限"
+          },
+          "戻り値": { "queue": "復元されたキュー" },
+          "エラー": { "IllegalArgumentException": "番号の重複・採番との不整合・直前の取出しと矛盾する予約" }
+        }
+        */
+        fun fromState(
+            state: EventQueueState,
+            maxEventsPerInstant: Int = DEFAULT_MAX_EVENTS_PER_INSTANT,
+        ): EventQueue {
+            val queue = EventQueue(maxEventsPerInstant)
+            // 安定順序番号の重複は、取出し順を決められなくなるため拒否する
+            require(state.events.map { it.stableSequence }.toSet().size == state.events.size) {
+                "安定順序番号が重複しています"
+            }
+            state.events.forEach { event ->
+                require(event.stableSequence < state.nextSequence) { "採番の次の値と矛盾する番号です: ${event.stableSequence}" }
+                state.lastPopped?.let { last ->
+                    require(event > last) { "直前に取り出した順序より前の予約があります" }
+                }
+                queue.heap.add(event)
+                queue.pendingSequences.add(event.stableSequence)
+            }
+            queue.nextSequence = state.nextSequence
+            queue.lastPopped = state.lastPopped
+            queue.eventsAtLastInstant = state.eventsAtLastInstant
+            return queue
+        }
+
         // 同一時刻に取り出せる既定の上限（仮置き。計測後に決める）
         const val DEFAULT_MAX_EVENTS_PER_INSTANT = 100_000
         // これ未満の取消し件数では再構築しない（小さな再構築の繰り返しを避ける）
