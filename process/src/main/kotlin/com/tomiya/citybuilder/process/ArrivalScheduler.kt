@@ -89,6 +89,20 @@ class ArrivalScheduler(private val queue: EventQueue) {
 
     /*
     {
+      "責務": { "cancel": "個体の到達予約を取り消して外す（経路の変更で旧い到達を使わないため）" },
+      "処理": ["予約の有無を確認する", "キューの予約を取り消す", "個体の予約を外す"],
+      "引数": { "id": "個体ID" },
+      "戻り値": { "canceled": "予約を取り消したらtrue。予約が無ければfalse" },
+      "副作用": { "queue": "予約を取り消す", "entries": "個体の予約を外す" }
+    }
+    */
+    fun cancel(id: EntityId): Boolean {
+        val current = entries.remove(id) ?: return false
+        return queue.cancel(current.token)
+    }
+
+    /*
+    {
       "責務": { "predictionOf": "個体の現在の予測を返す" },
       "処理": ["予約の一覧から引く"],
       "引数": { "id": "個体ID" },

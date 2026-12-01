@@ -3,6 +3,8 @@ package com.tomiya.citybuilder.process
 import com.tomiya.citybuilder.shared.EntityId
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
@@ -143,8 +145,39 @@ class Phase0AcceptanceTest {
 
     // C08: 交差点を閉鎖・迂回する。閉鎖経路の旧予約を採用せず、IDが消えない
     @Test
-    @Disabled("未実装: 経路の版（routeRevision）と経路再探索（RoutePlanner）")
-    fun c08ClosureDropsOldRouteButKeepsIds() {}
+    fun c08ClosureDropsOldRouteButKeepsIds() {
+        // 歩道A→横断X→歩道B と、迂回の歩道A→横断Y→歩道B
+        val a = Segment(SegmentId(1L), 10_000L, capacity = 50)
+        val x = Segment(SegmentId(2L), 12_000L, capacity = 20)
+        val y = Segment(SegmentId(3L), 12_000L, capacity = 20)
+        val b = Segment(SegmentId(4L), 10_000L, capacity = 50)
+        val b1 = Boundary(BoundaryId(1L), a.id, x.id, null)
+        val closedBoundary = Boundary(BoundaryId(2L), x.id, b.id, null)
+        val b3 = Boundary(BoundaryId(3L), a.id, y.id, null)
+        val b4 = Boundary(BoundaryId(4L), y.id, b.id, null)
+        val graph = TrafficGraph.create(listOf(a, x, y, b), listOf(b1, closedBoundary, b3, b4), emptySet())
+        val registry = GroupRegistry()
+        val queue = EventQueue()
+        val scheduler = ArrivalScheduler(queue)
+        val table = TripRouteTable()
+        // 横断Xを渡る途中の個体（旧い到達は X→B の終端）
+        registry.register(EntityId(1L), GroupKey(x.id.raw, closedBoundary.id.raw, 0L))
+        table.assign(EntityId(1L), TripRoute(b.id, 0L, listOf(closedBoundary)))
+        scheduler.start(EntityId(1L), TravelPrediction(x.lengthMm, 0L, 0L, 1_000L))
+        // 歩道A上の個体は迂回できる
+        registry.register(EntityId(2L), GroupKey(a.id.raw, b1.id.raw, 0L))
+        table.assign(EntityId(2L), TripRoute(b.id, 0L, listOf(b1, closedBoundary)))
+        scheduler.start(EntityId(2L), TravelPrediction(a.lengthMm, 0L, 0L, 1_000L))
+        val result = table.close(closedBoundary, graph, registry, scheduler)
+        // 閉鎖経路の旧予約は採用されない（取り出されるのは新しい到達だけ、ここでは無し）
+        assertNull(scheduler.popNextArrival())
+        // 歩道A上の個体は迂回の経路になり、横断Xの個体は待機として残る。IDは2人とも残る
+        assertEquals(setOf(EntityId(2L)), result.rerouted)
+        assertEquals(setOf(EntityId(1L)), result.stranded)
+        assertEquals(listOf(b3, b4), table.routeOf(EntityId(2L))?.boundaries)
+        assertEquals(2, registry.allIds().size)
+        assertTrue(registry.isConsistent())
+    }
 
     // C09: カメラ0回と100回で同じ入力を実行し、正規状態のハッシュと最終到着が一致する（縮小版は VisibilitySeparationTest で確認済み）
     @Test
