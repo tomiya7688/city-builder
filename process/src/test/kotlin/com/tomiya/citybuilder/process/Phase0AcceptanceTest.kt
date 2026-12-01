@@ -116,13 +116,30 @@ class Phase0AcceptanceTest {
 
     // C06: t=2 で12秒到着予測を8秒へ短縮する。条件変更時に位置を再アンカーし、早いイベントを予約する
     @Test
-    @Disabled("未実装: 予測の再アンカーと早着の再予約（RUNTIME_PROTOCOL §5、#65 相当の後続作業）")
-    fun c06SpeedUpReanchorsArrival() {}
+    fun c06SpeedUpReanchorsArrival() {
+        val queue = EventQueue()
+        val scheduler = ArrivalScheduler(queue)
+        val id = EntityId(1L)
+        // 18000mm を 1500mm/s で進む（到達12秒）
+        scheduler.start(id, TravelPrediction(18_000L, 0L, 0L, 1_500L))
+        // t=2s で 2500mm/s に変える。残り15000mm は6秒なので到達は8秒
+        assertEquals(8_000L, scheduler.reanchor(id, 2_000L, 2_500L))
+        assertEquals(id to 8_000L, scheduler.popNextArrival())
+    }
 
     // C07: t=2 で8秒到着予測を12秒へ延長する。旧イベントを失効させ、誤到着させない
     @Test
-    @Disabled("未実装: 旧予約の失効（EventQueue の取消しは実装済みだが、予測の再計算と接続していない）")
-    fun c07SlowDownInvalidatesOldArrival() {}
+    fun c07SlowDownInvalidatesOldArrival() {
+        val queue = EventQueue()
+        val scheduler = ArrivalScheduler(queue)
+        val id = EntityId(1L)
+        // 12000mm を 1500mm/s で進む（到達8秒）
+        scheduler.start(id, TravelPrediction(12_000L, 0L, 0L, 1_500L))
+        // t=2s で 900mm/s に変える。残り9000mm は10秒なので到達は12秒。旧8秒の予約は発火しない
+        assertEquals(12_000L, scheduler.reanchor(id, 2_000L, 900L))
+        assertEquals(id to 12_000L, scheduler.popNextArrival())
+        assertEquals(null, scheduler.popNextArrival())
+    }
 
     // C08: 交差点を閉鎖・迂回する。閉鎖経路の旧予約を採用せず、IDが消えない
     @Test

@@ -78,8 +78,8 @@
 | C03 | 容量100に1000IDが要求。部分許可と再要求で全IDが保存 | 合格 | `Phase0AcceptanceTest.c03` |
 | C04 | t=7 の青と進入が同時刻。青を先に確定して判定 | 合格 | `Phase0AcceptanceTest.c04` |
 | C05 | 横断中に赤。車は競合領域が空くまで待つ | 合格 | `Phase0AcceptanceTest.c05` |
-| C06 | 到着予測の短縮（再アンカー） | 未実装 | 予測の再計算と接続していない |
-| C07 | 到着予測の延長（旧予約の失効） | 未実装 | 取消しは実装済み。予測との接続が未実装 |
+| C06 | 到着予測の短縮（再アンカー） | 合格 | `Phase0AcceptanceTest.c06`、`TravelPredictionTest`。18000mm・1500mm/s を t=2s で 2500mm/s に変え、到達 8s |
+| C07 | 到着予測の延長（旧予約の失効） | 合格 | `Phase0AcceptanceTest.c07`。12000mm・1500mm/s を t=2s で 900mm/s に変え、旧 8s の予約は発火しない |
 | C08 | 交差点の閉鎖と迂回（経路の版） | 未実装 | 経路の版と再探索が未実装 |
 | C09 | カメラ操作の有無で正規ハッシュが一致 | 縮小版で合格 | `VisibilitySeparationTest.cameraMovesDoNotChangeLogicalResult`。最終到着を含む本来の条件は C06〜C08 後 |
 | C10 | 停止・保存・ロードで同じ順序・状態 | 未実装 | 状態の直列化と復元が未実装（#59） |
