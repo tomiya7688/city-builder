@@ -17,6 +17,7 @@ private const val STRESS_SEED = 20261202L
 private const val SHARED_SPREAD_MS = 9_000L
 private const val BRANCHING_SPREAD_MS = 100_000_000L
 private const val REANCHOR_ROUNDS = 3
+private const val STRESS_REPEATS = 3
 
 /*
 {
@@ -34,23 +35,37 @@ private const val REANCHOR_ROUNDS = 3
 fun runStress(sizes: List<Int>) {
     val rt = Runtime.getRuntime()
     println("stress-env: java=${System.getProperty("java.version")} cpus=${rt.availableProcessors()} maxHeapMb=${rt.maxMemory() / (1024 * 1024)}")
-    println("stress-cond: seed=$STRESS_SEED sharedSpreadMs=$SHARED_SPREAD_MS branchingSpreadMs=$BRANCHING_SPREAD_MS reanchorRounds=$REANCHOR_ROUNDS")
+    println("stress-cond: seed=$STRESS_SEED sharedSpreadMs=$SHARED_SPREAD_MS branchingSpreadMs=$BRANCHING_SPREAD_MS reanchorRounds=$REANCHOR_ROUNDS repeats=$STRESS_REPEATS (median)")
     // 温め
     stressBranching(10_000, BRANCHING_SPREAD_MS)
+    stressReanchor(10_000)
     sizes.forEach { n ->
-        val seqShared = stressBranching(n, SHARED_SPREAD_MS, batch = false)
-        val batchShared = stressBranching(n, SHARED_SPREAD_MS, batch = true)
-        val seqBranch = stressBranching(n, BRANCHING_SPREAD_MS, batch = false)
-        val batchBranch = stressBranching(n, BRANCHING_SPREAD_MS, batch = true)
-        check(seqShared.fingerprint == batchShared.fingerprint && seqBranch.fingerprint == batchBranch.fingerprint) {
+        val sharedSeq = (1..STRESS_REPEATS).map { stressBranching(n, SHARED_SPREAD_MS, batch = false) }
+        val sharedBatch = (1..STRESS_REPEATS).map { stressBranching(n, SHARED_SPREAD_MS, batch = true) }
+        val branchSeq = (1..STRESS_REPEATS).map { stressBranching(n, BRANCHING_SPREAD_MS, batch = false) }
+        val branchBatch = (1..STRESS_REPEATS).map { stressBranching(n, BRANCHING_SPREAD_MS, batch = true) }
+        // 方式間で最終状態が一致しなければ比較しない
+        check(sharedSeq.first().fingerprint == sharedBatch.first().fingerprint &&
+            branchSeq.first().fingerprint == branchBatch.first().fingerprint) {
             "方式間で最終状態が一致しません（n=$n）"
         }
-        println("branch-row: spread=$SHARED_SPREAD_MS n=$n sequentialMs=${seqShared.ms} batchMs=${batchShared.ms} batchEvents=${batchShared.events}")
-        println("branch-row: spread=$BRANCHING_SPREAD_MS n=$n sequentialMs=${seqBranch.ms} batchMs=${batchBranch.ms} batchEvents=${batchBranch.events}")
-        val reanchor = stressReanchor(n)
-        println("reanchor-row: n=$n rounds=$REANCHOR_ROUNDS ms=${reanchor.ms} cancels=${reanchor.cancels} maxStored=${reanchor.maxStored} live=${reanchor.live} maxStoredPerLive=${"%.2f".format(reanchor.maxStored.toDouble() / reanchor.live)} drained=${reanchor.drained}")
+        println("branch-row: spread=$SHARED_SPREAD_MS n=$n sequentialMs=${median(sharedSeq.map { it.ms })} batchMs=${median(sharedBatch.map { it.ms })} batchEvents=${sharedBatch.first().events} sequentialRange=${range(sharedSeq.map { it.ms })} batchRange=${range(sharedBatch.map { it.ms })}")
+        println("branch-row: spread=$BRANCHING_SPREAD_MS n=$n sequentialMs=${median(branchSeq.map { it.ms })} batchMs=${median(branchBatch.map { it.ms })} batchEvents=${branchBatch.first().events} sequentialRange=${range(branchSeq.map { it.ms })} batchRange=${range(branchBatch.map { it.ms })}")
+        val reanchors = (1..STRESS_REPEATS).map { stressReanchor(n) }
+        println("reanchor-row: n=$n rounds=$REANCHOR_ROUNDS ms=${median(reanchors.map { it.ms })} range=${range(reanchors.map { it.ms })} cancels=${reanchors.first().cancels} maxStored=${reanchors.first().maxStored} live=${reanchors.first().live} maxStoredPerLive=${"%.2f".format(reanchors.first().maxStored.toDouble() / reanchors.first().live)} drained=${reanchors.first().drained}")
     }
 }
+
+// 中央値（偶数個のときは中央の二つの平均）
+private fun median(values: List<Double>): String {
+    val sorted = values.sorted()
+    val mid = sorted.size / 2
+    val value = if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2
+    return "%.1f".format(value)
+}
+
+// 最小〜最大の範囲（反復のばらつきを示す）
+private fun range(values: List<Double>): String = "%.1f-%.1f".format(values.min(), values.max())
 
 /*
 {
