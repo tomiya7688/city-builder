@@ -78,7 +78,7 @@ private fun range(values: List<Double>): String = "%.1f-%.1f".format(values.min(
   "処理": ["値を保持する"]
 }
 */
-private data class StressResult(val ms: Double, val events: Long, val fingerprint: String)
+private final data class StressResult(val ms: Double, val events: Long, val fingerprint: String)
 
 /*
 {
@@ -143,7 +143,7 @@ private fun stressBranching(n: Int, spread: Long, batch: Boolean = true): Stress
   "処理": ["値を保持する"]
 }
 */
-private data class StressReanchor(val ms: Double, val cancels: Long, val maxStored: Int, val live: Int, val drained: Int)
+private final data class StressReanchor(val ms: Double, val cancels: Long, val maxStored: Int, val live: Int, val drained: Int)
 
 /*
 {

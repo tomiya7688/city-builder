@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // TrafficGraph の構成検査と有向の到達性を確認する（TRAFFIC_VERTICAL_SLICE §1 の最小グラフ）
-class TrafficGraphTest {
+final class TrafficGraphTest {
 
     private val sidewalkA = Segment(SegmentId(1L), lengthMm = 10_000L, capacity = 50)
     private val crosswalkX = Segment(SegmentId(2L), lengthMm = 12_000L, capacity = 20)

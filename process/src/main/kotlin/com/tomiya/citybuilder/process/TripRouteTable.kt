@@ -19,7 +19,7 @@ import com.tomiya.citybuilder.shared.EntityId
   "補足": ["閉鎖で個体のIDは消さない", "経路なしの個体は、閉鎖の解除や別の処理で再探索される（本Phaseでは未実装）"]
 }
 */
-class TripRouteTable(private val planner: RoutePlanner = RoutePlanner()) {
+final class TripRouteTable(private val planner: RoutePlanner = RoutePlanner()) {
     // 個体ごとの経路。外部へは複製を返す
     private val routes = HashMap<EntityId, TripRoute>()
     // 閉鎖中の境界
@@ -116,7 +116,7 @@ class TripRouteTable(private val planner: RoutePlanner = RoutePlanner()) {
   "処理": ["値を保持する"]
 }
 */
-data class ClosureResult(
+final data class ClosureResult(
     val rerouted: Set<EntityId>,
     val stranded: Set<EntityId>,
     val cancelled: Set<EntityId>,

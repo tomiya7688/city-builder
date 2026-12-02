@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 // SaveHeader の入力検査を確認する
-class SaveHeaderTest {
+final class SaveHeaderTest {
 
     // 正しい値で生成でき、値が保持されることを確認する
     @Test

@@ -18,7 +18,7 @@ import java.security.MessageDigest
   ]
 }
 */
-class WorldFingerprint {
+final class WorldFingerprint {
 
     /*
     {

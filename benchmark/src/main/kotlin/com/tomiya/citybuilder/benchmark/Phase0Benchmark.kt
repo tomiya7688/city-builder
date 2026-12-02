@@ -64,7 +64,7 @@ fun main(args: Array<String>) {
   "処理": ["値を保持する"]
 }
 */
-private data class Measurement(val elapsedMs: Double, val gcMs: Long, val popped: Long, val fingerprint: String)
+private final data class Measurement(val elapsedMs: Double, val gcMs: Long, val popped: Long, val fingerprint: String)
 
 /*
 {

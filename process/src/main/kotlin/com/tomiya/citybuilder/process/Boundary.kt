@@ -14,7 +14,7 @@ package com.tomiya.citybuilder.process
   "補足": ["信号や容量の判定はこの値の外（後続の処理）で行う", "有向で、逆方向は別の境界として定義する"]
 }
 */
-data class Boundary(
+final data class Boundary(
     val id: BoundaryId,
     val from: SegmentId,
     val to: SegmentId,

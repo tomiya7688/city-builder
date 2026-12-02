@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 // ClockOverlayText が論理時刻を読み取って表示するだけであることを確認する
-class ClockOverlayTextTest {
+final class ClockOverlayTextTest {
 
     // 表示文字列が現在の論理時刻を反映することを確認する
     @Test

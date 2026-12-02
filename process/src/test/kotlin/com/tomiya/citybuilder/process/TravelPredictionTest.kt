@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 // TravelPrediction の到達時刻・進捗・再アンカーの計算を確認する（RUNTIME_PROTOCOL §5、CB-SDD 4.7）
-class TravelPredictionTest {
+final class TravelPredictionTest {
 
     // 到達時刻が残り距離と速度から切り上げで求まることを確認する
     @Test

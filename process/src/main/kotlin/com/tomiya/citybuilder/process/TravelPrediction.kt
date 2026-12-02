@@ -23,7 +23,7 @@ package com.tomiya.citybuilder.process
   ]
 }
 */
-data class TravelPrediction(
+final data class TravelPrediction(
     val segmentLengthMm: Long,
     val anchorAtMs: Long,
     val traveledAtAnchorMm: Long,

@@ -14,7 +14,7 @@ import com.tomiya.citybuilder.shared.EntityId
   "補足": ["外部へは可変のマップを公開しない", "集団索引はこのストアから再構築できる"]
 }
 */
-class EntityStateStore {
+final class EntityStateStore {
     // IDごとの正規の移動条件。外部から直接触らせない
     private val keyByEntity = HashMap<Long, GroupKey>()
 

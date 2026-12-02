@@ -10,7 +10,7 @@ package com.tomiya.citybuilder.process
   "補足": ["描画の時刻とは独立した論理時刻", "UIから直接書き換えさせない"]
 }
 */
-class SimulationClock(startTick: Long = 0L) {
+final class SimulationClock(startTick: Long = 0L) {
     // 論理時刻の現在値。外部からは読み取りのみ許可する
     private var currentTick: Long = startTick.also {
         require(it >= 0) { "開始時刻は 0 以上である必要があります: $it" }

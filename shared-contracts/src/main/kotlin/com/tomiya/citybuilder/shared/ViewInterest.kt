@@ -9,7 +9,7 @@ package com.tomiya.citybuilder.shared
   "補足": ["論理状態を変える情報ではない", "表示の範囲だけを決める"]
 }
 */
-data class ViewInterest(val segmentRaws: Set<Long>) {
+final data class ViewInterest(val segmentRaws: Set<Long>) {
     // 外部から渡された集合を変更されても影響が出ないように複製する
     val copiedSegments: Set<Long> = segmentRaws.toSet()
 }

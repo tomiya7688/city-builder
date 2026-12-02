@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 // EntityStateStore の登録・削除・差し替えの不変条件を確認する
-class EntityStateStoreTest {
+final class EntityStateStoreTest {
 
     private val keyA = GroupKey(1L, 10L, 1L)
     private val keyB = GroupKey(2L, 10L, 1L)

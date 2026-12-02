@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // 経路探索と境界の閉鎖（再探索・予約の取消し・IDの保存）を確認する（TRAFFIC_VERTICAL_SLICE §1・§2、検証計画 C08）
-class RouteClosureTest {
+final class RouteClosureTest {
 
     private val a = Segment(SegmentId(1L), 10_000L, capacity = 50)
     private val x = Segment(SegmentId(2L), 12_000L, capacity = 20)

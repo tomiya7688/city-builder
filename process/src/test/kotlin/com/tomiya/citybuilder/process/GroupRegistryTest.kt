@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // GroupRegistry の不変条件（ID集合の保存、重複なし、失敗時の無変更）を確認する（検証計画 C01）
-class GroupRegistryTest {
+final class GroupRegistryTest {
 
     private val keyA = GroupKey(segmentId = 1L, nextBoundaryId = 10L, travelModelRevision = 1L)
     private val keyB = GroupKey(segmentId = 2L, nextBoundaryId = 10L, travelModelRevision = 1L)

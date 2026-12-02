@@ -17,7 +17,7 @@ import com.tomiya.citybuilder.shared.EntityId
   "補足": ["容量は変更しない。承認されたIDの確定はCapacityLedgerとStateの更新で行う", "同じ入力は同じ結果になる"]
 }
 */
-class BoundaryResolver {
+final class BoundaryResolver {
 
     /*
     {

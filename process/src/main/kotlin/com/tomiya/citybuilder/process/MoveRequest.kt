@@ -17,7 +17,7 @@ import com.tomiya.citybuilder.shared.EntityId
   "補足": ["経路の版は後続の経路探索の対象（#67 以降の経路処理）で扱う"]
 }
 */
-class MoveRequest(
+final class MoveRequest(
     val requestId: Long,
     val entityIds: Set<EntityId>,
     val boundary: Boundary,

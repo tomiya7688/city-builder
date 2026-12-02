@@ -16,7 +16,7 @@ package com.tomiya.citybuilder.shared
   ]
 }
 */
-data class CityView(
+final data class CityView(
     val snapshotTick: Long,
     val visibleIds: Set<EntityId>,
     val totalCount: Int,

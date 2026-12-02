@@ -13,7 +13,7 @@ package com.tomiya.citybuilder.process
   "補足": ["経路が無い状態でもIDは消さない（TRAFFIC_VERTICAL_SLICE §2 の RouteWaiting）"]
 }
 */
-data class TripRoute(
+final data class TripRoute(
     val destination: SegmentId,
     val revision: Long,
     val boundaries: List<Boundary>?,

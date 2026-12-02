@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // 表示範囲と論理結果の分離を確認する（RUNTIME_PROTOCOL §6、検証計画 C09 の縮小版）
-class VisibilitySeparationTest {
+final class VisibilitySeparationTest {
 
     // 同じ入力（移管と時刻進行）を、カメラを動かさない場合と100回動かす場合で実行し、正規状態のハッシュと全体数が一致することを確認する
     @Test
@@ -99,5 +99,5 @@ class VisibilitySeparationTest {
     }
 
     // シナリオの比較対象
-    private data class ScenarioResult(val fingerprint: String, val totalCount: Int, val tick: Long)
+    private final data class ScenarioResult(val fingerprint: String, val totalCount: Int, val tick: Long)
 }

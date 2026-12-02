@@ -20,7 +20,7 @@ package com.tomiya.citybuilder.process
   "補足": ["単一スレッドで確定する前提。検査を全て終えてから書き換えるので途中失敗が無い"]
 }
 */
-class CapacityLedger(private val graph: TrafficGraph) {
+final class CapacityLedger(private val graph: TrafficGraph) {
     // 区間ごとの現在の占有数
     private val occupancy = HashMap<SegmentId, Int>()
     // 競合領域ごとの占有者数

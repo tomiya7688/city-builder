@@ -19,7 +19,7 @@ import com.tomiya.citybuilder.process.SimulationClock
   "補足": ["UIはProcessの状態を直接変更しない", "Dataへは直接依存しない"]
 }
 */
-class CityBuilderApp(
+final class CityBuilderApp(
     private val clock: SimulationClock,
     private val exitAfterFrames: Int?,
 ) : ApplicationListener {

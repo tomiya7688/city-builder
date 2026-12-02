@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // MoveRequest の判定（Allowed / Transition / Wait / Invalid）と容量台帳の原子的な確定を確認する（RUNTIME_PROTOCOL §4）
-class BoundaryResolverTest {
+final class BoundaryResolverTest {
 
     private val sidewalkA = Segment(SegmentId(1L), 10_000L, capacity = 50)
     private val crosswalkX = Segment(SegmentId(2L), 12_000L, capacity = 3)

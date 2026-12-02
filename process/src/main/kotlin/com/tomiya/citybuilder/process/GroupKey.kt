@@ -12,7 +12,7 @@ package com.tomiya.citybuilder.process
   "補足": ["派生索引のキーであり、永続IDではない", "同じKeyのIDは同じ計算を共有できるが、同時到着を意味しない"]
 }
 */
-data class GroupKey(
+final data class GroupKey(
     val segmentId: Long,
     val nextBoundaryId: Long,
     val travelModelRevision: Long,

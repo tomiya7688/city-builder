@@ -20,7 +20,7 @@ import com.tomiya.citybuilder.shared.EntityId
   "補足": ["正規の状態はEntityStateStoreが持ち、ここは派生索引", "直接呼ぶと正規状態と食い違うため、通常はGroupRegistryから使う"]
 }
 */
-class GroupMembership {
+final class GroupMembership {
     // 移動条件から集団IDを引く索引
     private val groupByKey = HashMap<GroupKey, GroupId>()
     // 集団IDから移動条件を引く索引

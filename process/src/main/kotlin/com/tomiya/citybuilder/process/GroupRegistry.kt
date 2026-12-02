@@ -17,7 +17,7 @@ import com.tomiya.citybuilder.shared.EntityId
   "補足": ["索引だけを更新して正規状態を置き去りにしない", "UIや描画からは呼ばない"]
 }
 */
-class GroupRegistry {
+final class GroupRegistry {
     // 正規の移動条件
     private val store = EntityStateStore()
     // 派生の集団索引

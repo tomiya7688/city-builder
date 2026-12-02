@@ -15,7 +15,7 @@ package com.tomiya.citybuilder.shared
   "補足": ["処理ルールは持たない（Processが作り、復元する）", "イベントのpayloadは本Phaseでは64bit整数だけを扱う"]
 }
 */
-data class WorldSnapshot(
+final data class WorldSnapshot(
     val tick: Long,
     val entities: List<EntityRecord>,
     val nextSequence: Long,
@@ -36,7 +36,7 @@ data class WorldSnapshot(
   "処理": ["値を保持する"]
 }
 */
-data class EntityRecord(
+final data class EntityRecord(
     val id: Long,
     val segmentId: Long,
     val nextBoundaryId: Long,
@@ -56,7 +56,7 @@ data class EntityRecord(
   "処理": ["値を保持する"]
 }
 */
-data class EventRecord(
+final data class EventRecord(
     val scheduledAtMs: Long,
     val microRound: Int,
     val phaseOrder: Int,

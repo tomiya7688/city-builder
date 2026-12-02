@@ -64,9 +64,17 @@ val verifyModuleBoundaries = tasks.register("verifyModuleBoundaries") {
     }
 }
 
+// コーディング規約の字句検査（tools/check_rules.py）。R1・R2・R3・R8 と import の境界を見る
+val checkCodingRules = tasks.register<Exec>("checkCodingRules") {
+    group = "verification"
+    description = "コーディング規約の字句検査（docs/CODING_RULES.md の R1・R2・R3・R8 と UPD の import）"
+    commandLine("python3", "tools/check_rules.py")
+}
+
 tasks.register("check") {
     group = "verification"
-    description = "モジュール境界検査と全モジュールのテストを実行する"
+    description = "モジュール境界検査・規約検査・全モジュールのテストを実行する"
     dependsOn(verifyModuleBoundaries)
+    dependsOn(checkCodingRules)
     dependsOn(subprojects.map { "${it.path}:check" })
 }

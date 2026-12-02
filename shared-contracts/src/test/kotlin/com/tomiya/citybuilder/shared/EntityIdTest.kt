@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 // EntityId の不変条件（0以上のみ許可、値の保持）を確認する
-class EntityIdTest {
+final class EntityIdTest {
 
     // 0 を含む非負の値をそのまま保持できることを確認する
     @Test

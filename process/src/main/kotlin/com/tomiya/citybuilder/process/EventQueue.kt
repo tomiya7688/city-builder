@@ -30,7 +30,7 @@ package com.tomiya.citybuilder.process
   ]
 }
 */
-class EventQueue(
+final class EventQueue(
     private val maxEventsPerInstant: Int = DEFAULT_MAX_EVENTS_PER_INSTANT,
 ) {
     // 未取出しのイベントを順序どおりに取り出す優先度付きキュー（取消し済みを含む）

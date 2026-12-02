@@ -17,7 +17,7 @@ import com.tomiya.citybuilder.shared.ViewInterest
   "補足": ["表示範囲の変更で正規状態・論理時刻は変わらない", "表示範囲の外のIDも全体数に含める"]
 }
 */
-class CityViewProjector {
+final class CityViewProjector {
 
     /*
     {

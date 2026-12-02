@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 // 保存形式の往復・破損検出・版の検査を確認する（RUNTIME_PROTOCOL §7、CB-SDD 6.5〜6.6）
-class WorldSnapshotCodecTest {
+final class WorldSnapshotCodecTest {
 
     private val sample = WorldSnapshot(
         tick = 3_000L,

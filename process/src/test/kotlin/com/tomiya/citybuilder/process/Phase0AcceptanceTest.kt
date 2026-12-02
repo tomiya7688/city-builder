@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 
 // Phase 0 の受入試験（VALIDATION_PLAN の C01〜C10）。実装済みの範囲だけを実行し、未実装の項目は理由を付けて無効化する
-class Phase0AcceptanceTest {
+final class Phase0AcceptanceTest {
 
     // C02: 同じ歩行モデルの3人が 5/6/7 秒に到達する。5秒で全員を到着済みにせず、時刻順に分岐する
     @Test
@@ -200,7 +200,7 @@ class Phase0AcceptanceTest {
     }
 
     // 初期状態を作る最小の世界（時計・集団・イベントキュー）
-    private class World(
+    private final class World(
         val clock: SimulationClock,
         val registry: GroupRegistry,
         val queue: EventQueue,
@@ -220,7 +220,7 @@ class Phase0AcceptanceTest {
     }
 
     // 途中停止の結果（停止時の保存値があれば含む）
-    private class C10Result(
+    private final class C10Result(
         val trace: List<String>,
         val fingerprint: String,
         val tick: Long,

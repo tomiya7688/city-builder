@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // EventQueue の安定順序・取消し・失効蓄積の抑制・逆行拒否を確認する（RUNTIME_PROTOCOL §3、CB-SDD 4.3）
-class EventQueueTest {
+final class EventQueueTest {
 
     // 時刻、ラウンド、位相、登録順の順に取り出されることを確認する
     @Test

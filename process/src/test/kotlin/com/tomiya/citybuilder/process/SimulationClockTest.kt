@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 // SimulationClock の単調増加と初期値の不変条件を確認する
-class SimulationClockTest {
+final class SimulationClockTest {
 
     // 初期値が指定どおり設定されることを確認する
     @Test

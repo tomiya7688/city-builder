@@ -21,12 +21,12 @@ import com.tomiya.citybuilder.shared.EntityId
   "補足": ["取り消した予約は取り出されず、誤った到達を起こさない", "1個体につき有効な予約は必ず一つ"]
 }
 */
-class ArrivalScheduler(private val queue: EventQueue) {
+final class ArrivalScheduler(private val queue: EventQueue) {
     // 個体ごとの現在の予測と、そのイベントを取り消すための識別子
     private val entries = HashMap<EntityId, Entry>()
 
     // 予測とイベント識別子の組。外部へは公開しない
-    private data class Entry(val prediction: TravelPrediction, val token: EventToken)
+    private final data class Entry(val prediction: TravelPrediction, val token: EventToken)
 
     /*
     {

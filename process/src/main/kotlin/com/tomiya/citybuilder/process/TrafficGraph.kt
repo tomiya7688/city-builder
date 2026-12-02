@@ -21,7 +21,7 @@ package com.tomiya.citybuilder.process
   "補足": ["生成後は変更できない（不変）", "経路の選択や移動の判定は含まない（後続の処理）"]
 }
 */
-class TrafficGraph private constructor(
+final class TrafficGraph private constructor(
     private val segments: Map<SegmentId, Segment>,
     private val boundaries: Map<BoundaryId, Boundary>,
     private val outgoing: Map<SegmentId, List<Boundary>>,

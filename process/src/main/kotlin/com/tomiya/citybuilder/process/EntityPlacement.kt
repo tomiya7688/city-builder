@@ -14,7 +14,7 @@ import com.tomiya.citybuilder.shared.EntityId
   "補足": ["判定はこの値の写しを使い、個体の正規状態は変更しない", "EntityIdは別に持つ"]
 }
 */
-data class EntityPlacement(
+final data class EntityPlacement(
     val segment: SegmentId,
     val state: MoveState,
     val revision: Long,

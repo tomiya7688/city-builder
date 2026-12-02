@@ -16,7 +16,7 @@ package com.tomiya.citybuilder.process
   "補足": ["順序は (scheduledAtMs, microRound, phase.order, stableSequence) の辞書式順", "payloadは順序に影響しない"]
 }
 */
-class ScheduledEvent(
+final class ScheduledEvent(
     val scheduledAtMs: Long,
     val microRound: Int,
     val phase: EventPhase,

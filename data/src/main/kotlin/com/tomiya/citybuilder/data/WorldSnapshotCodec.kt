@@ -21,7 +21,7 @@ import java.util.zip.CRC32
   "補足": ["Processの規則は持たない（形式変換だけ）", "CRCは偶発的な破損の検知であり、改ざん対策ではない"]
 }
 */
-class WorldSnapshotCodec {
+final class WorldSnapshotCodec {
 
     /*
     {

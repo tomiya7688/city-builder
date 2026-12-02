@@ -13,7 +13,7 @@ package com.tomiya.citybuilder.process
   "補足": ["時間と距離は整数で扱い、同じ入力で同じ結果になるようにする"]
 }
 */
-data class Segment(
+final data class Segment(
     val id: SegmentId,
     val lengthMm: Long,
     val capacity: Int,

@@ -18,7 +18,7 @@ import com.tomiya.citybuilder.shared.WorldSnapshot
   "補足": ["セーブ境界（イベント処理の完了点）でだけ呼ぶ", "Dataは形式変換だけを行い、ここでは保存形式を扱わない"]
 }
 */
-class WorldSnapshotter {
+final class WorldSnapshotter {
 
     /*
     {
@@ -87,7 +87,7 @@ class WorldSnapshotter {
     }
 
     // 復元した三つの状態をまとめて返す値
-    data class RestoredWorld(val clock: SimulationClock, val registry: GroupRegistry, val queue: EventQueue)
+    final data class RestoredWorld(val clock: SimulationClock, val registry: GroupRegistry, val queue: EventQueue)
 
     // イベントを保存用の値へ変換する（内容は64bit整数に限る）
     private fun toRecord(event: ScheduledEvent): EventRecord {

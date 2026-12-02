@@ -14,7 +14,7 @@ package com.tomiya.citybuilder.data
   "補足": ["実際のセーブ読み書きは後続のPhaseで実装する", "Dataはゲームルールを判断しない"]
 }
 */
-class SaveHeader(
+final class SaveHeader(
     val formatVersion: Int,
     val worldId: String,
 ) {

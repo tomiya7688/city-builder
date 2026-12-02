@@ -11,7 +11,7 @@ import com.tomiya.citybuilder.process.SimulationClock
   "補足": ["Processの状態を変更しない", "Dataへは依存しない"]
 }
 */
-class ClockOverlayText(private val clock: SimulationClock) {
+final class ClockOverlayText(private val clock: SimulationClock) {
 
     /*
     {

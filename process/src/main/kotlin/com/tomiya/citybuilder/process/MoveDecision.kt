@@ -17,7 +17,7 @@ import com.tomiya.citybuilder.shared.EntityId
   "補足": ["部分承認を正しい結果として扱う。残りは待機かTransitionに振り分ける"]
 }
 */
-class MoveDecision(
+final class MoveDecision(
     val requested: Set<EntityId>,
     val allowed: Set<EntityId>,
     val transition: Map<EntityId, MoveState>,

@@ -13,7 +13,7 @@ package com.tomiya.citybuilder.process
   "補足": ["EventQueue.exportState が作り、EventQueue.fromState が受け取る"]
 }
 */
-data class EventQueueState(
+final data class EventQueueState(
     val events: List<ScheduledEvent>,
     val nextSequence: Long,
     val lastPopped: ScheduledEvent?,

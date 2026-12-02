@@ -13,7 +13,7 @@ package com.tomiya.citybuilder.process
   "補足": ["同じ入力では同じ経路を返す（境界の登録順で同順位を決める）", "経路の選択の評価（距離・混雑）は含まない"]
 }
 */
-class RoutePlanner {
+final class RoutePlanner {
 
     /*
     {
