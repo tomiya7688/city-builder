@@ -29,6 +29,12 @@ private const val REPEATS = 3
 }
 */
 fun main(args: Array<String>) {
+    // 「stress」で始まる場合は分岐・失効の計測を行う
+    if (args.firstOrNull() == "stress") {
+        val stressSizes = if (args.size <= 1) listOf(10_000, 100_000, 1_000_000) else args.drop(1).map { it.toInt() }
+        runStress(stressSizes)
+        return
+    }
     val sizes = if (args.isEmpty()) listOf(10_000, 100_000, 1_000_000) else args.map { it.toInt() }
     printEnvironment()
     // JITの温め（小さい規模で両方式を一度ずつ）
