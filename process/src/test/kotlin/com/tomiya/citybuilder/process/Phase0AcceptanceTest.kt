@@ -1,6 +1,7 @@
 package com.tomiya.citybuilder.process
 
 import com.tomiya.citybuilder.shared.EntityId
+import com.tomiya.citybuilder.shared.ViewInterest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -179,10 +180,78 @@ final class Phase0AcceptanceTest {
         assertTrue(registry.isConsistent())
     }
 
-    // C09: カメラ0回と100回で同じ入力を実行し、正規状態のハッシュと最終到着が一致する（縮小版は VisibilitySeparationTest で確認済み）
+    // C09: カメラ0回と100回で同じ入力を実行し、正規状態のハッシュと最終到着が一致する（到達予約の再アンカーを含む）
     @Test
-    @Disabled("縮小版は VisibilitySeparationTest で実施済み。最終到着（予測）を含む本来の条件は C06〜C08 の実装後に確認する")
-    fun c09CameraDoesNotChangeLogicalResult() {}
+    fun c09CameraDoesNotChangeLogicalResult() {
+        val withoutCamera = c09Run(cameraMoves = 0)
+        val withCamera = c09Run(cameraMoves = 100)
+        assertEquals(withoutCamera.fingerprint, withCamera.fingerprint)
+        assertEquals(withoutCamera.arrivals, withCamera.arrivals)
+        assertEquals(withoutCamera.tick, withCamera.tick)
+        // 最終到着は、各個体の最終の予測と一致する（旧い予約は出ていない）
+        assertEquals(c09ExpectedArrivals(), withCamera.arrivals.toMap())
+    }
+
+    // 速度変更の命令（時刻と対象の個体、新しい速度）
+    private final data class C09Command(val ids: List<Long>, val newSpeedMmPerSecond: Long)
+
+    // 実行結果（正規状態のハッシュ・最終時刻・到着の順序）
+    private final class C09Result(val fingerprint: String, val tick: Long, val arrivals: List<Pair<Long, Long>>)
+
+    // 実行されるイベントの総数（到着50件と速度変更の命令2件）
+    private val C09_EVENTS = 52
+
+    // 個体の初期の区間長（個体ごとに違う）
+    private fun c09Length(id: Long): Long = 4_000L + 150L * id
+
+    // 最終の予測どおりの到着時刻（個体ごとに、速度変更の後の予測から求める）
+    private fun c09ExpectedArrivals(): Map<Long, Long> = (0L until 50L).associateWith { id ->
+        val base = TravelPrediction(c09Length(id), 0L, 0L, 1_000L)
+        val final = if (id < 25) base.reanchor(2_000L, 2_000L) else base.reanchor(3_000L, 500L)
+        final.arrivalAtMs()
+    }
+
+    // 同じ入力（到達予約・速度変更・到着）を実行する。cameraMoves 回だけ表示範囲を動かす（論理結果には使わない）
+    private fun c09Run(cameraMoves: Int): C09Result {
+        val queue = EventQueue()
+        val scheduler = ArrivalScheduler(queue)
+        val registry = GroupRegistry()
+        val clock = SimulationClock()
+        val projector = CityViewProjector()
+        val from = GroupKey(1L, 0L, 1L)
+        val to = GroupKey(2L, 0L, 1L)
+        (0L until 50L).forEach { id ->
+            registry.register(EntityId(id), from)
+            scheduler.start(EntityId(id), TravelPrediction(c09Length(id), 0L, 0L, 1_000L))
+        }
+        // 速度変更の命令を入力の位相で予約する（2秒と3秒）
+        queue.schedule(2_000L, 0, EventPhase.INPUT, C09Command((0L until 25L).toList(), 2_000L))
+        queue.schedule(3_000L, 0, EventPhase.INPUT, C09Command((25L until 50L).toList(), 500L))
+        val arrivals = mutableListOf<Pair<Long, Long>>()
+        var events = 0
+        while (true) {
+            val event = queue.popNext() ?: break
+            clock.advanceTo(event.scheduledAtMs)
+            when (val payload = event.payload) {
+                is C09Command -> payload.ids.forEach { id ->
+                    scheduler.reanchor(EntityId(id), clock.tick, payload.newSpeedMmPerSecond)
+                }
+                is EntityId -> {
+                    arrivals.add(payload.raw to clock.tick)
+                    registry.transfer(listOf(payload), to)
+                }
+            }
+            events++
+            // 表示範囲の変更を、全体で cameraMoves 回になるよう各イベントの後に分けて行う（論理結果には影響しない）
+            val share = cameraMoves * events / C09_EVENTS - cameraMoves * (events - 1) / C09_EVENTS
+            repeat(share) { k ->
+                projector.project(registry, clock.tick, ViewInterest(setOf(((events + k) % 2 + 1).toLong())))
+            }
+        }
+        // 想定したイベント数（到着50件と命令2件）どおりに実行されたことを確かめる
+        check(events == C09_EVENTS) { "イベント数が想定と違います: $events" }
+        return C09Result(WorldFingerprint().compute(registry, clock.tick), clock.tick, arrivals)
+    }
 
     // C10: 同時刻のイベント中に停止・保存・ロードしても、完了した境界から同じ順序・状態で再開する
     @Test
