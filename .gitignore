@@ -4,3 +4,4 @@ build/
 .kotlin/
 *.class
 local.properties
+__pycache__/

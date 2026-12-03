@@ -94,14 +94,49 @@ final class TripRouteTable(private val planner: RoutePlanner = RoutePlanner()) {
         affected.forEach { id ->
             // 旧い到達は使わない。予約が無ければ何もしない
             if (scheduler.cancel(id)) cancelled.add(id)
-            val old = routes.getValue(id)
-            val current = registry.keyOf(id)?.segmentId?.let { SegmentId(it) }
-                ?: throw IllegalStateException("正規状態に無い個体の経路は作り直せません: ${id.raw}")
-            val plan = planner.plan(graph, current, old.destination, closed)
-            routes[id] = TripRoute(old.destination, old.revision + 1, plan)
-            if (plan == null) stranded.add(id) else rerouted.add(id)
+            if (replan(id, graph, registry) == null) stranded.add(id) else rerouted.add(id)
         }
         return ClosureResult(rerouted, stranded, cancelled)
+    }
+
+    /*
+    {
+      "責務": { "replan": "個体の経路を、閉鎖を避けて現在の区間から作り直す" },
+      "処理": [
+        "個体の現在の区間を正規状態から求める",
+        "閉鎖を避けて再探索する",
+        "版を一つ増やして経路を置き換える"
+      ],
+      "引数": {
+        "id": "経路を作り直す個体ID",
+        "graph": "交通グラフ（読み取りのみ）",
+        "registry": "個体の正規の所在（読み取りのみ）"
+      },
+      "戻り値": { "route": "見つかった境界の列。見つからなければnull（経路なしとして残す）" },
+      "副作用": { "routes": "個体の経路を置き換える" },
+      "エラー": { "IllegalStateException": "正規状態に無い個体の経路は作り直せない" }
+    }
+    */
+    private fun replan(id: EntityId, graph: TrafficGraph, registry: GroupRegistry): List<Boundary>? {
+        val old = routes.getValue(id)
+        val current = currentSegmentOf(id, registry)
+        val plan = planner.plan(graph, current, old.destination, closed)
+        routes[id] = TripRoute(old.destination, old.revision + 1, plan)
+        return plan
+    }
+
+    /*
+    {
+      "責務": { "currentSegmentOf": "個体が今いる区間を正規状態から返す" },
+      "処理": ["個体の移動条件を引く", "その区間IDを返す"],
+      "引数": { "id": "個体ID", "registry": "個体の正規の所在（読み取りのみ）" },
+      "戻り値": { "segment": "現在の区間" },
+      "エラー": { "IllegalStateException": "正規状態に個体が無い" }
+    }
+    */
+    private fun currentSegmentOf(id: EntityId, registry: GroupRegistry): SegmentId {
+        val key = registry.keyOf(id) ?: throw IllegalStateException("正規状態に無い個体の経路は作り直せません: ${id.raw}")
+        return SegmentId(key.segmentId)
     }
 }
 

@@ -62,16 +62,8 @@ final class WorldSnapshotCodec {
     }
     */
     fun decode(text: String): WorldSnapshot {
-        val crcLine = text.lineSequence().lastOrNull { it.startsWith("CRC ") }
-            ?: throw IllegalArgumentException("CRCが見つかりません")
-        val body = text.substring(0, text.lastIndexOf("CRC "))
-        // 偶発的な破損を、解析の前に検出する
-        require(crcLine.removePrefix("CRC ").trim() == crcOf(body)) { "保存データが壊れています（CRC不一致）" }
-        val lines = body.lines().filter { it.isNotEmpty() }
-        val header = lines.firstOrNull()?.split(" ", limit = 3) ?: throw IllegalArgumentException("ヘッダーがありません")
-        require(header.size == 3 && header[0] == MAGIC) { "保存形式の識別子が違います" }
-        require(header[1] == FORMAT_VERSION.toString()) { "未対応の形式版です: ${header[1]}" }
-        SaveHeader(FORMAT_VERSION, header[2])
+        val lines = verifiedBodyLines(text)
+        checkHeader(lines.first())
 
         var tick: Long? = null
         var next: Long? = null
@@ -97,6 +89,39 @@ final class WorldSnapshotCodec {
         require(ended) { "終端がありません" }
         require(lastSeen && tick != null && next != null && instant != null) { "必須の行が不足しています" }
         return WorldSnapshot(tick!!, entities, next!!, last, instant!!, events)
+    }
+
+    /*
+    {
+      "責務": { "verifiedBodyLines": "末尾のCRCを照合し、本体の行（空行を除く）を返す" },
+      "処理": ["CRCの行を探す", "本体を切り出す", "本体のCRCと一致するか照合する", "空行を除いて行に分ける"],
+      "引数": { "text": "保存形式のテキスト" },
+      "戻り値": { "lines": "本体の行（先頭がヘッダー）" },
+      "エラー": { "IllegalArgumentException": "CRCの行が無い、またはCRCが一致しない" }
+    }
+    */
+    private fun verifiedBodyLines(text: String): List<String> {
+        val crcLine = text.lineSequence().lastOrNull { it.startsWith("CRC ") }
+            ?: throw IllegalArgumentException("CRCが見つかりません")
+        val body = text.substring(0, text.lastIndexOf("CRC "))
+        // 偶発的な破損を、解析の前に検出する
+        require(crcLine.removePrefix("CRC ").trim() == crcOf(body)) { "保存データが壊れています（CRC不一致）" }
+        return body.lines().filter { it.isNotEmpty() }
+    }
+
+    /*
+    {
+      "責務": { "checkHeader": "先頭行の識別語・形式版・ワールドIDを検査する" },
+      "処理": ["先頭行を空白で分ける", "識別語を確かめる", "形式版を確かめる", "ワールドIDを SaveHeader で検査する"],
+      "引数": { "line": "ヘッダーの行" },
+      "エラー": { "IllegalArgumentException": "ヘッダーの形式、識別語、版、ワールドIDが不正" }
+    }
+    */
+    private fun checkHeader(line: String) {
+        val header = line.split(" ", limit = 3)
+        require(header.size == 3 && header[0] == MAGIC) { "保存形式の識別子が違います" }
+        require(header[1] == FORMAT_VERSION.toString()) { "未対応の形式版です: ${header[1]}" }
+        SaveHeader(FORMAT_VERSION, header[2])
     }
 
     // イベントを一行の文字列にする

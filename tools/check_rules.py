@@ -95,6 +95,88 @@ def check_source(text: str, module: str, label: str):
     return problems
 
 
+CONTROL_WORDS = re.compile(r"\b(if|else|when|for|while|try)\b")
+
+
+def strip_comments_and_strings(text: str) -> str:
+    """コメントと文字列の中身を空白に置き換える（改行は残す）。波括弧の数え間違いを防ぐ。"""
+    out = []
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if ch == "/" and nxt == "*":
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            out.append("".join("\n" if c == "\n" else " " for c in text[i:end]))
+            i = end
+        elif ch == "/" and nxt == "/":
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            out.append(" " * (end - i))
+            i = end
+        elif ch == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            out.append('"' + " " * max(0, j - i - 1) + ('"' if j < n else ""))
+            i = j + 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def check_nesting(text: str, label: str, limit: int = 2):
+    """関数内の制御構造（if/when/for/while/try とそれに続く else）のネストが limit を超える箇所を返す（R7）。
+
+    数え方: 関数の本体の中で、制御構文の波括弧が開いている段数。宣言の括弧は数えない。
+    """
+    clean = strip_comments_and_strings(text)
+    problems = []
+    # 各波括弧の種類: ("fun", ...) / ("control", ...) / ("other", ...)
+    stack = []
+    line_no = 1
+    pending_kind = None
+    tokens = re.finditer(r"[{}\n]|\b(?:fun|if|else|when|for|while|try)\b", clean)
+    last_pos = 0
+    line_start_text = ""
+    for match in tokens:
+        token = match.group(0)
+        if token == "\n":
+            line_no += 1
+            continue
+        if token == "{":
+            # 直前の語が制御構文なら control、関数宣言なら fun、それ以外は other
+            before = clean[last_pos:match.start()]
+            words = CONTROL_WORDS.findall(before) + re.findall(r"\bfun\b", before)
+            if pending_kind is None:
+                pending_kind = "other"
+            kind = pending_kind
+            stack.append((kind, line_no))
+            depth = sum(1 for k, _ in stack if k == "control")
+            # 関数の内側だけを数える（最も内側の fun より後の control）
+            fun_index = max((i for i, (k, _) in enumerate(stack) if k == "fun"), default=-1)
+            inner = sum(1 for k, _ in stack[fun_index + 1:] if k == "control")
+            if kind == "control" and inner > limit:
+                problems.append(f"{label}:{line_no}: R7 制御構文のネストが {inner} 段（上限 {limit}）")
+            pending_kind = None
+            last_pos = match.end()
+        elif token == "}":
+            if stack:
+                stack.pop()
+            pending_kind = None
+            last_pos = match.end()
+        else:
+            # 制御語・fun の直後の { は、その語の種類を次に開く波括弧へ渡す
+            if token == "fun":
+                pending_kind = "fun"
+            elif token in ("if", "else", "when", "for", "while", "try"):
+                pending_kind = "control"
+            last_pos = match.end()
+    return problems
+
+
 def run_checks():
     """リポジトリ全体を検査し、違反の一覧を返す。"""
     problems = []
@@ -105,6 +187,7 @@ def run_checks():
         label = str(path.relative_to(ROOT))
         text = path.read_text(encoding="utf-8")
         problems.extend(check_source(text, module, label))
+        problems.extend(check_nesting(text, label))
     return problems
 
 

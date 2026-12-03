@@ -140,3 +140,21 @@ City Builder は [UPD Design](https://github.com/tomiya7688/upd-design) に従�
 - ルール違反を「性能のため」等の理由で黙認しない。衝突する要求があれば設計を見直し、必要なら先にルールの変更を議論する。
 
 関連：[シミュレーション設計](SIMULATION_DESIGN.md)。
+
+## 7. Phase 0 のレビュー記録（2026-12-03）
+
+**種類:** 作成者によるセルフレビュー。独立したレビュー（別の人、または別のレビュー担当）は未実施。字句検査で確認できる R1・R2・R3・R7・R8 と UPD の import は `tools/check_rules.py` と `./gradlew check` で毎回検査する。
+
+| 規則 | 結果 | 根拠と補足 |
+| --- | --- | --- |
+| R1 具象クラスを継承元にしない | 合格 | 字句検査で違反なし。継承は interface（`Comparable`、`ApplicationListener`）のみ |
+| R2 オーバーロード禁止 | 合格 | 字句検査で違反なし |
+| R3 final の明記 | 合格 | 具象クラス55件に明記（値クラス・enum・interface は対象外） |
+| R4 移譲を優先 | 合格（セルフレビュー） | `ArrivalScheduler` は `EventQueue` に、`TripRouteTable` は `RoutePlanner` に処理を委譲している。継承による再利用はない |
+| R5 1クラス1責務 | 概ね合格（注意あり） | `GroupRegistry` は正規状態と派生索引を一括で更新する窓口（変更理由は「両者の一致」の一つ）。`EventQueue` は予約の管理に加えて状態の書き出し・復元を持つ。Phase 1 で保存の責務を分けるかを検討する |
+| R6 1関数1処理 | 合格（修正後） | 本体が長かった `TripRouteTable.close`（再探索を `replan` へ）と `WorldSnapshotCodec.decode`（CRC・ヘッダーを別関数へ）を分けた。テストの長いシナリオは対象外 |
+| R7 ネストは2段以内 | 合格 | 字句検査（`check_nesting`）で違反なし。サンプルでの検出も確認済み。数え方は `tools/check_rules.py` の `check_nesting` に固定 |
+| R8 カプセル化 | 合格 | 公開の宣言に可変のコレクションなし（起動関数 `main` を除く）。`allIds()` などは写しを返す |
+
+**未解決:** R5 の `EventQueue`（予約と保存の責務）。現時点では違反とは判断しない。保存の拡張が増えた時点で見直す。
+
