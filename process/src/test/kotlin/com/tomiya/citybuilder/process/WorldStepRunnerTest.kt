@@ -1,0 +1,61 @@
+package com.tomiya.citybuilder.process
+
+import com.tomiya.citybuilder.shared.EntityId
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Test
+
+// 時刻の進行で、建物が完成して通知が残り、到達が予約から外れることを確かめる
+final class WorldStepRunnerTest {
+
+    // 目標の時刻まで進めると、完成が稼働になり通知が残り、時計が目標に合うことを確認する
+    @Test
+    fun advancingCompletesBuildingAndNotifies() {
+        val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        val zoning = ZoningMap()
+        zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
+        val queue = EventQueue()
+        val clock = SimulationClock()
+        val lifecycle = BuildingLifecycle(queue, layout, zoning)
+        val parts = WorldParts(clock, GroupRegistry(), queue, TrafficGraph.create(emptyList(), emptyList(), emptySet()),
+            layout, zoning, lifecycle, ArrivalScheduler(queue), TripRouteTable(), CapacityLedger(TrafficGraph.create(emptyList(), emptyList(), emptySet())),
+            HouseholdRegistry())
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 300L, 2)
+        val log = NotificationLog(10)
+        val runner = WorldStepRunner(parts, log)
+        assertEquals(0, runner.advanceTo(200L))
+        assertEquals(BuildingState.UNDER_CONSTRUCTION, lifecycle.buildingOf(BuildingId(1L))?.state)
+        assertEquals(1, runner.advanceTo(400L))
+        assertEquals(BuildingState.OPERATING, lifecycle.buildingOf(BuildingId(1L))?.state)
+        assertEquals(400L, clock.tick)
+        assertEquals("建物 1 が完成しました", log.newest(1).single().message)
+    }
+
+    // 到達は予約から外れ、通過の後に残らないことを確認する
+    @Test
+    fun arrivalIsTakenOffSchedule() {
+        val queue = EventQueue()
+        val clock = SimulationClock()
+        val graph = TrafficGraph.create(emptyList(), emptyList(), emptySet())
+        val layout = CityLayout(TerrainGrid(1, 1, emptySet()))
+        val zoning = ZoningMap()
+        val scheduler = ArrivalScheduler(queue)
+        val parts = WorldParts(clock, GroupRegistry(), queue, graph, layout, zoning,
+            BuildingLifecycle(queue, layout, zoning), scheduler, TripRouteTable(), CapacityLedger(graph), HouseholdRegistry())
+        scheduler.start(EntityId(1L), TravelPrediction(1_000L, 0L, 0L, 1_000L))
+        WorldStepRunner(parts, NotificationLog(1)).advanceTo(1_000L)
+        assertNull(scheduler.predictionOf(EntityId(1L)))
+        assertEquals(0, scheduler.trackedCount())
+    }
+
+    // 時刻を逆行させる進行は拒否されることを確認する
+    @Test
+    fun rejectsGoingBackwards() {
+        val queue = EventQueue()
+        val parts = WorldParts.empty(SimulationClock(500L), GroupRegistry(), queue)
+        assertThrows(IllegalArgumentException::class.java) { WorldStepRunner(parts, NotificationLog(1)).advanceTo(100L) }
+    }
+}
