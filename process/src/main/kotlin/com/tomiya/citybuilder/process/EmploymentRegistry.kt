@@ -1,0 +1,94 @@
+package com.tomiya.citybuilder.process
+
+/*
+{
+  "責務": { "EmploymentRegistry": "住民の勤務先（稼働中の非住宅の建物）と、雇用の空きを管理する" },
+  "フィールド": {
+    "lifecycle": "建物の状態（参照のみ。勤務先は稼働中の非住宅に限る）",
+    "jobsPerBuilding": "一棟あたりの雇用数（バランスデータから渡す）",
+    "workplaceOf": "住民 → 勤務先の建物（非公開）"
+  },
+  "処理": ["住民に勤務先を割り当てる（雇用の空きがある稼働中の非住宅に限る）", "勤務を辞める", "空きを数える"],
+  "副作用": { "workplaceOf": "割り当てと辞職で変わる" },
+  "エラー": { "IllegalArgumentException": "勤務先が稼働中の非住宅でない、雇用の空きが無い、既に勤務先がある、勤務していない住民の辞職" },
+  "補足": ["通勤の移動そのものは後続（交通の層）", "勤務先の保存は後続"]
+}
+*/
+final class EmploymentRegistry(
+    private val lifecycle: BuildingLifecycle,
+    private val jobsPerBuilding: Int,
+) {
+    // 住民 → 勤務先
+    private val workplaceOf = HashMap<CitizenId, BuildingId>()
+
+    init {
+        // 雇用数は負にならない
+        require(jobsPerBuilding >= 0) { "雇用数は 0 以上である必要があります: $jobsPerBuilding" }
+    }
+
+    /*
+    {
+      "責務": { "assign": "住民に勤務先を割り当てる" },
+      "処理": [
+        "住民が既に勤務していないか確かめる",
+        "勤務先が稼働中の非住宅か確かめる",
+        "勤務先に雇用の空きがあるか確かめる",
+        "割り当てる"
+      ],
+      "引数": { "citizen": "住民ID", "workplace": "勤務先の建物ID" },
+      "副作用": { "workplaceOf": "勤務先を記録する" },
+      "エラー": { "IllegalArgumentException": "上の検査のいずれかに失敗する（何も変えない）" }
+    }
+    */
+    fun assign(citizen: CitizenId, workplace: BuildingId) {
+        require(citizen !in workplaceOf) { "既に勤務先があります: ${citizen.raw}" }
+        val building = lifecycle.buildingOf(workplace) ?: throw IllegalArgumentException("建物がありません: ${workplace.raw}")
+        require(building.state == BuildingState.OPERATING && building.use != ZoneUse.RESIDENTIAL) { "勤務先は稼働中の非住宅に限ります" }
+        require(filledJobs(workplace) < jobsPerBuilding) { "勤務先に雇用の空きがありません" }
+        workplaceOf[citizen] = workplace
+    }
+
+    /*
+    {
+      "責務": { "leave": "住民が勤務を辞める" },
+      "処理": ["勤務していることを確かめる", "勤務先の記録を消す"],
+      "引数": { "citizen": "住民ID" },
+      "副作用": { "workplaceOf": "記録を消す" },
+      "エラー": { "IllegalArgumentException": "勤務していない" }
+    }
+    */
+    fun leave(citizen: CitizenId) {
+        require(workplaceOf.remove(citizen) != null) { "勤務していません: ${citizen.raw}" }
+    }
+
+    /*
+    {
+      "責務": { "workplaceOf": "住民の勤務先を返す" },
+      "処理": ["住民から勤務先を引く"],
+      "引数": { "citizen": "住民ID" },
+      "戻り値": { "workplace": "勤務先。無ければnull" }
+    }
+    */
+    fun workplaceOf(citizen: CitizenId): BuildingId? = workplaceOf[citizen]
+
+    /*
+    {
+      "責務": { "vacantJobs": "稼働中の非住宅の雇用の空きの合計を返す" },
+      "処理": ["稼働中の非住宅ごとに、雇用数から勤務者を引き、合計する"],
+      "戻り値": { "vacant": "雇用の空き" }
+    }
+    */
+    fun vacantJobs(): Int = lifecycle.exportBuildings()
+        .filter { it.state == BuildingState.OPERATING && it.use != ZoneUse.RESIDENTIAL }
+        .sumOf { jobsPerBuilding - filledJobs(it.id) }
+
+    /*
+    {
+      "責務": { "filledJobs": "建物で勤務している住民の数を返す" },
+      "処理": ["勤務先の記録から、その建物の人数を数える"],
+      "引数": { "building": "建物ID" },
+      "戻り値": { "count": "勤務者の数" }
+    }
+    */
+    private fun filledJobs(building: BuildingId): Int = workplaceOf.values.count { it == building }
+}
