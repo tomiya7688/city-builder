@@ -217,6 +217,8 @@ def self_test():
 
 
 def main(argv):
+    # Windows の標準出力は cp1252 になることがあるため、日本語の表示のために UTF-8 に固定する
+    sys.stdout.reconfigure(encoding="utf-8")
     if "--self-test" in argv:
         return self_test()
     problems = run_checks()
