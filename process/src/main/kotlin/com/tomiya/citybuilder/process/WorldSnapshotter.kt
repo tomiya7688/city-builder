@@ -91,6 +91,7 @@ final class WorldSnapshotter {
                 HouseholdRecord(id.raw, citizens.map { it.raw }.sorted())
             },
             abandonAfterMs = parts.lifecycle.abandonAfter(),
+            treasuryBalance = parts.treasury.balance(),
         )
     }
 
@@ -177,7 +178,7 @@ final class WorldSnapshotter {
         households.restoreHouseholds(
             snapshot.households.associate { HouseholdId(it.id) to it.members.map { m -> CitizenId(m) }.toSet() },
         )
-        return WorldParts(clock, registry, queue, graph, layout, zoning, lifecycle, scheduler, routes, ledger, households)
+        return WorldParts(clock, registry, queue, graph, layout, zoning, lifecycle, scheduler, routes, ledger, households, Treasury(snapshot.treasuryBalance))
     }
 
     /*

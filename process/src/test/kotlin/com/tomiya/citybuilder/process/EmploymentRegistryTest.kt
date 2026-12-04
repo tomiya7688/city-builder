@@ -35,6 +35,18 @@ final class EmploymentRegistryTest {
         assertEquals(1, employment.vacantJobs())
     }
 
+    // 撤去する勤務先の勤務者を解放すると、住民が再び勤務先を選べることを確認する
+    @Test
+    fun releasingWorkplaceFreesItsWorkers() {
+        val (lifecycle, queue) = world()
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.OFFICE, 0L, 10L, 0)
+        queue.popNext()?.let { lifecycle.handleEvent(it) }
+        val employment = EmploymentRegistry(lifecycle, jobsPerBuilding = 2)
+        employment.assign(CitizenId(7L), BuildingId(1L))
+        assertEquals(1, employment.releaseWorkplace(BuildingId(1L)))
+        assertNull(employment.workplaceOf(CitizenId(7L)))
+    }
+
     // 建設中の建物や住宅は勤務先にできないことを確認する
     @Test
     fun rejectsNonWorkplaces() {

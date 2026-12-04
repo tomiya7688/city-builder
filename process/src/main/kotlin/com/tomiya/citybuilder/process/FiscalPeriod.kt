@@ -44,7 +44,9 @@ final class FiscalPeriod(
     */
     fun apply(): Long {
         val buildings = lifecycle.exportBuildings()
-        val residents = buildings.sumOf { it.residents.size }.toLong()
+        // 税の基礎は稼働中の住宅の住民だけ（空室・建設中の建物には住民がいない）
+        val residents = buildings.filter { it.state == BuildingState.OPERATING && it.use == ZoneUse.RESIDENTIAL }
+            .sumOf { it.residents.size }.toLong()
         treasury.earn(residents * taxPerResident)
         val due = buildings.count { it.state == BuildingState.OPERATING } * upkeepPerBuilding
         val paid = minOf(due, treasury.balance())

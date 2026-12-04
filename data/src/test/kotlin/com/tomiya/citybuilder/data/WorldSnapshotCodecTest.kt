@@ -59,7 +59,7 @@ final class WorldSnapshotCodecTest {
             roadsHorizontal = emptyList(), roadsVertical = emptyList(), plots = emptyList(), zones = emptyList(),
             buildings = emptyList(), usedBuildingIds = emptyList(), arrivals = emptyList(),
             routes = listOf(RouteRecord(1L, 2L, 0L, null)), closedBoundaries = emptyList(),
-            occupancy = emptyList(), zoneFlows = emptyList(), households = emptyList(), abandonAfterMs = 1L,
+            occupancy = emptyList(), zoneFlows = emptyList(), households = emptyList(), abandonAfterMs = 1L, treasuryBalance = 0L,
         )
         assertEquals(empty, codec.decode(codec.encode(empty, "world-01")))
     }

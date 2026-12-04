@@ -25,7 +25,8 @@ package com.tomiya.citybuilder.shared
     "occupancy": "区間と競合領域の組ごとの占有数",
     "zoneFlows": "競合領域を占有している流れ（境界）",
     "households": "世帯（ID と住民の一覧）",
-    "abandonAfterMs": "空室から放棄までの時間（都市の設定）"
+    "abandonAfterMs": "空室から放棄までの時間（都市の設定）",
+    "treasuryBalance": "都市の資金の残高"
   },
   "処理": ["値を保持する"],
   "補足": ["数値の範囲や整合の検査は、Processが復元するときに行う", "用途・状態は Process の列挙の順番号で表す"]
@@ -54,6 +55,7 @@ final data class WorldSnapshot(
     val zoneFlows: List<ZoneFlowRecord>,
     val households: List<HouseholdRecord>,
     val abandonAfterMs: Long,
+    val treasuryBalance: Long,
 )
 
 /*

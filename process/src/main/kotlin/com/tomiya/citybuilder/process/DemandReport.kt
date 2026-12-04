@@ -33,7 +33,7 @@ final class DemandReport(
     }
     */
     fun housingVacancy(): Int = lifecycle.exportBuildings()
-        .filter { it.state == BuildingState.OPERATING && it.use == ZoneUse.RESIDENTIAL }
+        .filter { (it.state == BuildingState.OPERATING || it.state == BuildingState.VACANT) && it.use == ZoneUse.RESIDENTIAL }
         .sumOf { it.capacity - it.residents.size }
 
     /*

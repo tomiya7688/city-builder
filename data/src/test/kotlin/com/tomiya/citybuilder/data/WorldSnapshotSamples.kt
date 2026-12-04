@@ -50,5 +50,6 @@ object WorldSnapshotSamples {
         zoneFlows = listOf(ZoneFlowRecord(1L, 1L)),
         households = listOf(HouseholdRecord(1L, listOf(7L, 8L)), HouseholdRecord(2L, emptyList())),
         abandonAfterMs = 86_400_000L,
+        treasuryBalance = 900L,
     )
 }

@@ -63,6 +63,21 @@ final class EmploymentRegistry(
 
     /*
     {
+      "責務": { "releaseWorkplace": "撤去される勤務先の勤務者を全員解放する（撤去の前に呼ぶ）" },
+      "処理": ["その建物を勤務先にしている住民の記録を消す"],
+      "引数": { "building": "勤務先の建物ID" },
+      "戻り値": { "released": "解放した人数" },
+      "副作用": { "workplaceOf": "その建物への記録を消す" }
+    }
+    */
+    fun releaseWorkplace(building: BuildingId): Int {
+        val workers = workplaceOf.filterValues { it == building }.keys
+        workers.forEach { workplaceOf.remove(it) }
+        return workers.size
+    }
+
+    /*
+    {
       "責務": { "workplaceOf": "住民の勤務先を返す" },
       "処理": ["住民から勤務先を引く"],
       "引数": { "citizen": "住民ID" },

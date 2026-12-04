@@ -33,7 +33,12 @@ final class CityCommandsTest {
         val wrongUse = commands.startBuilding(BuildingId(1L), PlotId(1L), ZoneUse.COMMERCIAL, 100L, 0)
         assertFalse(wrongUse.ok)
         assertEquals(null, parts.lifecycle.buildingOf(BuildingId(1L)))
-        assertTrue(commands.startBuilding(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 100L, 2).ok)
+        val treasury = Treasury(1_000L)
+        val paying = CityCommands(parts, treasury, 300L)
+        assertFalse(paying.startBuilding(BuildingId(1L), PlotId(1L), ZoneUse.COMMERCIAL, 100L, 2).ok)
+        assertEquals(1_000L, treasury.balance())
+        assertTrue(paying.startBuilding(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 100L, 2).ok)
+        assertEquals(700L, treasury.balance())
         assertEquals(BuildingState.UNDER_CONSTRUCTION, parts.lifecycle.buildingOf(BuildingId(1L))?.state)
         // 存在しない敷地の用途指定は拒否される
         assertFalse(commands.zonePlot(PlotId(9L), ZoneUse.OFFICE).ok)
