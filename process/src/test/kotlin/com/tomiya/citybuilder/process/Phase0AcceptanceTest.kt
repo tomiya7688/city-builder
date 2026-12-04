@@ -161,7 +161,7 @@ final class Phase0AcceptanceTest {
         val queue = EventQueue()
         val scheduler = ArrivalScheduler(queue)
         val table = TripRouteTable()
-        // 横断Xを渡る途中の個体（旧い到達は X→B の終端）
+        // 横断Xの途中の個体（到着は区間Xの終端）
         registry.register(EntityId(1L), GroupKey(x.id.raw, closedBoundary.id.raw, 0L))
         table.assign(EntityId(1L), TripRoute(b.id, 0L, listOf(closedBoundary)))
         scheduler.start(EntityId(1L), TravelPrediction(x.lengthMm, 0L, 0L, 1_000L))
@@ -169,13 +169,20 @@ final class Phase0AcceptanceTest {
         registry.register(EntityId(2L), GroupKey(a.id.raw, b1.id.raw, 0L))
         table.assign(EntityId(2L), TripRoute(b.id, 0L, listOf(b1, closedBoundary)))
         scheduler.start(EntityId(2L), TravelPrediction(a.lengthMm, 0L, 0L, 1_000L))
-        val result = table.close(closedBoundary, graph, registry, scheduler)
-        // 閉鎖経路の旧予約は採用されない（取り出されるのは新しい到達だけ、ここでは無し）
-        assertNull(scheduler.popNextArrival())
-        // 歩道A上の個体は迂回の経路になり、横断Xの個体は待機として残る。IDは2人とも残る
+        val result = table.close(closedBoundary, graph, registry)
         assertEquals(setOf(EntityId(2L)), result.rerouted)
         assertEquals(setOf(EntityId(1L)), result.stranded)
         assertEquals(listOf(b3, b4), table.routeOf(EntityId(2L))?.boundaries)
+        // 歩道Aの個体は10秒で着き、迂回の境界へ進める（到着の順に処理する）
+        val (first, firstAt) = scheduler.popNextArrival()!!
+        assertEquals(EntityId(2L), first)
+        assertEquals(10_000L, firstAt)
+        assertEquals(b3, table.nextBoundary(first))
+        // 横断Xの個体は12秒で区間の終端に着いても、閉鎖された境界へは進めない
+        val (second, secondAt) = scheduler.popNextArrival()!!
+        assertEquals(EntityId(1L), second)
+        assertEquals(12_000L, secondAt)
+        assertNull(table.nextBoundary(second))
         assertEquals(2, registry.allIds().size)
         assertTrue(registry.isConsistent())
     }

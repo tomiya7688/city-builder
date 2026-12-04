@@ -4,23 +4,31 @@ import com.tomiya.citybuilder.shared.EntityId
 
 /*
 {
-  "責務": { "TripRouteTable": "個体の経路と版を持ち、境界の閉鎖で影響を受ける個体だけを再探索する" },
+  "責務": { "TripRouteTable": "個体の経路と版を持ち、境界の閉鎖・解除で影響を受ける個体の経路を作り直す" },
   "フィールド": {
     "routes": "個体ID → 経路（非公開）",
-    "closed": "閉鎖中の境界の集合（非公開）"
+    "closed": "閉鎖中の境界の集合（非公開）",
+    "planner": "閉鎖を避けた経路を求める（参照のみ）"
   },
   "処理": [
     "個体の経路を登録する",
-    "境界を閉鎖し、その境界を通る個体の到達予約を取り消す",
-    "影響を受けた個体の経路を閉鎖を避けて再探索する。見つからなければ経路なしとして残す"
+    "境界を閉鎖し、その境界を通る個体の経路を閉鎖を避けて作り直す。見つからなければ経路なしとして残す",
+    "境界の解除で、経路なしの個体を再探索する",
+    "個体の次の境界を、経路から返す"
   ],
-  "副作用": { "routes": "再探索のたびに版を増やす", "closed": "閉鎖で境界を加える", "queue": "予約を取り消すことがある" },
-  "エラー": { "IllegalArgumentException": "既に閉鎖済みの境界、登録されていない個体の経路の変更" },
-  "補足": ["閉鎖で個体のIDは消さない", "経路なしの個体は、閉鎖の解除や別の処理で再探索される（本Phaseでは未実装）"]
+  "副作用": { "routes": "作り直しのたびに版を増やす", "closed": "閉鎖・解除で境界を加える・外す" },
+  "エラー": {
+    "IllegalArgumentException": "既に閉鎖済みの境界、閉鎖中でない境界の解除",
+    "IllegalStateException": "正規状態に無い個体の経路は作り直せない（何も変えない）"
+  },
+  "補足": [
+    "到達予約は取り消さない。予約は『現在の区間の終端に着く』時刻であり、着いた時点で次の境界を経路から決める",
+    "閉鎖の判定は全個体の作り直しの計算を先に終えてから、状態を書き換える（途中失敗で半端にならない）"
+  ]
 }
 */
 final class TripRouteTable(private val planner: RoutePlanner = RoutePlanner()) {
-    // 個体ごとの経路。外部へは複製を返す
+    // 個体ごとの経路
     private val routes = HashMap<EntityId, TripRoute>()
     // 閉鎖中の境界
     private val closed = HashSet<BoundaryId>()
@@ -28,7 +36,7 @@ final class TripRouteTable(private val planner: RoutePlanner = RoutePlanner()) {
     /*
     {
       "責務": { "assign": "個体に経路を割り当てる" },
-      "処理": ["個体の経路を登録する（版はそのまま）"],
+      "処理": ["個体の経路を登録する（経路の値は複製されているので、呼び出し側が変えても影響しない）"],
       "引数": { "id": "個体ID", "route": "割り当てる経路" },
       "副作用": { "routes": "個体の経路を置き換える" }
     }
@@ -49,6 +57,16 @@ final class TripRouteTable(private val planner: RoutePlanner = RoutePlanner()) {
 
     /*
     {
+      "責務": { "nextBoundary": "個体が次に進む境界を経路から返す（経路なし・到着済みならnull）" },
+      "処理": ["経路の先頭の境界を返す"],
+      "引数": { "id": "個体ID" },
+      "戻り値": { "boundary": "次の境界。無ければnull" }
+    }
+    */
+    fun nextBoundary(id: EntityId): Boundary? = routes[id]?.boundaries?.firstOrNull()
+
+    /*
+    {
       "責務": { "closedBoundaries": "閉鎖中の境界の写しを返す" },
       "処理": ["閉鎖集合を複製して返す"],
       "戻り値": { "closed": "閉鎖中の境界ID集合" }
@@ -58,53 +76,42 @@ final class TripRouteTable(private val planner: RoutePlanner = RoutePlanner()) {
 
     /*
     {
-      "責務": { "close": "境界を閉鎖し、影響を受けた個体の予約を取り消して経路を作り直す" },
+      "責務": { "close": "境界を閉鎖し、その境界を通る個体の経路を作り直す" },
       "処理": [
-        "境界が閉鎖済みでないか検査し、閉鎖集合へ加える",
-        "その境界を経路に含む個体を探す",
-        "個体の到達予約を取り消す",
-        "個体の現在の区間から目的区間へ、閉鎖を避けて再探索する",
-        "見つかれば版を増やして経路を更新し、見つからなければ経路なしとして残す"
+        "境界が閉鎖中でないか調べる",
+        "影響を受ける個体の現在の区間を正規状態から求める（すべて揃うまで何も変えない）",
+        "閉鎖を避けて全員の新しい経路を計算する",
+        "閉鎖集合と経路を書き換える"
       ],
       "引数": {
         "boundary": "閉鎖する境界",
         "graph": "交通グラフ（読み取りのみ）",
-        "registry": "個体の正規の所在（読み取りのみ）",
-        "scheduler": "到達予約の管理"
+        "registry": "個体の正規の所在（読み取りのみ）"
       },
-      "戻り値": { "result": "再探索できた個体、経路なしの個体、予約を取り消した個体" },
-      "副作用": { "closed": "境界を追加", "routes": "影響個体の経路を更新", "queue": "旧予約を取り消す" },
-      "エラー": { "IllegalArgumentException": "既に閉鎖済みの境界" }
+      "戻り値": { "result": "経路を作り直せた個体と、経路なしになった個体" },
+      "副作用": { "closed": "境界を追加", "routes": "影響個体の経路を更新" },
+      "エラー": { "IllegalArgumentException": "既に閉鎖済みの境界", "IllegalStateException": "正規状態に無い個体がいる（何も変えない）" }
     }
     */
-    fun close(
-        boundary: Boundary,
-        graph: TrafficGraph,
-        registry: GroupRegistry,
-        scheduler: ArrivalScheduler,
-    ): ClosureResult {
-        require(closed.add(boundary.id)) { "既に閉鎖済みの境界です: ${boundary.id.raw}" }
-        // この境界を経路に含む個体だけが影響を受ける
-        val affected = routes.filterValues { route ->
-            route.boundaries?.any { it.id == boundary.id } == true
-        }.keys.sortedBy { it.raw }
-        val rerouted = HashSet<EntityId>()
-        val stranded = HashSet<EntityId>()
-        val cancelled = HashSet<EntityId>()
-        affected.forEach { id ->
-            // 旧い到達は使わない。予約が無ければ何もしない
-            if (scheduler.cancel(id)) cancelled.add(id)
-            if (replan(id, graph, registry) == null) stranded.add(id) else rerouted.add(id)
-        }
-        return ClosureResult(rerouted, stranded, cancelled)
+    fun close(boundary: Boundary, graph: TrafficGraph, registry: GroupRegistry): ClosureResult {
+        require(boundary.id !in closed) { "既に閉鎖済みの境界です: ${boundary.id.raw}" }
+        val affected = routes.filterValues { route -> route.boundaries?.any { it.id == boundary.id } == true }.keys.sortedBy { it.raw }
+        val nextClosed = closed + boundary.id
+        // 先に全員分の計算を終える（途中で失敗しても状態は変わらない）
+        val plans = affected.associateWith { id -> planFor(id, graph, registry, nextClosed) }
+        closed.add(boundary.id)
+        plans.forEach { (id, plan) -> replaceRoute(id, plan) }
+        val rerouted = plans.filterValues { it != null }.keys
+        val stranded = plans.filterValues { it == null }.keys
+        return ClosureResult(rerouted, stranded)
     }
 
     /*
     {
-      "責務": { "reopen": "閉鎖を解除し、経路が無くなっていた個体を再探索する" },
+      "責務": { "reopen": "閉鎖を解除し、経路なしの個体を再探索する" },
       "処理": [
         "境界が閉鎖中か調べ、閉鎖集合から外す",
-        "経路なしの個体を、閉鎖を避けて再探索する",
+        "経路なしの個体を、閉鎖を避けて再探索する（計算を先に終える）",
         "見つかった個体と、まだ見つからない個体を分けて返す"
       ],
       "引数": {
@@ -114,61 +121,67 @@ final class TripRouteTable(private val planner: RoutePlanner = RoutePlanner()) {
       },
       "戻り値": { "result": "経路を取り戻した個体と、まだ経路が無い個体" },
       "副作用": { "closed": "境界を外す", "routes": "経路なしの個体の経路を更新する" },
-      "エラー": { "IllegalArgumentException": "境界が閉鎖中でない" }
+      "エラー": { "IllegalArgumentException": "境界が閉鎖中でない", "IllegalStateException": "正規状態に無い個体がいる（何も変えない）" }
     }
     */
     fun reopen(boundary: BoundaryId, graph: TrafficGraph, registry: GroupRegistry): ReopenResult {
-        require(closed.remove(boundary)) { "閉鎖中ではない境界です: ${boundary.raw}" }
-        // 経路なしの個体だけを再探索する（経路がある個体は触らない）
+        require(boundary in closed) { "閉鎖中ではない境界です: ${boundary.raw}" }
+        val nextClosed = closed - boundary
         val stranded = routes.filterValues { it.boundaries == null }.keys.sortedBy { it.raw }
-        val recovered = HashSet<EntityId>()
-        val stillStranded = HashSet<EntityId>()
-        stranded.forEach { id ->
-            if (replan(id, graph, registry) == null) stillStranded.add(id) else recovered.add(id)
-        }
-        return ReopenResult(recovered, stillStranded)
+        val plans = stranded.associateWith { id -> planFor(id, graph, registry, nextClosed) }
+        closed.remove(boundary)
+        plans.forEach { (id, plan) -> replaceRoute(id, plan) }
+        return ReopenResult(plans.filterValues { it != null }.keys, plans.filterValues { it == null }.keys)
     }
 
     /*
     {
-      "責務": { "replan": "個体の経路を、閉鎖を避けて現在の区間から作り直す" },
-      "処理": [
-        "個体の現在の区間を正規状態から求める",
-        "閉鎖を避けて再探索する",
-        "版を一つ増やして経路を置き換える"
-      ],
+      "責務": { "planFor": "個体の現在の区間から目的区間までの経路を、閉鎖集合を避けて求める（状態は変えない）" },
+      "処理": ["個体の現在の区間を正規状態から求める", "閉鎖を避けて経路を探す"],
       "引数": {
-        "id": "経路を作り直す個体ID",
-        "graph": "交通グラフ（読み取りのみ）",
-        "registry": "個体の正規の所在（読み取りのみ）"
+        "id": "個体ID",
+        "graph": "交通グラフ",
+        "registry": "個体の正規の所在",
+        "blocked": "その時点の閉鎖集合"
       },
-      "戻り値": { "route": "見つかった境界の列。見つからなければnull（経路なしとして残す）" },
-      "副作用": { "routes": "個体の経路を置き換える" },
-      "エラー": { "IllegalStateException": "正規状態に無い個体の経路は作り直せない" }
-    }
-    */
-    private fun replan(id: EntityId, graph: TrafficGraph, registry: GroupRegistry): List<Boundary>? {
-        val old = routes.getValue(id)
-        val current = currentSegmentOf(id, registry)
-        val plan = planner.plan(graph, current, old.destination, closed)
-        routes[id] = TripRoute(old.destination, old.revision + 1, plan)
-        return plan
-    }
-
-    /*
-    {
-      "責務": { "currentSegmentOf": "個体が今いる区間を正規状態から返す" },
-      "処理": ["個体の移動条件を引く", "その区間IDを返す"],
-      "引数": { "id": "個体ID", "registry": "個体の正規の所在（読み取りのみ）" },
-      "戻り値": { "segment": "現在の区間" },
+      "戻り値": { "plan": "見つかった境界の列。見つからなければnull" },
       "エラー": { "IllegalStateException": "正規状態に個体が無い" }
     }
     */
-    private fun currentSegmentOf(id: EntityId, registry: GroupRegistry): SegmentId {
+    private fun planFor(id: EntityId, graph: TrafficGraph, registry: GroupRegistry, blocked: Set<BoundaryId>): List<Boundary>? {
+        val destination = routes.getValue(id).destination
         val key = registry.keyOf(id) ?: throw IllegalStateException("正規状態に無い個体の経路は作り直せません: ${id.raw}")
-        return SegmentId(key.segmentId)
+        return planner.plan(graph, SegmentId(key.segmentId), destination, blocked)
+    }
+
+    /*
+    {
+      "責務": { "replaceRoute": "個体の経路を、計算済みの結果で置き換える（版を一つ増やす）" },
+      "処理": ["旧い経路の版を取り出す", "版を一つ増やした新しい経路で置き換える"],
+      "引数": { "id": "個体ID", "plan": "計算済みの境界の列（なければ経路なし）" },
+      "副作用": { "routes": "個体の経路を置き換える" }
+    }
+    */
+    private fun replaceRoute(id: EntityId, plan: List<Boundary>?) {
+        val old = routes.getValue(id)
+        routes[id] = TripRoute(old.destination, old.revision + 1, plan)
     }
 }
+
+/*
+{
+  "責務": { "ClosureResult": "境界の閉鎖の結果（経路を作り直せた個体と、経路なしの個体）を表す" },
+  "フィールド": {
+    "rerouted": "閉鎖を避けた経路を得た個体",
+    "stranded": "経路が無く、IDを残して待機する個体"
+  },
+  "処理": ["値を保持する"]
+}
+*/
+final data class ClosureResult(
+    val rerouted: Set<EntityId>,
+    val stranded: Set<EntityId>,
+)
 
 /*
 {
@@ -183,21 +196,4 @@ final class TripRouteTable(private val planner: RoutePlanner = RoutePlanner()) {
 final data class ReopenResult(
     val recovered: Set<EntityId>,
     val stillStranded: Set<EntityId>,
-)
-
-/*
-{
-  "責務": { "ClosureResult": "境界の閉鎖の結果（個体の振り分け）を表す" },
-  "フィールド": {
-    "rerouted": "経路を作り直せた個体",
-    "stranded": "経路が無く、待機として残した個体（IDは消さない）",
-    "cancelled": "旧い到達予約を取り消した個体"
-  },
-  "処理": ["値を保持する"]
-}
-*/
-final data class ClosureResult(
-    val rerouted: Set<EntityId>,
-    val stranded: Set<EntityId>,
-    val cancelled: Set<EntityId>,
 )

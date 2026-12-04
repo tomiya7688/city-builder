@@ -56,4 +56,34 @@ final class TravelPredictionTest {
         assertNull(scheduler.popNextArrival())
         assertEquals(0, scheduler.trackedCount())
     }
+
+    // 速度を変えない再アンカーを繰り返しても、到達時刻がずれないことを確認する（進捗を切り捨てない）
+    @Test
+    fun repeatedReanchorAtSameSpeedDoesNotDrift() {
+        // 1000mm を 300mm/s で進む（到達3334ms）
+        val original = TravelPrediction(1_000L, 0L, 0L, 300L)
+        val reanchored = original.reanchor(1L, 300L).reanchor(2L, 300L).reanchor(3L, 300L)
+        assertEquals(original.arrivalAtMs(), reanchored.arrivalAtMs())
+    }
+
+    // 区間の到着予測を基準時刻より前に作り直そうとすると失敗し、元の予測は変わらないことを確認する
+    @Test
+    fun failedReanchorLeavesSchedulerArrivalUnchanged() {
+        val queue = EventQueue()
+        val scheduler = ArrivalScheduler(queue)
+        val id = EntityId(1L)
+        scheduler.start(id, TravelPrediction(10_000L, 5_000L, 0L, 1_000L))
+        assertThrows(IllegalArgumentException::class.java) { scheduler.reanchor(id, 4_000L, 500L) }
+        assertEquals(id to 15_000L, scheduler.popNextArrival())
+    }
+
+    // 二重登録と、予約の無い個体の再アンカーを拒否することを確認する
+    @Test
+    fun schedulerRejectsDuplicateStartAndUnknownReanchor() {
+        val scheduler = ArrivalScheduler(EventQueue())
+        val id = EntityId(1L)
+        scheduler.start(id, TravelPrediction(10_000L, 0L, 0L, 1_000L))
+        assertThrows(IllegalArgumentException::class.java) { scheduler.start(id, TravelPrediction(10_000L, 0L, 0L, 1_000L)) }
+        assertThrows(IllegalArgumentException::class.java) { scheduler.reanchor(EntityId(9L), 0L, 500L) }
+    }
 }

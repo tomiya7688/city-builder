@@ -75,6 +75,9 @@ final class WorldSnapshotter {
         }
         // 復元後の状態が正規状態と一致しなければ、以降の再現性が保証できないため拒否する
         check(registry.isConsistent()) { "復元した集団登録が正規状態と一致しません" }
+        // 未取出しのイベントは現在時刻以降、直前に取り出したイベントは現在時刻以前でなければ時刻が逆行する
+        require(snapshot.events.all { it.scheduledAtMs >= snapshot.tick }) { "時刻が現在時刻より前の予約があります" }
+        require(snapshot.lastPopped?.let { it.scheduledAtMs <= snapshot.tick } ?: true) { "直前の取り出しが現在時刻より後です" }
         val queue = EventQueue.fromState(
             EventQueueState(
                 events = snapshot.events.map { toEvent(it) },

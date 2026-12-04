@@ -64,27 +64,30 @@ final class ArrivalScheduler(private val queue: EventQueue) {
     */
     fun reanchor(id: EntityId, atMs: Long, newSpeedMmPerSecond: Long): Long {
         val current = entries[id] ?: throw IllegalArgumentException("予約されていない個体です: ${id.raw}")
-        // 旧い到達は取り消す。取り消せない（既に発火済み）場合は整合が崩れているため失敗させる
-        check(queue.cancel(current.token)) { "旧予約を取り消せませんでした: ${id.raw}" }
+        // 先に新しい予測と新しい予約を作る（ここで失敗しても旧い予約は残る）
         val next = current.prediction.reanchor(atMs, newSpeedMmPerSecond)
         val token = queue.schedule(next.arrivalAtMs(), 0, EventPhase.MOVE_COMPLETE, id)
+        // 新しい予約が入った後で旧い予約を取り消す（旧い予約は保留中なので取り消せる）
+        check(queue.cancel(current.token)) { "旧予約を取り消せませんでした: ${id.raw}" }
         entries[id] = Entry(next, token)
         return next.arrivalAtMs()
     }
 
     /*
     {
-      "責務": { "popNextArrival": "次に到達する個体を取り出し、その予約を外す" },
-      "処理": ["キューから次のイベントを取り出す", "対象個体の予約を外す"],
+      "責務": { "popNextArrival": "先頭が到達予約なら、その個体を取り出して予約を外す" },
+      "処理": ["先頭のイベントを見る", "到達予約でなければ何もせず null を返す", "到達予約なら取り出し、個体の予約を外す"],
       "戻り値": { "arrival": "到達した個体IDと到達時刻の組。無ければnull" },
       "副作用": { "queue": "イベントを一つ取り出す", "entries": "到達した個体の予約を外す" }
     }
     */
     fun popNextArrival(): Pair<EntityId, Long>? {
-        val event = queue.popNext() ?: return null
-        val id = event.payload as EntityId
+        // 先頭が別の種類のイベント（建物の完成など）なら取り出さない。呼び出し側は種類ごとに振り分けて取り出す
+        val head = queue.peekNext() ?: return null
+        val id = head.payload as? EntityId ?: return null
+        queue.popNext()
         entries.remove(id)
-        return id to event.scheduledAtMs
+        return id to head.scheduledAtMs
     }
 
     /*

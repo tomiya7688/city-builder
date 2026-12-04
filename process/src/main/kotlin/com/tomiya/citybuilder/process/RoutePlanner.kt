@@ -41,16 +41,50 @@ final class RoutePlanner {
         val queue = ArrayDeque<SegmentId>().apply { add(from) }
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
-            // 閉鎖された境界は経路に使わない
-            for (boundary in graph.boundariesFrom(current)) {
-                if (boundary.id in closed) continue
-                if (!visited.add(boundary.to)) continue
-                arrivedVia[boundary.to] = boundary
-                if (boundary.to == to) return rebuild(arrivedVia, from, to)
-                queue.addLast(boundary.to)
+            if (expand(graph, current, to, closed, visited, arrivedVia, queue)) {
+                return rebuild(arrivedVia, from, to)
             }
         }
         return null
+    }
+
+    /*
+    {
+      "責務": { "expand": "一つの区間から閉鎖以外の境界をたどり、未訪問の区間を記録して待ち行列へ入れる。目的に着いたらtrue" },
+      "処理": [
+        "出発区間から出る境界を一つずつ見る",
+        "閉鎖された境界と訪問済みの区間は飛ばす",
+        "初めて着いた区間は、至った境界を記録して待ち行列へ入れる",
+        "目的の区間に着いたらtrueを返す"
+      ],
+      "引数": {
+        "graph": "交通グラフ",
+        "current": "出発区間",
+        "to": "目的区間",
+        "closed": "閉鎖された境界",
+        "visited": "訪問済みの区間（更新する）",
+        "arrivedVia": "区間に至った境界（更新する）",
+        "queue": "次に調べる区間（更新する）"
+      },
+      "戻り値": { "reached": "目的の区間に着いたらtrue" }
+    }
+    */
+    private fun expand(
+        graph: TrafficGraph,
+        current: SegmentId,
+        to: SegmentId,
+        closed: Set<BoundaryId>,
+        visited: MutableSet<SegmentId>,
+        arrivedVia: MutableMap<SegmentId, Boundary>,
+        queue: ArrayDeque<SegmentId>,
+    ): Boolean {
+        for (boundary in graph.boundariesFrom(current)) {
+            if (boundary.id in closed || !visited.add(boundary.to)) continue
+            arrivedVia[boundary.to] = boundary
+            if (boundary.to == to) return true
+            queue.addLast(boundary.to)
+        }
+        return false
     }
 
     /*

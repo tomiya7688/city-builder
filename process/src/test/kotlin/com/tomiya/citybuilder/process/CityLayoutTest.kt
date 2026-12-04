@@ -58,6 +58,18 @@ final class CityLayoutTest {
         assertThrows(IllegalArgumentException::class.java) { layout.placePlot(PlotId(1L), rect) }
     }
 
+    // 直交する道路は交差点として置けるが、同じ向きの重なりは拒否されることを確認する
+    @Test
+    fun perpendicularRoadsFormIntersection() {
+        val layout = CityLayout(terrain)
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        // 南北の道路が横切る（5,5 が交差点）
+        layout.placeRoad(CellPos(5, 0), CellPos(5, 9))
+        assertEquals(setOf(CellPos(5, 5)), layout.intersectionCells())
+        // 同じ向きで重なる道路は拒否する
+        assertThrows(IllegalArgumentException::class.java) { layout.placeRoad(CellPos(3, 5), CellPos(6, 5)) }
+    }
+
     // 道路と敷地の重なり、敷地同士の重なり、水域との重なりが理由つきで拒否されることを確認する
     @Test
     fun overlapsAreRejectedWithReasons() {
@@ -65,8 +77,8 @@ final class CityLayoutTest {
         layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
         layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
         // 敷地の上に道路は置けない
-        assertNotNull(layout.roadBlocker(CellPos(4, 7)))
-        assertEquals("敷地と重なります", layout.roadBlocker(CellPos(4, 7)))
+        assertNotNull(layout.roadBlockerFor(CellPos(4, 7), horizontal = true))
+        assertEquals("敷地と重なります", layout.roadBlockerFor(CellPos(4, 7), horizontal = true))
         // 道路と重なる敷地は置けない
         assertEquals("道路と重なります", layout.checkPlot(PlotId(2L), PlotRect(CellPos(5, 4), 2, 2)))
         // 他の敷地と重なる敷地は置けない（接道はしている）

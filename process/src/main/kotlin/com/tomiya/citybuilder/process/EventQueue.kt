@@ -94,22 +94,36 @@ final class EventQueue(
     }
     */
     fun popNext(): ScheduledEvent? {
-        // 取消し済みは取り出さずに捨てる
-        while (true) {
-            val head = heap.peek() ?: return null
-            if (!canceledSequences.remove(head.stableSequence)) break
-            heap.poll()
-        }
-        val event = heap.poll()
-        pendingSequences.remove(event.stableSequence)
-        // 時刻が進んだら同一時刻の件数を数え直す
+        val event = peekNext() ?: return null
+        // 上限の検査は、取り出す前に行う（失敗しても予約は失われない）
         val previousInstant = lastPopped?.scheduledAtMs
-        eventsAtLastInstant = if (previousInstant == event.scheduledAtMs) eventsAtLastInstant + 1 else 1
-        check(eventsAtLastInstant <= maxEventsPerInstant) {
+        val count = if (previousInstant == event.scheduledAtMs) eventsAtLastInstant + 1 else 1
+        check(count <= maxEventsPerInstant) {
             "同一時刻のイベントが上限 $maxEventsPerInstant を超えました（時刻=${event.scheduledAtMs}, ラウンド=${event.microRound}）。ループの疑い"
         }
+        heap.poll()
+        pendingSequences.remove(event.stableSequence)
+        eventsAtLastInstant = count
         lastPopped = event
         return event
+    }
+
+    /*
+    {
+      "責務": { "peekNext": "取消し済みを除いた最早のイベントを、取り出さずに返す" },
+      "処理": ["取消し済みの先頭を捨てる", "残った先頭を返す（取り出さない）"],
+      "戻り値": { "event": "最早のイベント。残っていなければnull" },
+      "副作用": { "heap": "取消し済みの先頭を取り除く" },
+      "補足": ["予約の種類を見てから取り出すための口（共有キューで他の種類のイベントを失わないため）"]
+    }
+    */
+    fun peekNext(): ScheduledEvent? {
+        // 取消し済みは見ずに捨てる
+        while (true) {
+            val head = heap.peek() ?: return null
+            if (!canceledSequences.remove(head.stableSequence)) return head
+            heap.poll()
+        }
     }
 
     /*

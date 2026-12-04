@@ -23,6 +23,8 @@ package com.tomiya.citybuilder.process
 final class CapacityLedger(private val graph: TrafficGraph) {
     // 区間ごとの現在の占有数
     private val occupancy = HashMap<SegmentId, Int>()
+    // 区間と競合領域の組ごとの占有数（退出は進入と同じ組でなければ拒否する）
+    private val occupancyByZone = HashMap<Pair<SegmentId, ConflictZoneId?>, Int>()
     // 競合領域ごとの占有者数
     private val zoneHolders = HashMap<ConflictZoneId, Int>()
 
@@ -68,30 +70,33 @@ final class CapacityLedger(private val graph: TrafficGraph) {
         // 検査を全て終えてから更新する（途中で失敗しても何も変わらない）
         require(freeSlots(boundary.to) >= count) { "進入先の空きが足りません: ${boundary.to.raw}" }
         require(isZoneFree(boundary.conflictZone)) { "競合領域が占有中です" }
+        val key = boundary.to to boundary.conflictZone
         occupancy[boundary.to] = (occupancy[boundary.to] ?: 0) + count
+        occupancyByZone[key] = (occupancyByZone[key] ?: 0) + count
         boundary.conflictZone?.let { zone -> zoneHolders[zone] = (zoneHolders[zone] ?: 0) + count }
     }
 
     /*
     {
       "責務": { "leave": "区間から退出する数だけ占有を解放する" },
-      "処理": ["占有数が足りるか検査する", "占有数と競合領域の占有者数を減らす"],
+      "処理": ["進入時と同じ区間・競合領域の組で占有数が足りるか検査する", "占有数と競合領域の占有者数を減らす"],
       "引数": {
         "segment": "退出する区間",
         "zone": "退出に伴い解放する競合領域（無ければnull）",
         "count": "退出させる数（1以上）"
       },
       "副作用": { "occupancy": "占有数を減らす", "zoneHolders": "競合領域の占有者数を減らす" },
-      "エラー": { "IllegalArgumentException": "占有数や占有者数を超える解放" }
+      "エラー": { "IllegalArgumentException": "同じ組での占有数を超える解放（進入時と違う競合領域を指定した場合を含む）" }
     }
     */
     fun leave(segment: SegmentId, zone: ConflictZoneId?, count: Int) {
         require(count >= 1) { "退出数は 1 以上である必要があります: $count" }
-        val current = occupancy[segment] ?: 0
-        require(current >= count) { "占有数を超える退出です: $current < $count" }
-        val holders = zone?.let { zoneHolders[it] ?: 0 } ?: 0
-        require(zone == null || holders >= count) { "競合領域の占有者数を超える解放です" }
-        occupancy[segment] = current - count
-        zone?.let { zoneHolders[it] = holders - count }
+        // 進入したときと同じ区間・競合領域の組でなければ解放できない（別の組から外すと占有が食い違う）
+        val key = segment to zone
+        val current = occupancyByZone[key] ?: 0
+        require(current >= count) { "その区間・競合領域での占有数を超える退出です: $current < $count" }
+        occupancyByZone[key] = current - count
+        occupancy[segment] = (occupancy[segment] ?: 0) - count
+        zone?.let { zoneHolders[it] = (zoneHolders[it] ?: 0) - count }
     }
 }

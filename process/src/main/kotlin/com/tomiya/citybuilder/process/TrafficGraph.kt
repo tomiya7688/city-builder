@@ -61,13 +61,31 @@ final class TrafficGraph private constructor(
         val visited = linkedSetOf(start)
         val queue = ArrayDeque<SegmentId>().apply { add(start) }
         while (queue.isNotEmpty()) {
-            val current = queue.removeFirst()
-            // 未訪問の進入先だけを待ち行列へ入れる
-            for (boundary in boundariesFrom(current)) {
-                if (visited.add(boundary.to)) queue.addLast(boundary.to)
-            }
+            enqueueUnvisited(queue.removeFirst(), visited, queue)
         }
         return visited
+    }
+
+    /*
+    {
+      "責務": { "enqueueUnvisited": "区間から出る境界の先のうち、未訪問の区間を訪問済みに加えて待ち行列へ入れる" },
+      "処理": ["出発区間の境界を一つずつ見る", "未訪問の進入先だけを訪問済みに加え、待ち行列へ入れる"],
+      "引数": {
+        "current": "出発区間",
+        "visited": "訪問済みの区間（更新する）",
+        "queue": "次に調べる区間の待ち行列（更新する）"
+      },
+      "副作用": { "visited": "未訪問の区間を加える", "queue": "未訪問の区間を入れる" }
+    }
+    */
+    private fun enqueueUnvisited(
+        current: SegmentId,
+        visited: MutableSet<SegmentId>,
+        queue: ArrayDeque<SegmentId>,
+    ) {
+        for (boundary in boundariesFrom(current)) {
+            if (visited.add(boundary.to)) queue.addLast(boundary.to)
+        }
     }
 
     companion object {
@@ -113,7 +131,8 @@ final class TrafficGraph private constructor(
                 }
                 outgoing.getOrPut(boundary.from) { mutableListOf() }.add(boundary)
             }
-            return TrafficGraph(segmentMap, boundaryMap, outgoing, zones.toSet())
+            // 出発区間ごとの境界の一覧は複製して凍結する（外から書き換えられないように）
+            return TrafficGraph(segmentMap, boundaryMap, outgoing.mapValues { it.value.toList() }, zones.toSet())
         }
     }
 }

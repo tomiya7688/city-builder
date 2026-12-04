@@ -16,8 +16,11 @@ package com.tomiya.citybuilder.process
 final data class TripRoute(
     val destination: SegmentId,
     val revision: Long,
-    val boundaries: List<Boundary>?,
+    private val given: List<Boundary>?,
 ) {
+    // 呼び出し側の可変なリストを共有しないよう、複製して持つ
+    val boundaries: List<Boundary>? = given?.toList()
+
     init {
         // 版は0から始まり、負にならない
         require(revision >= 0) { "経路の版は 0 以上である必要があります: $revision" }

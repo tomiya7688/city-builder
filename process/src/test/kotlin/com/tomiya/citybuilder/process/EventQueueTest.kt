@@ -85,4 +85,35 @@ final class EventQueueTest {
         assertEquals(50, remaining.size)
         assertEquals(remaining.sorted(), remaining)
     }
+
+    // 復元は、番号の重複・採番との矛盾・直前の取り出しより前の予約を拒否することを確認する
+    @Test
+    fun fromStateRejectsInconsistentState() {
+        val a = ScheduledEvent(5L, 0, EventPhase.INPUT, 0L, "a")
+        val dup = ScheduledEvent(6L, 0, EventPhase.INPUT, 0L, "b")
+        assertThrows(IllegalArgumentException::class.java) {
+            EventQueue.fromState(EventQueueState(listOf(a, dup), 2L, null, 0))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            EventQueue.fromState(EventQueueState(listOf(a), 0L, null, 0))
+        }
+        val last = ScheduledEvent(9L, 0, EventPhase.INPUT, 1L, "last")
+        assertThrows(IllegalArgumentException::class.java) {
+            EventQueue.fromState(EventQueueState(listOf(a), 3L, last, 1))
+        }
+    }
+
+    // 保存には取消し済みのイベントを含めず、順序どおりに書き出すことを確認する
+    @Test
+    fun exportStateOmitsCanceledEvents() {
+        val queue = EventQueue()
+        val first = queue.schedule(1L, 0, EventPhase.INPUT, "keep")
+        val gone = queue.schedule(2L, 0, EventPhase.INPUT, "gone")
+        queue.schedule(3L, 0, EventPhase.INPUT, "later")
+        assertTrue(queue.cancel(gone))
+        val state = queue.exportState()
+        assertEquals(listOf("keep", "later"), state.events.map { it.payload })
+        assertEquals(3L, state.nextSequence)
+        assertTrue(first.raw == 0L)
+    }
 }
