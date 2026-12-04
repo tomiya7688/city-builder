@@ -46,7 +46,7 @@ final class TrafficGraph private constructor(
       "戻り値": { "boundaries": "出発する境界の一覧（登録順）" }
     }
     */
-    fun boundariesFrom(from: SegmentId): List<Boundary> = outgoing[from].orEmpty()
+    fun boundariesFrom(from: SegmentId): List<Boundary> = outgoing[from] ?: emptyList()
 
     /*
     {
@@ -132,7 +132,8 @@ final class TrafficGraph private constructor(
                 outgoing.getOrPut(boundary.from) { mutableListOf() }.add(boundary)
             }
             // 出発区間ごとの境界の一覧は複製して凍結する（外から書き換えられないように）
-            return TrafficGraph(segmentMap, boundaryMap, outgoing.mapValues { it.value.toList() }, zones.toSet())
+            val frozen = outgoing.mapValues { java.util.Collections.unmodifiableList(it.value.toList()) }
+            return TrafficGraph(segmentMap, boundaryMap, frozen, zones.toSet())
         }
     }
 }

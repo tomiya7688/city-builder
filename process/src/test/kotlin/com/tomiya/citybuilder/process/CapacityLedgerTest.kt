@@ -20,7 +20,7 @@ final class CapacityLedgerTest {
         ledger.admit(entry, 3)
         ledger.leave(crosswalk.id, zone, 3)
         assertEquals(20, ledger.freeSlots(crosswalk.id))
-        assertTrue(ledger.isZoneFree(zone))
+        assertTrue(ledger.isZoneOpenFor(entry))
     }
 
     // 進入と違う競合領域で退出すると拒否され、占有は変わらないことを確認する
@@ -29,7 +29,7 @@ final class CapacityLedgerTest {
         ledger.admit(entry, 3)
         assertThrows(IllegalArgumentException::class.java) { ledger.leave(crosswalk.id, null, 3) }
         assertEquals(17, ledger.freeSlots(crosswalk.id))
-        assertEquals(false, ledger.isZoneFree(zone))
+        assertEquals(false, ledger.isZoneOpenFor(Boundary(BoundaryId(11L), sidewalk.id, crosswalk.id, zone)))
     }
 
     // 占有数を超える退出を拒否することを確認する
@@ -38,5 +38,16 @@ final class CapacityLedgerTest {
         ledger.admit(entry, 2)
         assertThrows(IllegalArgumentException::class.java) { ledger.leave(crosswalk.id, zone, 3) }
         assertEquals(18, ledger.freeSlots(crosswalk.id))
+    }
+
+    // 同じ境界から来た流れは同じ競合領域を共有でき、別の境界の流れは占有が消えるまで待つことを確認する
+    @Test
+    fun sameFlowSharesZoneOtherFlowWaits() {
+        val other = Boundary(BoundaryId(11L), sidewalk.id, crosswalk.id, zone)
+        ledger.admit(entry, 1)
+        assertTrue(ledger.isZoneOpenFor(entry))
+        assertEquals(false, ledger.isZoneOpenFor(other))
+        ledger.leave(crosswalk.id, zone, 1)
+        assertTrue(ledger.isZoneOpenFor(other))
     }
 }

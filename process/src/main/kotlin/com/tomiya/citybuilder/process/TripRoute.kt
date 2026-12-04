@@ -13,16 +13,36 @@ package com.tomiya.citybuilder.process
   "補足": ["経路が無い状態でもIDは消さない（TRAFFIC_VERTICAL_SLICE §2 の RouteWaiting）"]
 }
 */
-final data class TripRoute(
+final class TripRoute(
     val destination: SegmentId,
     val revision: Long,
-    private val given: List<Boundary>?,
+    boundariesGiven: List<Boundary>?,
 ) {
-    // 呼び出し側の可変なリストを共有しないよう、複製して持つ
-    val boundaries: List<Boundary>? = given?.toList()
+    // 呼び出し側の可変なリストを共有しないよう、複製して持つ（読み取り専用）
+    val boundaries: List<Boundary>? = boundariesGiven?.let { java.util.Collections.unmodifiableList(it.toList()) }
 
     init {
         // 版は0から始まり、負にならない
         require(revision >= 0) { "経路の版は 0 以上である必要があります: $revision" }
     }
+
+    /*
+    {
+      "責務": { "equals": "行き先・版・境界の列が同じかで等しいと判定する" },
+      "処理": ["三つの値を比べる"],
+      "引数": { "other": "比較対象" },
+      "戻り値": { "same": "同じならtrue" }
+    }
+    */
+    override fun equals(other: Any?): Boolean =
+        other is TripRoute && other.destination == destination && other.revision == revision && other.boundaries == boundaries
+
+    /*
+    {
+      "責務": { "hashCode": "equals と整合するハッシュ値を返す" },
+      "処理": ["三つの値からハッシュを作る"],
+      "戻り値": { "hash": "ハッシュ値" }
+    }
+    */
+    override fun hashCode(): Int = listOf(destination, revision, boundaries).hashCode()
 }

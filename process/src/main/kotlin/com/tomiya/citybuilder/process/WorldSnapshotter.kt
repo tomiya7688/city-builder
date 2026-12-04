@@ -73,8 +73,14 @@ final class WorldSnapshotter {
         snapshot.entities.forEach { record ->
             registry.register(EntityId(record.id), GroupKey(record.segmentId, record.nextBoundaryId, record.travelModelRevision))
         }
-        // 復元後の状態が正規状態と一致しなければ、以降の再現性が保証できないため拒否する
-        check(registry.isConsistent()) { "復元した集団登録が正規状態と一致しません" }
+        // 保存値の各個体が、復元後の登録に同じ移動条件で入っているか確かめる（個体の欠落・取り違えを拒否）
+        snapshot.entities.forEach { record ->
+            val restoredKey = registry.keyOf(EntityId(record.id))
+            check(restoredKey == GroupKey(record.segmentId, record.nextBoundaryId, record.travelModelRevision)) {
+                "復元した個体の移動条件が保存値と一致しません: ${record.id}"
+            }
+        }
+        check(registry.allIds().size == snapshot.entities.size) { "復元した個体の数が保存値と一致しません" }
         // 未取出しのイベントは現在時刻以降、直前に取り出したイベントは現在時刻以前でなければ時刻が逆行する
         require(snapshot.events.all { it.scheduledAtMs >= snapshot.tick }) { "時刻が現在時刻より前の予約があります" }
         require(snapshot.lastPopped?.let { it.scheduledAtMs <= snapshot.tick } ?: true) { "直前の取り出しが現在時刻より後です" }

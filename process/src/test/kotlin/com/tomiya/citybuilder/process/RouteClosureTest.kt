@@ -128,4 +128,17 @@ final class RouteClosureTest {
         assertEquals(listOf(b1, b2), table.routeOf(EntityId(1L))?.boundaries)
         assertEquals(emptySet<BoundaryId>(), table.closedBoundaries())
     }
+
+    // 通過した境界は経路から外れ、次の境界が一つ先になることを確認する
+    @Test
+    fun passingBoundaryAdvancesRoute() {
+        val registry = GroupRegistry()
+        val table = TripRouteTable()
+        registry.register(EntityId(1L), GroupKey(a.id.raw, b1.id.raw, 0L))
+        table.assign(EntityId(1L), TripRoute(b.id, 0L, listOf(b1, b2)))
+        table.passBoundary(EntityId(1L), b1)
+        assertEquals(b2, table.nextBoundary(EntityId(1L)))
+        // 先頭でない境界は通過として扱えない
+        assertThrows(IllegalArgumentException::class.java) { table.passBoundary(EntityId(1L), b1) }
+    }
 }

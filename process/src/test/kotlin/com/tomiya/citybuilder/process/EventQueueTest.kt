@@ -78,8 +78,13 @@ final class EventQueueTest {
         val tokens = (0 until 200).map { i ->
             queue.schedule(i.toLong(), 0, EventPhase.MOVE_COMPLETE, i)
         }
-        // 偶数番目以外の150件を取消す
-        tokens.filterIndexed { index, _ -> index % 4 != 0 }.take(150).forEach { queue.cancel(it) }
+        // 偶数番目以外の150件を取消す。取消しが生存件数を超えた101件目の直後に、格納数が生存件数まで戻ることを確かめる
+        val toCancel = tokens.filterIndexed { index, _ -> index % 4 != 0 }.take(150)
+        toCancel.take(100).forEach { queue.cancel(it) }
+        assertEquals(200, queue.storedCount())
+        queue.cancel(toCancel[100])
+        assertEquals(99, queue.storedCount())
+        toCancel.drop(101).forEach { queue.cancel(it) }
         assertEquals(50, queue.liveCount())
         val remaining = generateSequence { queue.popNext() }.map { it.payload as Int }.toList()
         assertEquals(50, remaining.size)

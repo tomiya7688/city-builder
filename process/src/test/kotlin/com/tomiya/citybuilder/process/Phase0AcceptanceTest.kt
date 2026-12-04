@@ -6,8 +6,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 
 // Phase 0 の受入試験（VALIDATION_PLAN の C01〜C10）。実装済みの範囲だけを実行し、未実装の項目は理由を付けて無効化する
@@ -71,19 +69,27 @@ final class Phase0AcceptanceTest {
     // C04: t=7 で青への変更と進入要求が同時刻に起きる。位相の順で青を先に確定し、進入判定は青を参照する
     @Test
     fun c04SameInstantGreenIsAppliedBeforeEntry() {
+        val sidewalk = Segment(SegmentId(1L), 10_000L, capacity = 50)
+        val crosswalk = Segment(SegmentId(2L), 12_000L, capacity = 20)
+        val zone = ConflictZoneId(1L)
+        val entry = Boundary(BoundaryId(10L), sidewalk.id, crosswalk.id, zone)
+        val ledger = CapacityLedger(TrafficGraph.create(listOf(sidewalk, crosswalk), listOf(entry), setOf(zone)))
+        val placements = mapOf(EntityId(1L) to EntityPlacement(sidewalk.id, MoveState.WAITING_AT_BOUNDARY, 0L))
+        val request = MoveRequest(1L, setOf(EntityId(1L)), entry, 7_000L, 0L)
         val queue = EventQueue()
-        // 進入要求を先に登録しても、条件変更（位相20）が先に処理される
+        // 進入の判定を先に登録しても、条件変更（位相20）が先に処理される
         queue.schedule(7_000L, 0, EventPhase.BOUNDARY, "entry")
         queue.schedule(7_000L, 0, EventPhase.CONDITION, "green")
         var signalGreen = false
-        val decisions = mutableListOf<String>()
+        val decisions = mutableListOf<MoveDecision>()
         generateSequence { queue.popNext() }.forEach { event ->
             when (event.payload) {
                 "green" -> signalGreen = true
-                "entry" -> decisions.add(if (signalGreen) "allowed" else "waiting")
+                "entry" -> decisions.add(BoundaryResolver().decide(request, placements, ledger, signalGreen))
             }
         }
-        assertEquals(listOf("allowed"), decisions)
+        // 青が先に確定しているので、判定は進入を許す（赤のままなら待機になる）
+        assertEquals(setOf(EntityId(1L)), decisions.single().allowed)
     }
 
     // C05: 横断中に赤になっても人は通過を続け、車は競合領域が空くまで待つ。空いたら車は進入できる

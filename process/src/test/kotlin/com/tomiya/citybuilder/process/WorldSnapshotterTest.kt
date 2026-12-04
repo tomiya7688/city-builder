@@ -50,4 +50,14 @@ final class WorldSnapshotterTest {
         assertEquals(4_000L, restored.clock.tick)
         assertEquals(GroupKey(3L, 0L, 1L), restored.registry.keyOf(EntityId(1L)))
     }
+
+    // 64bit整数でない内容の予約（到達予約など）を含む状態は、保存を例外で止めることを確認する
+    @Test
+    fun captureRefusesNonIntegerPayloads() {
+        val queue = EventQueue()
+        queue.schedule(1_000L, 0, EventPhase.MOVE_COMPLETE, EntityId(1L))
+        assertThrows(IllegalArgumentException::class.java) {
+            WorldSnapshotter().capture(SimulationClock(), GroupRegistry(), queue)
+        }
+    }
 }

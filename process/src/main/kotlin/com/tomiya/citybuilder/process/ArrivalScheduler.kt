@@ -64,10 +64,12 @@ final class ArrivalScheduler(private val queue: EventQueue) {
     */
     fun reanchor(id: EntityId, atMs: Long, newSpeedMmPerSecond: Long): Long {
         val current = entries[id] ?: throw IllegalArgumentException("予約されていない個体です: ${id.raw}")
-        // 先に新しい予測と新しい予約を作る（ここで失敗しても旧い予約は残る）
+        // 既に到達が取り出されていれば、取り消す予約が無いので再アンカーできない（何も変えない）
+        check(queue.isPending(current.token)) { "到達済みの予約は再アンカーできません: ${id.raw}" }
+        // 先に新しい予測を作る（ここで失敗しても何も変わらない）
         val next = current.prediction.reanchor(atMs, newSpeedMmPerSecond)
         val token = queue.schedule(next.arrivalAtMs(), 0, EventPhase.MOVE_COMPLETE, id)
-        // 新しい予約が入った後で旧い予約を取り消す（旧い予約は保留中なので取り消せる）
+        // 旧い予約は保留中であることを確かめてあるので、取り消せる
         check(queue.cancel(current.token)) { "旧予約を取り消せませんでした: ${id.raw}" }
         entries[id] = Entry(next, token)
         return next.arrivalAtMs()

@@ -19,11 +19,14 @@ import com.tomiya.citybuilder.shared.EntityId
 */
 final class MoveRequest(
     val requestId: Long,
-    val entityIds: Set<EntityId>,
+    entityIds: Set<EntityId>,
     val boundary: Boundary,
     val requestedAtMs: Long,
     val expectedRevision: Long,
 ) {
+    // 呼び出し側の集合を共有しないよう複製して持つ
+    val entityIds: Set<EntityId> = entityIds.toSet()
+
     init {
         // 対象が無い要求は判定する意味がないため拒否する
         require(entityIds.isNotEmpty()) { "対象IDが空の要求は作れません" }

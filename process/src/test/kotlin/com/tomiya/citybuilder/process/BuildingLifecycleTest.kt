@@ -23,6 +23,19 @@ final class BuildingLifecycleTest {
         return Triple(queue, zoning, BuildingLifecycle(queue, layout, zoning))
     }
 
+    // 二つの敷地がどちらも住宅用の世界（住民の二重入居の検査に使う）
+    private fun twoResidentialPlots(): Triple<EventQueue, ZoningMap, BuildingLifecycle> {
+        val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        layout.placePlot(PlotId(2L), PlotRect(CellPos(7, 6), 2, 2))
+        val zoning = ZoningMap()
+        zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
+        zoning.setZone(PlotId(2L), ZoneUse.RESIDENTIAL)
+        val queue = EventQueue()
+        return Triple(queue, zoning, BuildingLifecycle(queue, layout, zoning))
+    }
+
     // 完成予定のイベントを取り出し、建物に渡す（時刻を進める）
     private fun completeAll(queue: EventQueue, lifecycle: BuildingLifecycle): Int {
         var completed = 0
@@ -86,10 +99,16 @@ final class BuildingLifecycleTest {
         completeAll(queue, lifecycle)
         lifecycle.assignResident(BuildingId(1L), CitizenId(7L))
         assertEquals(setOf(CitizenId(7L)), lifecycle.buildingOf(BuildingId(1L))?.residents)
-        // 同じ住民は二重に入居できない
-        lifecycle.start(BuildingId(2L), PlotId(2L), ZoneUse.COMMERCIAL, 2_000L, 1_000L, 0)
-        completeAll(queue, lifecycle)
-        assertThrows(IllegalArgumentException::class.java) { lifecycle.assignResident(BuildingId(2L), CitizenId(7L)) }
+        // 同じ住民は、別の住宅にも二重に入居できない（二つ目の住宅は同じ用途・定員1以上）
+        val (queue2, zoning2, lifecycle2) = twoResidentialPlots()
+        lifecycle2.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L, 2)
+        lifecycle2.start(BuildingId(2L), PlotId(2L), ZoneUse.RESIDENTIAL, 0L, 1_000L, 2)
+        completeAll(queue2, lifecycle2)
+        lifecycle2.assignResident(BuildingId(1L), CitizenId(7L))
+        assertThrows(IllegalArgumentException::class.java) { lifecycle2.assignResident(BuildingId(2L), CitizenId(7L)) }
+        assertEquals(setOf(CitizenId(7L)), lifecycle2.buildingOf(BuildingId(1L))?.residents)
+        assertEquals(emptySet<CitizenId>(), lifecycle2.buildingOf(BuildingId(2L))?.residents)
+        assertTrue(zoning2.zoneOf(PlotId(2L)) == ZoneUse.RESIDENTIAL)
     }
 
     // 住民がいる建物は撤去できず、退去させてから撤去し、その後はIDを再利用できないことを確認する

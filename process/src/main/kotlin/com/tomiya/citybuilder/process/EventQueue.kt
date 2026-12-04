@@ -128,15 +128,21 @@ final class EventQueue(
 
     /*
     {
-      "責務": { "cancel": "登録済みイベントを取消し、失効させる" },
-      "処理": [
-        "取消し済みでない未取出しのイベントか検査する",
-        "取消し集合へ番号を加える",
-        "取消しが多くなったら取消し済みを物理的に除く"
-      ],
+      "責務": { "isPending": "イベントがまだ取り出されず、取り消されてもいないか返す" },
+      "処理": ["保留中の番号の集合に含まれるか調べる"],
+      "引数": { "token": "調べるイベントの識別子" },
+      "戻り値": { "pending": "保留中ならtrue" }
+    }
+    */
+    fun isPending(token: EventToken): Boolean = pendingSequences.contains(token.raw)
+
+    /*
+    {
+      "責務": { "cancel": "保留中のイベントを取り消す" },
+      "処理": ["保留中か調べ、保留から外す", "取消し集合に加える", "取消しが多ければ再構築する"],
       "引数": { "token": "取消すイベントの識別子" },
-      "戻り値": { "canceled": "今回の呼び出しで取消せたらtrue。既に取り出し済み・取消し済みならfalse" },
-      "副作用": { "canceledSequences": "番号を追加する", "heap": "再構築で取消し済みを除くことがある" }
+      "戻り値": { "canceled": "取り消せたらtrue。取り出し済み・取消し済みならfalse" },
+      "副作用": { "pendingSequences": "取り除く", "canceledSequences": "加える", "heap": "再構築することがある" }
     }
     */
     fun cancel(token: EventToken): Boolean {

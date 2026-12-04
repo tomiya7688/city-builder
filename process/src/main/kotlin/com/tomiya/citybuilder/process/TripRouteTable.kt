@@ -67,6 +67,22 @@ final class TripRouteTable(private val planner: RoutePlanner = RoutePlanner()) {
 
     /*
     {
+      "責務": { "passBoundary": "個体が次の境界を通過したとき、その境界を経路から外す" },
+      "処理": ["経路の先頭が指定の境界か確かめる", "先頭を外した経路で置き換える（版は変えない）"],
+      "引数": { "id": "個体ID", "boundary": "通過した境界" },
+      "副作用": { "routes": "経路の先頭を外す" },
+      "エラー": { "IllegalArgumentException": "経路なし、または先頭が通過した境界と一致しない" }
+    }
+    */
+    fun passBoundary(id: EntityId, boundary: Boundary) {
+        val route = routes[id] ?: throw IllegalArgumentException("経路のない個体です: ${id.raw}")
+        val rest = route.boundaries ?: throw IllegalArgumentException("経路なしの個体は境界を通過できません: ${id.raw}")
+        require(rest.firstOrNull()?.id == boundary.id) { "経路の先頭と通過した境界が一致しません" }
+        routes[id] = TripRoute(route.destination, route.revision, rest.drop(1))
+    }
+
+    /*
+    {
       "責務": { "closedBoundaries": "閉鎖中の境界の写しを返す" },
       "処理": ["閉鎖集合を複製して返す"],
       "戻り値": { "closed": "閉鎖中の境界ID集合" }

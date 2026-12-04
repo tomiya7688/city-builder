@@ -86,4 +86,18 @@ final class TravelPredictionTest {
         assertThrows(IllegalArgumentException::class.java) { scheduler.start(id, TravelPrediction(10_000L, 0L, 0L, 1_000L)) }
         assertThrows(IllegalArgumentException::class.java) { scheduler.reanchor(EntityId(9L), 0L, 500L) }
     }
+
+    // 到達が既に取り出された個体は再アンカーできず、予約の記録も変わらないことを確認する
+    @Test
+    fun reanchorAfterArrivalTakenIsRefused() {
+        val queue = EventQueue()
+        val scheduler = ArrivalScheduler(queue)
+        val id = EntityId(1L)
+        scheduler.start(id, TravelPrediction(1_000L, 0L, 0L, 1_000L))
+        // 到達を直接取り出す（予約の記録は残る）
+        queue.popNext()
+        assertThrows(IllegalStateException::class.java) { scheduler.reanchor(id, 0L, 500L) }
+        assertEquals(1, scheduler.trackedCount())
+        assertEquals(1_000L, scheduler.predictionOf(id)?.arrivalAtMs())
+    }
 }
