@@ -11,14 +11,15 @@ import com.tomiya.citybuilder.shared.PlotRecord
 import com.tomiya.citybuilder.shared.RouteRecord
 import com.tomiya.citybuilder.shared.WorldSnapshot
 import com.tomiya.citybuilder.shared.ZoneFlowRecord
+import com.tomiya.citybuilder.shared.WorkplaceRecord
 import com.tomiya.citybuilder.shared.ZoneRecord
 import java.util.zip.CRC32
 
 /*
 {
-  "責務": { "WorldSnapshotCodec": "都市の保存値をテキストの保存形式（版2）へ変換し、読み戻して形式を検査する" },
+  "責務": { "WorldSnapshotCodec": "都市の保存値をテキストの保存形式（版3）へ変換し、読み戻して形式を検査する" },
   "フィールド": {
-    "FORMAT_VERSION": "この形式の版番号（2）",
+    "FORMAT_VERSION": "この形式の版番号（3）",
     "MAGIC": "ファイル先頭の識別語"
   },
   "処理": [
@@ -65,6 +66,7 @@ final class WorldSnapshotCodec {
         snapshot.occupancy.forEach { out.append("OCC ${it.segment} ${it.zone} ${it.count}\n") }
         snapshot.zoneFlows.forEach { out.append("FLOW ${it.zone} ${it.boundary}\n") }
         snapshot.households.forEach { out.append("HOUSEHOLD ${it.id} ${listText(it.members)}\n") }
+        snapshot.workplaces.forEach { out.append("WORKPLACE ${it.citizen} ${it.building}\n") }
         out.append("ABANDON_AFTER ${snapshot.abandonAfterMs}\n")
         out.append("TREASURY ${snapshot.treasuryBalance}\n")
         out.append("END\n")
@@ -189,6 +191,7 @@ final class WorldSnapshotCodec {
         private val occupancy = mutableListOf<OccupancyRecord>()
         private val flows = mutableListOf<ZoneFlowRecord>()
         private val households = mutableListOf<HouseholdRecord>()
+        private val workplaces = mutableListOf<WorkplaceRecord>()
         private var abandonAfter: Long? = null
         private var treasury: Long? = null
 
@@ -219,6 +222,7 @@ final class WorldSnapshotCodec {
                 occupancy = occupancy,
                 zoneFlows = flows,
                 households = households,
+                workplaces = workplaces,
                 abandonAfterMs = abandonAfter!!,
                 treasuryBalance = treasury!!,
             )
@@ -267,6 +271,7 @@ final class WorldSnapshotCodec {
                 "OCC" -> occupancy.add(OccupancyRecord(p[1].toLong(), p[2].toLong(), p[3].toInt()))
                 "FLOW" -> flows.add(ZoneFlowRecord(p[1].toLong(), p[2].toLong()))
                 "HOUSEHOLD" -> households.add(HouseholdRecord(p[1].toLong(), parseList(p[2])))
+                "WORKPLACE" -> workplaces.add(WorkplaceRecord(p[1].toLong(), p[2].toLong()))
                 else -> throw IllegalArgumentException("未知の行です: ${p[0]}")
             }
         }
@@ -285,7 +290,7 @@ final class WorldSnapshotCodec {
 
     companion object {
         // この形式の版番号。形式を変えたら上げる
-        const val FORMAT_VERSION = 2
+        const val FORMAT_VERSION = 3
         // ファイル先頭の識別語
         const val MAGIC = "CBSAVE"
 
@@ -293,7 +298,7 @@ final class WorldSnapshotCodec {
         private val FIELDS = mapOf(
             "TICK" to 2, "NEXT" to 2, "INSTANT" to 2, "TERRAIN" to 3, "ENTITY" to 5, "WATER" to 3,
             "ROAD_H" to 3, "ROAD_V" to 3, "PLOT" to 6, "ZONE" to 3, "BUILDING" to 9, "ABANDON_AFTER" to 2, "TREASURY" to 2, "USED" to 2,
-            "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "END" to 1,
+            "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "WORKPLACE" to 3, "END" to 1,
         )
 
         /*

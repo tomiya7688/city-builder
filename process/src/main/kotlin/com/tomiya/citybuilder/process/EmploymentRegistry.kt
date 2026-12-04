@@ -83,7 +83,33 @@ final class EmploymentRegistry(
     }
     */
     fun workplaceOf(citizen: CitizenId): BuildingId? =
-        workplaceRecords[citizen]?.takeIf { lifecycle.buildingOf(it) != null }
+        workplaceRecords[citizen]?.takeIf { isWorkplace(it) }
+
+    /*
+    {
+      "責務": { "exportWorkplaces": "住民と勤務先の組の写しを返す（保存用。無効な記録は先に消す）" },
+      "処理": ["無効な記録を消す", "住民と勤務先の組を複製して返す"],
+      "戻り値": { "workplaces": "住民 → 勤務先" },
+      "副作用": { "workplaceRecords": "無効な記録を消す" }
+    }
+    */
+    fun exportWorkplaces(): Map<CitizenId, BuildingId> {
+        dropDemolishedWorkplaces()
+        return workplaceRecords.toMap()
+    }
+
+    /*
+    {
+      "責務": { "isWorkplace": "建物が今も勤務先として使えるか（稼働中の非住宅か）を返す" },
+      "処理": ["建物を引き、稼働中で非住宅なら真"],
+      "引数": { "building": "建物ID" },
+      "戻り値": { "usable": "勤務先として使えればtrue" }
+    }
+    */
+    private fun isWorkplace(building: BuildingId): Boolean {
+        val target = lifecycle.buildingOf(building) ?: return false
+        return target.state == BuildingState.OPERATING && target.use != ZoneUse.RESIDENTIAL
+    }
 
     /*
     {
@@ -131,7 +157,8 @@ final class EmploymentRegistry(
     }
     */
     private fun dropDemolishedWorkplaces() {
-        val gone = workplaceRecords.values.filter { lifecycle.buildingOf(it) == null }.toSet()
+        // 勤務先は稼働中の非住宅に限る。撤去中・消滅した勤務先の記録は消す
+        val gone = workplaceRecords.values.filter { !isWorkplace(it) }.toSet()
         if (gone.isEmpty()) return
         workplaceRecords.entries.removeIf { it.value in gone }
         gone.forEach { filled.remove(it) }

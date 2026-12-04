@@ -25,6 +25,7 @@ package com.tomiya.citybuilder.shared
     "occupancy": "区間と競合領域の組ごとの占有数",
     "zoneFlows": "競合領域を占有している流れ（境界）",
     "households": "世帯（ID と住民の一覧）",
+    "workplaces": "住民の勤務先（住民ID と建物ID の組）",
     "abandonAfterMs": "空室から放棄までの時間（都市の設定）",
     "treasuryBalance": "都市の資金の残高"
   },
@@ -54,6 +55,7 @@ final data class WorldSnapshot(
     val occupancy: List<OccupancyRecord>,
     val zoneFlows: List<ZoneFlowRecord>,
     val households: List<HouseholdRecord>,
+    val workplaces: List<WorkplaceRecord>,
     val abandonAfterMs: Long,
     val treasuryBalance: Long,
 )
@@ -205,3 +207,11 @@ final data class ZoneFlowRecord(val zone: Long, val boundary: Long)
 }
 */
 final data class HouseholdRecord(val id: Long, val members: List<Long>)
+
+/*
+{
+  "責務": { "WorkplaceRecord": "住民一人の勤務先を表す" },
+  "フィールド": { "citizen": "住民ID", "building": "勤務先の建物ID" }
+}
+*/
+final data class WorkplaceRecord(val citizen: Long, val building: Long)
