@@ -84,6 +84,20 @@ final class EmploymentRegistry(
 
     /*
     {
+      "責務": { "vacantJobsAt": "一つの建物の雇用の空きを返す（稼働中の非住宅に限る。それ以外は0）" },
+      "処理": ["稼働中の非住宅なら、雇用数から勤務者を引く"],
+      "引数": { "building": "建物ID" },
+      "戻り値": { "vacant": "雇用の空き" }
+    }
+    */
+    fun vacantJobsAt(building: BuildingId): Int {
+        val target = lifecycle.buildingOf(building) ?: return 0
+        if (target.state != BuildingState.OPERATING || target.use == ZoneUse.RESIDENTIAL) return 0
+        return jobsPerBuilding - filledJobs(building)
+    }
+
+    /*
+    {
       "責務": { "filledJobs": "建物で勤務している住民の数を返す" },
       "処理": ["勤務先の記録から、その建物の人数を数える"],
       "引数": { "building": "建物ID" },
