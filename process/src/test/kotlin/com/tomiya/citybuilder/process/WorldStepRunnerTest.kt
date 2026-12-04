@@ -97,7 +97,7 @@ final class WorldStepRunnerTest {
         val graph = TrafficGraph.create(emptyList(), emptyList(), emptySet())
         val parts = WorldParts(clock, GroupRegistry(), queue, graph, layout, zoning, lifecycle,
             ArrivalScheduler(queue), TripRouteTable(), CapacityLedger(graph), HouseholdRegistry(), treasury)
-        val fiscal = FiscalPeriod(lifecycle, treasury, taxPerResident = 10L, upkeepPerBuilding = 0L)
+        val fiscal = FiscalPeriod(lifecycle, treasury, taxPerResident = 10L, businessTaxPerBuilding = 0L)
         WorldStepRunner(parts, NotificationLog(1), fiscal, 1_000L).advanceTo(3_500L)
         // 期間は 1000・2000・3000 の三回締められる（住民がいないので税収は0、維持費も0）
         assertEquals(100L, treasury.balance())

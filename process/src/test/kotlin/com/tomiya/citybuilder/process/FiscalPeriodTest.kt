@@ -3,29 +3,32 @@ package com.tomiya.citybuilder.process
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-// 税収と維持費が住民と稼働中の建物から求まり、払えない分は未払いになることを確認する
+// 税収が稼働中の住宅の住民と、稼働中の非住宅の棟数から求まることを確認する（維持費は私有の建物に課さない）
 final class FiscalPeriodTest {
 
-    // 税収が入り、維持費が払え、足りない分は未払いとして返ることを確認する
+    // 住民税は稼働中の住宅の住民から、事業税は稼働中の非住宅から入り、空室や建設中は数えないことを確認する
     @Test
-    fun taxAddsAndUpkeepIsPaidOrReportedUnpaid() {
+    fun taxesCountOnlyOperatingResidentsAndBusinesses() {
         val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
         layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
         layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        layout.placePlot(PlotId(2L), PlotRect(CellPos(7, 6), 2, 2))
         val zoning = ZoningMap()
         zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
+        zoning.setZone(PlotId(2L), ZoneUse.OFFICE)
         val queue = EventQueue()
         val lifecycle = BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L)
         lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 10L, 2)
-        queue.popNext()?.let { lifecycle.handleEvent(it) }
+        lifecycle.start(BuildingId(2L), PlotId(2L), ZoneUse.OFFICE, 0L, 10L, 0)
+        while (true) {
+            val event = queue.popNext() ?: break
+            lifecycle.handleEvent(event)
+        }
         lifecycle.assignResident(BuildingId(1L), CitizenId(7L))
         lifecycle.assignResident(BuildingId(1L), CitizenId(8L))
-        val treasury = Treasury(10L)
-        // 税収 2人×20 = 40、維持費 1棟×50 = 50。残高 10+40 = 50 で全額払える
-        assertEquals(0L, FiscalPeriod(lifecycle, treasury, 20L, 50L).apply())
-        assertEquals(0L, treasury.balance())
-        // 次の期間: 税収 40、残高 40、維持費 50 → 40 だけ払え、10 が未払い
-        assertEquals(10L, FiscalPeriod(lifecycle, treasury, 20L, 50L).apply())
-        assertEquals(0L, treasury.balance())
+        val treasury = Treasury(0L)
+        // 住民税 2人×20 = 40、事業税 1棟×30 = 30（住宅は事業税の対象外）
+        FiscalPeriod(lifecycle, treasury, taxPerResident = 20L, businessTaxPerBuilding = 30L).apply()
+        assertEquals(70L, treasury.balance())
     }
 }
