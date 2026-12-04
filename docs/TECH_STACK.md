@@ -141,5 +141,6 @@ Process要求 → Data I/O worker → 結果 → Process → UI
 ### 7.5 未検査の範囲
 
 - 境界検査は**モジュール間の直接依存だけ**を見る。関数内の責務、具象継承の禁止、オーバーロード禁止、ネスト制限、final 強制は未自動化（upd-design checker の Kotlin / Java 対応範囲は未確認）。
-- Windows / macOS での描画・起動は未確認（TECH_STACK §6 の3OS検証は未完了）。
+- Windows / macOS での描画・起動は未確認。`check`（ビルド・テスト・境界検査・規約検査）の3OS実行は `.github/workflows/build.yml` で定義済み。**この作業環境からは実行できず、初回のCI結果は未確認。** 結果が出るまで3OS検証は完了扱いにしない。
+- 規約検査（`checkCodingRules`）は OS により `python` と `python3` を使い分ける。Windows の実行環境で `python3` が無いことに備える。
 - Maven Central が一時的に 429（レート制限）を返すことがあった。並列数を下げて再試行すると通った。CI では再試行を組み込むこと。

@@ -69,7 +69,9 @@ val verifyModuleBoundaries = tasks.register("verifyModuleBoundaries") {
 val checkCodingRules = tasks.register<Exec>("checkCodingRules") {
     group = "verification"
     description = "コーディング規約の字句検査（docs/CODING_RULES.md の R1・R2・R3・R8 と UPD の import）"
-    commandLine("python3", "tools/check_rules.py")
+    // Windows の実行環境では python3 が無いことがあるため、OS に応じて呼び出し名を変える
+    val pythonCommand = if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
+    commandLine(pythonCommand, "tools/check_rules.py")
 }
 
 tasks.register("check") {
