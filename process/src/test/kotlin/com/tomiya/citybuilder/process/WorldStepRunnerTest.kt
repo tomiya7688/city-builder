@@ -98,8 +98,22 @@ final class WorldStepRunnerTest {
         val parts = WorldParts(clock, GroupRegistry(), queue, graph, layout, zoning, lifecycle,
             ArrivalScheduler(queue), TripRouteTable(), CapacityLedger(graph), HouseholdRegistry(), treasury)
         val fiscal = FiscalPeriod(lifecycle, treasury, taxPerResident = 10L, businessTaxPerBuilding = 0L)
-        WorldStepRunner(parts, NotificationLog(1), fiscal, 1_000L).advanceTo(3_500L)
-        // 期間は 1000・2000・3000 の三回締められる（住民がいないので税収は0、維持費も0）
-        assertEquals(100L, treasury.balance())
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
+        val runner = WorldStepRunner(parts, NotificationLog(1), fiscal, 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 10L, 2)
+        // 建物を完成させてから住民を入れる（建設中には入居できない）
+        runner.advanceTo(10L)
+        lifecycle.assignResident(BuildingId(1L), CitizenId(7L))
+        // 期間は 1000・2000・3000 の三回締められ、住民一人の住民税 10 が三回入る
+        runner.advanceTo(3_500L)
+        assertEquals(130L, treasury.balance())
+        // 同じ時刻の進行を繰り返しても、締めを二重に数えない
+        runner.advanceTo(3_500L)
+        assertEquals(130L, treasury.balance())
+        // 次の期間の締めが一回だけ増える
+        runner.advanceTo(4_000L)
+        assertEquals(140L, treasury.balance())
     }
 }
