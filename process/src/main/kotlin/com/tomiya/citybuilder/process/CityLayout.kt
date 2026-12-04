@@ -138,6 +138,33 @@ final class CityLayout(private val terrain: TerrainGrid) {
 
     /*
     {
+      "責務": { "terrainGrid": "地形（範囲と水域）を読み取り専用で返す" },
+      "処理": ["不変の地形をそのまま返す"],
+      "戻り値": { "terrain": "地形" }
+    }
+    */
+    fun terrainGrid(): TerrainGrid = terrain
+
+    /*
+    {
+      "責務": { "roadCells": "道路のセルの写しを返す（表示用）" },
+      "処理": ["道路の集合を複製して返す"],
+      "戻り値": { "cells": "道路のセル" }
+    }
+    */
+    fun roadCells(): Set<CellPos> = roadCells.toSet()
+
+    /*
+    {
+      "責務": { "plotCellOwners": "敷地のセルと、その敷地IDの写しを返す（表示用）" },
+      "処理": ["持ち主の表を複製して返す"],
+      "戻り値": { "owners": "セル → 敷地ID" }
+    }
+    */
+    fun plotCellOwners(): Map<CellPos, PlotId> = plotOwner.toMap()
+
+    /*
+    {
       "責務": { "roadCellCount": "道路のセル数を返す" },
       "処理": ["道路の集合の件数を返す"],
       "戻り値": { "count": "道路のセル数" }
