@@ -35,9 +35,20 @@ final class CityStatisticsViewTest {
         val households = HouseholdRegistry()
         households.create(HouseholdId(1L))
         households.addMember(HouseholdId(1L), CitizenId(7L))
-        val text = CityStatisticsView(lifecycle, households).render()
+        val demand = com.tomiya.citybuilder.process.DemandReport(lifecycle, jobsPerBuilding = 5)
+        val text = CityStatisticsView(lifecycle, households, demand, com.tomiya.citybuilder.process.Treasury(900L)).render()
         assertEquals(
-            listOf("住宅: 稼働 1 / 建設中 0 / 撤去中 0 / 空室 0 / 放棄 0", "商業: 稼働 0 / 建設中 0 / 撤去中 0 / 空室 0 / 放棄 0", "工業: 稼働 0 / 建設中 0 / 撤去中 0 / 空室 0 / 放棄 0", "オフィス: 稼働 0 / 建設中 0 / 撤去中 0 / 空室 0 / 放棄 0", "住民: 1 人", "世帯: 1 世帯"),
+            listOf(
+                "住宅: 稼働 1 / 建設中 0 / 撤去中 0 / 空室 0 / 放棄 0",
+                "商業: 稼働 0 / 建設中 0 / 撤去中 0 / 空室 0 / 放棄 0",
+                "工業: 稼働 0 / 建設中 0 / 撤去中 0 / 空室 0 / 放棄 0",
+                "オフィス: 稼働 0 / 建設中 0 / 撤去中 0 / 空室 0 / 放棄 0",
+                "住民: 1 人",
+                "世帯: 1 世帯",
+                "住宅の空き: 1 戸",
+                "雇用: 0 人分",
+                "資金: 900",
+            ),
             text.lines(),
         )
     }

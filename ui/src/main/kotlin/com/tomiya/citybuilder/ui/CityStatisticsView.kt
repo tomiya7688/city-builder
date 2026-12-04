@@ -2,7 +2,9 @@ package com.tomiya.citybuilder.ui
 
 import com.tomiya.citybuilder.process.BuildingState
 import com.tomiya.citybuilder.process.BuildingLifecycle
+import com.tomiya.citybuilder.process.DemandReport
 import com.tomiya.citybuilder.process.HouseholdRegistry
+import com.tomiya.citybuilder.process.Treasury
 import com.tomiya.citybuilder.process.ZoneUse
 
 /*
@@ -20,6 +22,8 @@ import com.tomiya.citybuilder.process.ZoneUse
 final class CityStatisticsView(
     private val lifecycle: BuildingLifecycle,
     private val households: HouseholdRegistry,
+    private val demand: DemandReport,
+    private val treasury: Treasury,
 ) {
 
     /*
@@ -41,7 +45,13 @@ final class CityStatisticsView(
             "${useLabel(use)}: 稼働 $operating / 建設中 $constructing / 撤去中 $demolishing / 空室 $vacant / 放棄 $abandoned"
         }
         val residents = buildings.sumOf { it.residents.size }
-        return (lines + "住民: $residents 人" + "世帯: ${households.exportHouseholds().size} 世帯").joinToString("\n")
+        return (lines + listOf(
+            "住民: $residents 人",
+            "世帯: ${households.exportHouseholds().size} 世帯",
+            "住宅の空き: ${demand.housingVacancy()} 戸",
+            "雇用: ${demand.jobs()} 人分",
+            "資金: ${treasury.balance()}",
+        )).joinToString("\n")
     }
 
     // 用途の表示名
