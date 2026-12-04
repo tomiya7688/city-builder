@@ -4,6 +4,7 @@ import com.tomiya.citybuilder.process.Building
 import com.tomiya.citybuilder.process.BuildingState
 import com.tomiya.citybuilder.process.BuildingLifecycle
 import com.tomiya.citybuilder.process.DemandReport
+import com.tomiya.citybuilder.process.ResidentialDemand
 import com.tomiya.citybuilder.process.HouseholdRegistry
 import com.tomiya.citybuilder.process.Treasury
 import com.tomiya.citybuilder.process.ZoneUse
@@ -15,7 +16,8 @@ import com.tomiya.citybuilder.process.ZoneUse
     "lifecycle": "建物の状態（参照のみ）",
     "households": "世帯の構成（参照のみ）",
     "demand": "住宅の空きと雇用の指標（参照のみ）",
-    "treasury": "資金（参照のみ）"
+    "treasury": "資金（参照のみ）",
+    "residential": "住宅の需要（参照のみ。無ければ需要の行は出さない）"
   },
   "処理": ["用途ごとに状態別の建物数を集計する", "住民・世帯・住宅の空き・雇用・資金を集計する", "集計の結果を行の文字列に整える"],
   "副作用": {},
@@ -27,6 +29,7 @@ final class CityStatisticsView(
     private val households: HouseholdRegistry,
     private val demand: DemandReport,
     private val treasury: Treasury,
+    private val residential: ResidentialDemand? = null,
 ) {
 
     /*
@@ -39,7 +42,8 @@ final class CityStatisticsView(
     fun render(): String {
         val buildings = lifecycle.exportBuildings()
         val useLines = ZoneUse.entries.map { formatUse(countUse(it, buildings)) }
-        return (useLines + formatTotals(countTotals(buildings))).joinToString("\n")
+        val demandLines = residential?.let { listOf(formatResidentialDemand(it)) } ?: emptyList()
+        return (useLines + formatTotals(countTotals(buildings)) + demandLines).joinToString("\n")
     }
 
     /*
@@ -106,6 +110,17 @@ final class CityStatisticsView(
         "雇用: ${totals.jobs} 人分",
         "資金: ${totals.treasury}",
     )
+
+    /*
+    {
+      "責務": { "formatResidentialDemand": "住宅の需要バーと理由を一行の文字列にする（整形のみ）" },
+      "処理": ["需要の指標から需要バーと理由を求め、一行にする"],
+      "引数": { "model": "住宅の需要の計算" },
+      "戻り値": { "line": "住宅の需要の行" }
+    }
+    */
+    private fun formatResidentialDemand(model: ResidentialDemand): String =
+        "住宅の需要: ${model.bar(demand)} / 100（${model.reason(demand)}）"
 
     // 用途の表示名
     private fun useLabel(use: ZoneUse): String = when (use) {

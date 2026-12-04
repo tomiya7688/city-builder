@@ -10,6 +10,7 @@ import com.tomiya.citybuilder.process.HouseholdId
 import com.tomiya.citybuilder.process.HouseholdRegistry
 import com.tomiya.citybuilder.process.PlotId
 import com.tomiya.citybuilder.process.PlotRect
+import com.tomiya.citybuilder.process.ResidentialDemand
 import com.tomiya.citybuilder.process.SimulationClock
 import com.tomiya.citybuilder.process.TerrainGrid
 import com.tomiya.citybuilder.process.ZoneUse
@@ -50,6 +51,33 @@ final class CityStatisticsViewTest {
                 "資金: 900",
             ),
             text.lines(),
+        )
+    }
+
+    @Test
+    fun showsResidentialDemandLineWhenGiven() {
+        val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        val zoning = ZoningMap()
+        zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
+        val queue = EventQueue()
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 100L, 2)
+        queue.popNext()?.let { lifecycle.handleEvent(it) }
+        val demand = com.tomiya.citybuilder.process.DemandReport(lifecycle, jobsPerBuilding = 5)
+        val model = ResidentialDemand(desiredArrivals = 3L, scale = 1L, attractivenessPercent = 100, affordabilityPercent = 100)
+        val text = CityStatisticsView(
+            lifecycle,
+            HouseholdRegistry(),
+            demand,
+            com.tomiya.citybuilder.process.Treasury(0L),
+            model,
+        ).render()
+        // 空き2戸に対し希望3件なので不足と表示する
+        assertEquals(
+            "住宅の需要: ${model.bar(demand)} / 100（住宅が不足しています）",
+            text.lines().last(),
         )
     }
 }
