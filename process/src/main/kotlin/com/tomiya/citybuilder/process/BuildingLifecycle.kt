@@ -188,6 +188,79 @@ final class BuildingLifecycle(
 
     /*
     {
+      "責務": { "exportBuildings": "全ての建物の状態を、ID順の値として返す（保存用）" },
+      "処理": ["建物の表の写しをID順に並べる"],
+      "戻り値": { "buildings": "建物の一覧" }
+    }
+    */
+    fun exportBuildings(): List<Building> = buildings.values.sortedBy { it.id.raw }
+
+    /*
+    {
+      "責務": { "exportUsedIds": "一度でも使われた建物IDの写しを返す（保存用）" },
+      "処理": ["使用済みの集合を複製して返す"],
+      "戻り値": { "ids": "使用済みの建物ID" }
+    }
+    */
+    fun exportUsedIds(): Set<BuildingId> = everUsed.toSet()
+
+    /*
+    {
+      "責務": { "restoreBuildings": "保存された建物を、空の状態へ戻す（用途・敷地・定員・住民を検査する）" },
+      "処理": [
+        "状態が空であることを確かめる",
+        "各建物の敷地が存在し、用途が一致することを確かめる",
+        "敷地の重複・定員超過・住民の二重入居を確かめる",
+        "建物と使用済みのIDを登録する"
+      ],
+      "引数": { "list": "保存された建物", "used": "使用済みの建物ID" },
+      "副作用": { "buildings": "建物を追加する", "residence": "入居を記録する", "everUsed": "使用済みを記録する" },
+      "エラー": { "IllegalArgumentException": "検査のいずれかに失敗する（何も変えない）" }
+    }
+    */
+    fun restoreBuildings(list: List<Building>, used: Set<BuildingId>) {
+        require(buildings.isEmpty() && residence.isEmpty()) { "建物の状態が空ではありません" }
+        val plots = HashSet<PlotId>()
+        val residents = HashMap<CitizenId, BuildingId>()
+        for (building in list) {
+            requireRestorable(building, plots, residents)
+            plots.add(building.plot)
+            building.residents.forEach { residents[it] = building.id }
+            buildings[building.id] = building
+        }
+        residence.putAll(residents)
+        everUsed.addAll(used)
+        require(list.all { it.id in used }) { "使用済みでない建物IDがあります" }
+    }
+
+    /*
+    {
+      "責務": { "requireRestorable": "保存された一つの建物が、現在の配置と規則に合うか確かめる" },
+      "処理": [
+        "敷地が存在するか確かめる",
+        "用途が敷地の指定と一致するか確かめる",
+        "敷地に他の建物がないか確かめる",
+        "定員と住民の数・二重入居を確かめる"
+      ],
+      "引数": {
+        "building": "検査する建物",
+        "plots": "ここまでに登録した敷地",
+        "residents": "ここまでに登録した住民と建物"
+      },
+      "エラー": { "IllegalArgumentException": "いずれかに合わない" }
+    }
+    */
+    private fun requireRestorable(building: Building, plots: Set<PlotId>, residents: Map<CitizenId, BuildingId>) {
+        require(layout.hasPlot(building.plot)) { "建物の敷地がありません: ${building.plot.raw}" }
+        require(zoning.zoneOf(building.plot) == building.use) { "建物の用途が敷地の指定と一致しません" }
+        require(building.plot !in plots) { "同じ敷地に建物が複数あります" }
+        require(building.residents.size <= building.capacity) { "住民が定員を超えています" }
+        require(building.residents.none { it in residents }) { "住民が二つの建物に住んでいます" }
+        require(building.use == ZoneUse.RESIDENTIAL || building.residents.isEmpty()) { "住宅以外に住民がいます" }
+    }
+
+    /*
+    {
       "責務": { "requireBuilding": "建物が存在することを確かめて返す" },
       "処理": ["建物を引く", "無ければ例外にする"],
       "引数": { "id": "建物ID" },

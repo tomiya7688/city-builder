@@ -108,6 +108,43 @@ final class ArrivalScheduler(private val queue: EventQueue) {
 
     /*
     {
+      "責務": { "exportArrivals": "保留中の到達予約を、個体ID順の値として返す（保存用）" },
+      "処理": ["予約を個体ID順に並べ、予測と予約の順序番号を取り出す"],
+      "戻り値": { "arrivals": "到達予約の一覧" }
+    }
+    */
+    fun exportArrivals(): List<ArrivalState> =
+        entries.entries.sortedBy { it.key.raw }.map { ArrivalState(it.key, it.value.prediction, it.value.token.raw) }
+
+    /*
+    {
+      "責務": { "restoreArrivals": "保存された到達予約を、空の予約表へ戻す（保留中の予約だけを受け入れる）" },
+      "処理": ["予約表が空であることを確かめる", "各予約の順序番号が保留中のイベントか確かめる", "予約を登録する"],
+      "引数": { "arrivals": "保存された到達予約" },
+      "副作用": { "entries": "予約を登録する" },
+      "エラー": { "IllegalArgumentException": "予約表が空でない、保留中でない予約、同じ個体の二重の予約" }
+    }
+    */
+    fun restoreArrivals(arrivals: List<ArrivalState>) {
+        require(entries.isEmpty()) { "到達予約が空ではありません" }
+        for (arrival in arrivals) {
+            val token = EventToken(arrival.sequence)
+            require(queue.isPending(token)) { "保留中でない到達予約があります: ${arrival.entity.raw}" }
+            require(arrival.entity !in entries) { "同じ個体の到達予約が二つあります: ${arrival.entity.raw}" }
+            entries[arrival.entity] = Entry(arrival.prediction, token)
+        }
+    }
+
+    /*
+    {
+      "責務": { "ArrivalState": "保存用の到達予約一件（個体・予測・予約の順序番号）" },
+      "フィールド": { "entity": "個体ID", "prediction": "到達の予測", "sequence": "予約の順序番号" }
+    }
+    */
+    final data class ArrivalState(val entity: EntityId, val prediction: TravelPrediction, val sequence: Long)
+
+    /*
+    {
       "責務": { "predictionOf": "個体の現在の予測を返す" },
       "処理": ["予約の一覧から引く"],
       "引数": { "id": "個体ID" },

@@ -273,7 +273,8 @@ final class Phase0AcceptanceTest {
         // 同時刻（3000ms）の二つ目のイベントを処理した直後で止める（同時刻の途中の位置）
         val saved = c10Play(World.fresh(), stopAfter = 4).snapshot!!
         // 保存した値から作り直し、残りを続ける
-        val restored = WorldSnapshotter().restore(saved)
+        val emptyGraph = TrafficGraph.create(emptyList(), emptyList(), emptySet())
+        val restored = WorldSnapshotter().restore(saved, emptyGraph)
         val resumed = c10Play(World(restored.clock, restored.registry, restored.queue), stopAfter = null)
         // 中断しない場合と、順序・最終状態・時刻が一致する
         assertEquals(uninterrupted.trace.drop(4), resumed.trace)
@@ -326,7 +327,7 @@ final class Phase0AcceptanceTest {
             world.registry.transfer(movers, GroupKey(target, 0L, 1L))
             if (popped == stopAfter) {
                 // セーブ境界: 処理の完了点でだけ保存する
-                snapshot = WorldSnapshotter().capture(world.clock, world.registry, world.queue)
+                snapshot = WorldSnapshotter().capture(WorldParts.empty(world.clock, world.registry, world.queue))
                 break
             }
         }

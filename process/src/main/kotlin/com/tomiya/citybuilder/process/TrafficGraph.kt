@@ -40,6 +40,16 @@ final class TrafficGraph private constructor(
 
     /*
     {
+      "責務": { "boundary": "境界IDから境界を返す（保存からの復元に使う）" },
+      "処理": ["境界の表から引く"],
+      "引数": { "id": "境界ID" },
+      "戻り値": { "boundary": "境界。無ければnull" }
+    }
+    */
+    fun boundary(id: BoundaryId): Boundary? = boundaries[id]
+
+    /*
+    {
       "責務": { "boundariesFrom": "区間から出る境界の一覧を返す" },
       "処理": ["出発区間の境界を引く", "無ければ空の一覧にする"],
       "引数": { "from": "出発区間ID" },

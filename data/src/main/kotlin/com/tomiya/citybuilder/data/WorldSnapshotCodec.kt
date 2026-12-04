@@ -1,94 +1,90 @@
 package com.tomiya.citybuilder.data
 
+import com.tomiya.citybuilder.shared.ArrivalRecord
+import com.tomiya.citybuilder.shared.BuildingRecord
+import com.tomiya.citybuilder.shared.CellRecord
 import com.tomiya.citybuilder.shared.EntityRecord
 import com.tomiya.citybuilder.shared.EventRecord
+import com.tomiya.citybuilder.shared.OccupancyRecord
+import com.tomiya.citybuilder.shared.PlotRecord
+import com.tomiya.citybuilder.shared.RouteRecord
 import com.tomiya.citybuilder.shared.WorldSnapshot
+import com.tomiya.citybuilder.shared.ZoneFlowRecord
+import com.tomiya.citybuilder.shared.ZoneRecord
 import java.util.zip.CRC32
 
 /*
 {
-  "責務": { "WorldSnapshotCodec": "保存用の値をテキストの保存形式へ変換し、読み戻して検査する" },
+  "責務": { "WorldSnapshotCodec": "都市の保存値をテキストの保存形式（版2）へ変換し、読み戻して形式を検査する" },
   "フィールド": {
-    "FORMAT_VERSION": "この形式の版番号（1）",
+    "FORMAT_VERSION": "この形式の版番号（2）",
     "MAGIC": "ファイル先頭の識別語"
   },
   "処理": [
-    "ヘッダー・各行・チェックサムを書き出す",
-    "版・行の形式・件数・チェックサムを検査して読み戻す"
+    "ヘッダー・各項目の行・終端・チェックサムを書き出す",
+    "チェックサム・版・識別語・各行の形式・件数を検査して読み戻す"
   ],
   "副作用": {},
   "エラー": { "IllegalArgumentException": "版が違う、行が壊れている、チェックサムが一致しない" },
-  "補足": ["Processの規則は持たない（形式変換だけ）", "CRCは偶発的な破損の検知であり、改ざん対策ではない"]
+  "補足": ["Processの規則は持たない（形式変換だけ）", "CRCは偶発的な破損の検知であり、改ざん対策ではない", "リストが空のときは - と書く。経路なしは ~"]
 }
 */
 final class WorldSnapshotCodec {
 
     /*
     {
-      "責務": { "encode": "保存用の値をテキストにする" },
-      "処理": ["本体の行を順に書く", "本体のCRC32を末尾に付ける"],
+      "責務": { "encode": "保存値をテキストにする" },
+      "処理": ["本体の行を項目順に書く", "本体のCRC32を末尾に付ける"],
       "引数": { "snapshot": "保存する値", "worldId": "ワールドの識別子（空でない）" },
       "戻り値": { "text": "保存形式のテキスト" },
       "エラー": { "IllegalArgumentException": "worldIdが空" }
     }
     */
     fun encode(snapshot: WorldSnapshot, worldId: String): String {
-        // ワールドIDは SaveHeader の検査を通す
         SaveHeader(FORMAT_VERSION, worldId)
-        val body = StringBuilder()
-        body.append("$MAGIC $FORMAT_VERSION $worldId\n")
-        body.append("TICK ${snapshot.tick}\n")
-        body.append("NEXT ${snapshot.nextSequence}\n")
-        body.append("INSTANT ${snapshot.instantPopCount}\n")
-        body.append(snapshot.lastPopped?.let { "LAST ${eventLine(it)}\n" } ?: "LAST NONE\n")
-        snapshot.entities.forEach { body.append("ENTITY ${it.id} ${it.segmentId} ${it.nextBoundaryId} ${it.travelModelRevision}\n") }
-        snapshot.events.forEach { body.append("EVENT ${eventLine(it)}\n") }
-        body.append("END\n")
-        val crc = crcOf(body.toString())
-        return body.toString() + "CRC $crc\n"
+        val out = StringBuilder()
+        out.append("$MAGIC $FORMAT_VERSION $worldId\n")
+        out.append("TICK ${snapshot.tick}\n")
+        out.append("NEXT ${snapshot.nextSequence}\n")
+        out.append("INSTANT ${snapshot.instantPopCount}\n")
+        out.append(snapshot.lastPopped?.let { "LAST ${eventFields(it)}\n" } ?: "LAST NONE\n")
+        out.append("TERRAIN ${snapshot.terrainWidth} ${snapshot.terrainHeight}\n")
+        snapshot.entities.forEach { out.append("ENTITY ${entityFields(it)}\n") }
+        snapshot.events.forEach { out.append("EVENT ${eventFields(it)}\n") }
+        snapshot.water.forEach { out.append("WATER ${cellFields(it)}\n") }
+        snapshot.roadsHorizontal.forEach { out.append("ROAD_H ${cellFields(it)}\n") }
+        snapshot.roadsVertical.forEach { out.append("ROAD_V ${cellFields(it)}\n") }
+        snapshot.plots.forEach { out.append("PLOT ${plotFields(it)}\n") }
+        snapshot.zones.forEach { out.append("ZONE ${it.plot} ${it.use}\n") }
+        snapshot.buildings.forEach { out.append("BUILDING ${buildingFields(it)}\n") }
+        snapshot.usedBuildingIds.forEach { out.append("USED $it\n") }
+        snapshot.arrivals.forEach { out.append("ARRIVAL ${arrivalFields(it)}\n") }
+        snapshot.routes.forEach { out.append("ROUTE ${routeFields(it)}\n") }
+        snapshot.closedBoundaries.forEach { out.append("CLOSED $it\n") }
+        snapshot.occupancy.forEach { out.append("OCC ${it.segment} ${it.zone} ${it.count}\n") }
+        snapshot.zoneFlows.forEach { out.append("FLOW ${it.zone} ${it.boundary}\n") }
+        out.append("END\n")
+        return out.append("CRC ${crcOf(out.toString())}\n").toString()
     }
 
     /*
     {
-      "責務": { "decode": "テキストから保存用の値を読み戻し、整合を検査する" },
+      "責務": { "decode": "テキストから保存値を読み戻し、形式と件数を検査する" },
       "処理": [
-        "末尾のCRCと本体を照合する",
-        "版と識別語を検査する",
-        "各行を解析し、件数と並びを検査する"
+        "チェックサムを照合する",
+        "ヘッダーの識別語・版を検査する",
+        "各行を項目ごとに解析し、単独の項目の件数を検査する"
       ],
       "引数": { "text": "保存形式のテキスト" },
       "戻り値": { "snapshot": "読み戻した値" },
-      "エラー": { "IllegalArgumentException": "CRC不一致、未知の版、行の形式不正、件数の不一致" }
+      "エラー": { "IllegalArgumentException": "CRC不一致、未知の版、行の形式不正、単独の項目の欠落や重複" }
     }
     */
     fun decode(text: String): WorldSnapshot {
         val lines = verifiedBodyLines(text)
         checkHeader(lines.first())
-
-        var tick: Long? = null
-        var next: Long? = null
-        var instant: Int? = null
-        var last: EventRecord? = null
-        var lastSeen = false
-        val entities = mutableListOf<EntityRecord>()
-        val events = mutableListOf<EventRecord>()
-        var ended = false
-        lines.drop(1).forEach { line ->
-            val parts = line.split(" ")
-            when (parts[0]) {
-                "TICK" -> tick = parts[1].toLong()
-                "NEXT" -> next = parts[1].toLong()
-                "INSTANT" -> instant = parts[1].toInt()
-                "LAST" -> { lastSeen = true; last = if (parts[1] == "NONE") null else parseEvent(parts.drop(1)) }
-                "ENTITY" -> entities.add(EntityRecord(parts[1].toLong(), parts[2].toLong(), parts[3].toLong(), parts[4].toLong()))
-                "EVENT" -> events.add(parseEvent(parts.drop(1)))
-                "END" -> ended = true
-                else -> throw IllegalArgumentException("未知の行です: ${parts[0]}")
-            }
-        }
-        require(ended) { "終端がありません" }
-        require(lastSeen && tick != null && next != null && instant != null) { "必須の行が不足しています" }
-        return WorldSnapshot(tick!!, entities, next!!, last, instant!!, events)
+        val reader = LineReader(lines.drop(1))
+        return reader.read()
     }
 
     /*
@@ -104,7 +100,6 @@ final class WorldSnapshotCodec {
         val crcLine = text.lineSequence().lastOrNull { it.startsWith("CRC ") }
             ?: throw IllegalArgumentException("CRCが見つかりません")
         val body = text.substring(0, text.lastIndexOf("CRC "))
-        // 偶発的な破損を、解析の前に検出する
         require(crcLine.removePrefix("CRC ").trim() == crcOf(body)) { "保存データが壊れています（CRC不一致）" }
         return body.lines().filter { it.isNotEmpty() }
     }
@@ -124,27 +119,162 @@ final class WorldSnapshotCodec {
         SaveHeader(FORMAT_VERSION, header[2])
     }
 
-    // イベントを一行の文字列にする
-    private fun eventLine(event: EventRecord): String =
-        "${event.scheduledAtMs} ${event.microRound} ${event.phaseOrder} ${event.stableSequence} ${event.payload}"
+    /*
+    {
+      "責務": { "eventFields": "イベントを空白区切りの項目にする" },
+      "処理": ["順序キーと内容の種類・値を並べる"],
+      "引数": { "event": "保存するイベント" },
+      "戻り値": { "text": "項目の文字列" }
+    }
+    */
+    private fun eventFields(e: EventRecord): String =
+        "${e.scheduledAtMs} ${e.microRound} ${e.phaseOrder} ${e.stableSequence} ${e.payloadKind} ${e.payload}"
 
-    // 分割された値からイベントを読む（件数と形式を検査する）
-    private fun parseEvent(parts: List<String>): EventRecord {
-        require(parts.size == 5) { "イベントの項目数が違います" }
-        return EventRecord(parts[0].toLong(), parts[1].toInt(), parts[2].toInt(), parts[3].toLong(), parts[4].toLong())
+    private fun entityFields(e: EntityRecord): String = "${e.id} ${e.segmentId} ${e.nextBoundaryId} ${e.travelModelRevision}"
+
+    private fun cellFields(c: CellRecord): String = "${c.x} ${c.y}"
+
+    private fun plotFields(p: PlotRecord): String = "${p.id} ${p.x} ${p.y} ${p.width} ${p.height}"
+
+    private fun buildingFields(b: BuildingRecord): String =
+        "${b.id} ${b.plot} ${b.use} ${b.state} ${b.endsAtMs} ${b.capacity} ${listText(b.residents)}"
+
+    private fun arrivalFields(a: ArrivalRecord): String =
+        "${a.entity} ${a.segmentLengthMm} ${a.anchorAtMs} ${a.traveledMicroMm} ${a.speedMmPerSecond} ${a.sequence}"
+
+    private fun routeFields(r: RouteRecord): String {
+        val boundaries = r.boundaries?.let { listText(it) } ?: "~"
+        return "${r.entity} ${r.destination} ${r.revision} $boundaries"
     }
 
-    // 本体のCRC32を10進の文字列で返す
+    // 空の列は - と書く（空白で区切る項目を一つにするため）
+    private fun listText(values: List<Long>): String = if (values.isEmpty()) "-" else values.joinToString(",")
+
     private fun crcOf(body: String): String {
         val crc = CRC32()
         crc.update(body.toByteArray(Charsets.UTF_8))
         return crc.value.toString()
     }
 
+    // 行の種類ごとに読み、単独の項目（TICKなど）の件数を検査する
+    private final class LineReader(private val lines: List<String>) {
+        private var tick: Long? = null
+        private var next: Long? = null
+        private var instant: Int? = null
+        private var lastSeen = false
+        private var last: EventRecord? = null
+        private var terrain: Pair<Int, Int>? = null
+        private var ended = false
+        private val entities = mutableListOf<EntityRecord>()
+        private val events = mutableListOf<EventRecord>()
+        private val water = mutableListOf<CellRecord>()
+        private val roadsH = mutableListOf<CellRecord>()
+        private val roadsV = mutableListOf<CellRecord>()
+        private val plots = mutableListOf<PlotRecord>()
+        private val zones = mutableListOf<ZoneRecord>()
+        private val buildings = mutableListOf<BuildingRecord>()
+        private val used = mutableListOf<Long>()
+        private val arrivals = mutableListOf<ArrivalRecord>()
+        private val routes = mutableListOf<RouteRecord>()
+        private val closed = mutableListOf<Long>()
+        private val occupancy = mutableListOf<OccupancyRecord>()
+        private val flows = mutableListOf<ZoneFlowRecord>()
+
+        fun read(): WorldSnapshot {
+            lines.forEach { line -> readLine(line.split(" ")) }
+            require(ended) { "終端がありません" }
+            require(lastSeen && tick != null && next != null && instant != null && terrain != null) { "必須の項目が不足しています" }
+            val (width, height) = terrain!!
+            return WorldSnapshot(
+                tick = tick!!,
+                entities = entities,
+                nextSequence = next!!,
+                lastPopped = last,
+                instantPopCount = instant!!,
+                events = events,
+                terrainWidth = width,
+                terrainHeight = height,
+                water = water,
+                roadsHorizontal = roadsH,
+                roadsVertical = roadsV,
+                plots = plots,
+                zones = zones,
+                buildings = buildings,
+                usedBuildingIds = used,
+                arrivals = arrivals,
+                routes = routes,
+                closedBoundaries = closed,
+                occupancy = occupancy,
+                zoneFlows = flows,
+            )
+        }
+
+        // 一行を項目の種類で振り分ける
+        private fun readLine(p: List<String>) {
+            when (p[0]) {
+                "TICK" -> tick = once(tick, p[1].toLong(), "TICK")
+                "NEXT" -> next = once(next, p[1].toLong(), "NEXT")
+                "INSTANT" -> instant = once(instant, p[1].toInt(), "INSTANT")
+                "LAST" -> readLast(p)
+                "TERRAIN" -> terrain = once(terrain, p[1].toInt() to p[2].toInt(), "TERRAIN")
+                "END" -> ended = true
+                else -> readRecord(p)
+            }
+        }
+
+        private fun readLast(p: List<String>) {
+            require(!lastSeen) { "LAST が重複しています" }
+            lastSeen = true
+            last = if (p[1] == "NONE") null else eventOf(p.drop(1))
+        }
+
+        // 複数の行になる項目を読む
+        private fun readRecord(p: List<String>) {
+            when (p[0]) {
+                "ENTITY" -> entities.add(EntityRecord(p[1].toLong(), p[2].toLong(), p[3].toLong(), p[4].toLong()))
+                "EVENT" -> events.add(eventOf(p.drop(1)))
+                "WATER" -> water.add(CellRecord(p[1].toInt(), p[2].toInt()))
+                "ROAD_H" -> roadsH.add(CellRecord(p[1].toInt(), p[2].toInt()))
+                "ROAD_V" -> roadsV.add(CellRecord(p[1].toInt(), p[2].toInt()))
+                "PLOT" -> plots.add(PlotRecord(p[1].toLong(), p[2].toInt(), p[3].toInt(), p[4].toInt(), p[5].toInt()))
+                "ZONE" -> zones.add(ZoneRecord(p[1].toLong(), p[2].toInt()))
+                "BUILDING" -> buildings.add(BuildingRecord(p[1].toLong(), p[2].toLong(), p[3].toInt(), p[4].toInt(), p[5].toLong(), p[6].toInt(), parseList(p[7])))
+                "USED" -> used.add(p[1].toLong())
+                "ARRIVAL" -> arrivals.add(ArrivalRecord(p[1].toLong(), p[2].toLong(), p[3].toLong(), p[4].toLong(), p[5].toLong(), p[6].toLong()))
+                "ROUTE" -> routes.add(RouteRecord(p[1].toLong(), p[2].toLong(), p[3].toLong(), if (p[4] == "~") null else parseList(p[4])))
+                "CLOSED" -> closed.add(p[1].toLong())
+                "OCC" -> occupancy.add(OccupancyRecord(p[1].toLong(), p[2].toLong(), p[3].toInt()))
+                "FLOW" -> flows.add(ZoneFlowRecord(p[1].toLong(), p[2].toLong()))
+                else -> throw IllegalArgumentException("未知の行です: ${p[0]}")
+            }
+        }
+
+        private fun eventOf(p: List<String>): EventRecord {
+            require(p.size == 6) { "イベントの項目数が違います" }
+            return EventRecord(p[0].toLong(), p[1].toInt(), p[2].toInt(), p[3].toLong(), p[4].toInt(), p[5].toLong())
+        }
+
+        // 単独の項目が二度現れたら形式違反にする
+        private fun <T : Any> once(current: T?, value: T, name: String): T {
+            require(current == null) { "$name が重複しています" }
+            return value
+        }
+    }
+
     companion object {
         // この形式の版番号。形式を変えたら上げる
-        const val FORMAT_VERSION = 1
+        const val FORMAT_VERSION = 2
         // ファイル先頭の識別語
         const val MAGIC = "CBSAVE"
+
+        /*
+        {
+          "責務": { "parseList": "- または ,区切りの番号の列を読む" },
+          "処理": ["- は空の列とみなす", "それ以外は , で分けて数にする"],
+          "引数": { "text": "列の文字列" },
+          "戻り値": { "values": "数の列" }
+        }
+        */
+        private fun parseList(text: String): List<Long> = if (text == "-") emptyList() else text.split(",").map { it.toLong() }
     }
 }

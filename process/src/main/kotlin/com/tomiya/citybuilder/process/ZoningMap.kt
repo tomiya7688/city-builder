@@ -34,4 +34,13 @@ final class ZoningMap {
     }
     */
     fun zoneOf(plot: PlotId): ZoneUse? = uses[plot]
+
+    /*
+    {
+      "責務": { "exportZones": "敷地と用途の写しを返す（保存用）" },
+      "処理": ["用途の表を複製して返す"],
+      "戻り値": { "zones": "敷地ID → 用途" }
+    }
+    */
+    fun exportZones(): Map<PlotId, ZoneUse> = uses.toMap()
 }

@@ -39,6 +39,59 @@ final class CapacityLedger(private val graph: TrafficGraph) {
 
     /*
     {
+      "責務": { "exportOccupancy": "区間と競合領域の組ごとの占有数の写しを返す（保存用）" },
+      "処理": ["占有の表を複製して返す"],
+      "戻り値": { "occupancy": "（区間, 競合領域）→ 占有数" }
+    }
+    */
+    fun exportOccupancy(): Map<Pair<SegmentId, ConflictZoneId?>, Int> = occupancyByZone.toMap()
+
+    /*
+    {
+      "責務": { "exportZoneFlows": "競合領域を占有している流れの写しを返す（保存用）" },
+      "処理": ["流れの表を複製して返す"],
+      "戻り値": { "flows": "競合領域 → 進入した境界" }
+    }
+    */
+    fun exportZoneFlows(): Map<ConflictZoneId, BoundaryId> = zoneFlow.toMap()
+
+    /*
+    {
+      "責務": { "restoreState": "保存された占有と流れを、空の台帳へ戻す（容量と流れの整合を検査する）" },
+      "処理": [
+        "台帳が空であることを確かめる",
+        "占有数が1以上で、区間が存在し、容量を超えないことを確かめる",
+        "占有のある競合領域には流れがあることを確かめる",
+        "占有と流れを登録する"
+      ],
+      "引数": {
+        "occupancy": "（区間, 競合領域）→ 占有数",
+        "flows": "競合領域 → 進入した境界"
+      },
+      "副作用": { "occupancy": "占有を登録する", "zoneHolders": "競合領域の占有者数を登録する", "zoneFlow": "流れを登録する" },
+      "エラー": { "IllegalArgumentException": "占有数が不正、容量超過、流れの欠落、台帳が空でない" }
+    }
+    */
+    fun restoreState(occupancyByKey: Map<Pair<SegmentId, ConflictZoneId?>, Int>, flows: Map<ConflictZoneId, BoundaryId>) {
+        require(occupancy.isEmpty() && occupancyByZone.isEmpty() && zoneHolders.isEmpty() && zoneFlow.isEmpty()) { "台帳が空ではありません" }
+        for ((key, count) in occupancyByKey) {
+            require(count >= 1) { "占有数は 1 以上である必要があります: $count" }
+            val segment = graph.segment(key.first)?.id ?: throw IllegalArgumentException("未知の区間です: ${key.first.raw}")
+            occupancyByZone[key] = count
+            occupancy[segment] = (occupancy[segment] ?: 0) + count
+            key.second?.let { zone -> zoneHolders[zone] = (zoneHolders[zone] ?: 0) + count }
+        }
+        for ((segment, total) in occupancy) {
+            require(total <= (graph.segment(segment)?.capacity ?: 0)) { "占有が容量を超えています: ${segment.raw}" }
+        }
+        for ((zone, holders) in zoneHolders) {
+            require(holders == 0 || zone in flows) { "占有のある競合領域に流れがありません: ${zone.raw}" }
+        }
+        zoneFlow.putAll(flows)
+    }
+
+    /*
+    {
       "責務": { "freeSlots": "区間に新たに入れる残りの数を返す" },
       "処理": ["区間の容量から現在の占有数を引く"],
       "引数": { "segment": "対象の区間" },

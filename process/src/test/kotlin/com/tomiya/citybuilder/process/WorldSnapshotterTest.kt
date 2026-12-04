@@ -1,63 +1,121 @@
 package com.tomiya.citybuilder.process
 
 import com.tomiya.citybuilder.shared.EntityId
-import com.tomiya.citybuilder.shared.EntityRecord
-import com.tomiya.citybuilder.shared.EventRecord
-import com.tomiya.citybuilder.shared.WorldSnapshot
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// 保存値からの復元が、時刻の逆行や矛盾した予約を受け入れないことを確認する
+// 都市の全部品（道路・敷地・建物・到達予約・経路・占有）の保存と復元が、同じ状態に戻ることを確認する
 final class WorldSnapshotterTest {
 
-    // 時刻より前の予約を含む保存値は復元を拒否することを確認する
+    // 交通の網: 歩道(1) → 横断歩道(2)（競合領域C）、横断歩道 → 歩道（閉鎖する）
+    private val sidewalk = Segment(SegmentId(1L), 10_000L, capacity = 50)
+    private val crosswalk = Segment(SegmentId(2L), 12_000L, capacity = 20)
+    private val zone = ConflictZoneId(1L)
+    private val enter = Boundary(BoundaryId(10L), sidewalk.id, crosswalk.id, zone)
+    private val leave = Boundary(BoundaryId(11L), crosswalk.id, sidewalk.id, zone)
+    private val graph = TrafficGraph.create(listOf(sidewalk, crosswalk), listOf(enter, leave), setOf(zone))
+
+    // 都市を作る（道路と敷地・建物（稼働と建設中）・到達予約・経路・占有・閉鎖を入れる）
+    private fun richWorld(): WorldParts {
+        val clock = SimulationClock(0L)
+        val registry = GroupRegistry()
+        val queue = EventQueue()
+        // 網・配置・建物・予約・経路・台帳を、同じ網の上に組み立てる
+        val layout = CityLayout(TerrainGrid(20, 20, setOf(CellPos(10, 2))))
+        val zoning = ZoningMap()
+        val parts = WorldParts(
+            clock,
+            registry,
+            queue,
+            graph,
+            layout,
+            zoning,
+            BuildingLifecycle(queue, layout, zoning),
+            ArrivalScheduler(queue),
+            TripRouteTable(),
+            CapacityLedger(graph),
+        )
+        parts.layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        parts.layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        parts.layout.placePlot(PlotId(2L), PlotRect(CellPos(7, 6), 2, 2))
+        parts.zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
+        parts.zoning.setZone(PlotId(2L), ZoneUse.COMMERCIAL)
+        // 稼働中の住宅（住民7が住む）と、建設中の商業建物
+        parts.lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 400L, 2)
+        parts.lifecycle.start(BuildingId(2L), PlotId(2L), ZoneUse.COMMERCIAL, 0L, 5_000L, 0)
+        // 稼働になる完成イベント（時刻400）を取り出し、時計を進めて建物に渡す
+        val completion = queue.popNext()!!
+        clock.advanceTo(completion.scheduledAtMs)
+        check(parts.lifecycle.handleEvent(completion))
+        parts.lifecycle.assignResident(BuildingId(1L), CitizenId(7L))
+        // 歩道上の個体の到達予約（区間の終端）と経路
+        registry.register(EntityId(1L), GroupKey(sidewalk.id.raw, enter.id.raw, 0L))
+        parts.routes.assign(EntityId(1L), TripRoute(crosswalk.id, 0L, listOf(enter)))
+        parts.scheduler.start(EntityId(1L), TravelPrediction(sidewalk.lengthMm, 0L, 0L, 1_000L))
+        // 横断歩道に二人入り、閉鎖を一つ行う（この個体の経路は無い）
+        parts.ledger.admit(enter, 2)
+        parts.routes.close(leave, graph, registry)
+        return parts
+    }
+
+    // 保存して復元すると、保存値がそのまま再現され、各部品が使える状態に戻ることを確認する
+    @Test
+    fun fullWorldRoundTripsAndStillWorks() {
+        val original = richWorld()
+        val snapshot = WorldSnapshotter().capture(original)
+        val restored = WorldSnapshotter().restore(snapshot, graph)
+        assertEquals(snapshot, WorldSnapshotter().capture(restored))
+        assertEquals(400L, restored.clock.tick)
+        assertEquals(setOf(CitizenId(7L)), restored.lifecycle.buildingOf(BuildingId(1L))?.residents)
+        assertEquals(BuildingState.UNDER_CONSTRUCTION, restored.lifecycle.buildingOf(BuildingId(2L))?.state)
+        assertEquals(enter, restored.routes.nextBoundary(EntityId(1L)))
+        assertEquals(18, restored.ledger.freeSlots(crosswalk.id))
+        assertTrue(restored.routes.closedBoundaries().contains(leave.id))
+        // 復元した予約は元と同じ到達を起こす。先頭は建物2の完成（5000ms）なので、先にそれを取り出す
+        val firstEvent = restored.queue.popNext()!!
+        assertEquals(BuildingId(2L), firstEvent.payload)
+        assertEquals(EntityId(1L) to 10_000L, restored.scheduler.popNextArrival())
+    }
+
+    // 建設中の建物の完成予定が無い保存は、復元で拒否されることを確認する
+    @Test
+    fun restoreRejectsBuildingWithoutCompletionEvent() {
+        val snapshot = WorldSnapshotter().capture(richWorld())
+        val broken = snapshot.copy(events = snapshot.events.filter { it.payloadKind != WorldSnapshotter.KIND_BUILDING })
+        assertThrows(IllegalArgumentException::class.java) { WorldSnapshotter().restore(broken, graph) }
+    }
+
+    // 到達予約に対応するイベントが無い保存は、復元で拒否されることを確認する
+    @Test
+    fun restoreRejectsArrivalWithoutEvent() {
+        val snapshot = WorldSnapshotter().capture(richWorld())
+        val broken = snapshot.copy(events = snapshot.events.filter { it.payloadKind != WorldSnapshotter.KIND_ENTITY })
+        assertThrows(IllegalArgumentException::class.java) { WorldSnapshotter().restore(broken, graph) }
+    }
+
+    // 網に無い境界を経路に持つ保存は、復元で拒否されることを確認する
+    @Test
+    fun restoreRejectsRouteThroughUnknownBoundary() {
+        val snapshot = WorldSnapshotter().capture(richWorld())
+        val broken = snapshot.copy(routes = listOf(snapshot.routes.first().copy(boundaries = listOf(999L))))
+        assertThrows(IllegalArgumentException::class.java) { WorldSnapshotter().restore(broken, graph) }
+    }
+
+    // 整数・個体・建物以外の内容の予約は、保存を例外で止めることを確認する
+    @Test
+    fun captureRefusesOtherPayloads() {
+        val parts = WorldParts.empty(SimulationClock(), GroupRegistry(), EventQueue())
+        parts.queue.schedule(1_000L, 0, EventPhase.MOVE_COMPLETE, "text")
+        assertThrows(IllegalArgumentException::class.java) { WorldSnapshotter().capture(parts) }
+    }
+
+    // 時刻より前の予約を含む保存は、復元で拒否されることを確認する
     @Test
     fun restoreRejectsEventBeforeSnapshotTick() {
-        val snapshot = WorldSnapshot(
-            tick = 5_000L,
-            entities = listOf(EntityRecord(1L, 1L, 0L, 1L)),
-            nextSequence = 2L,
-            lastPopped = null,
-            instantPopCount = 0,
-            events = listOf(EventRecord(1_000L, 0, 10, 0L, 7L)),
-        )
-        assertThrows(IllegalArgumentException::class.java) { WorldSnapshotter().restore(snapshot) }
-    }
-
-    // 直前の取り出しが現在時刻より後の保存値は復元を拒否することを確認する
-    @Test
-    fun restoreRejectsLastPoppedAfterTick() {
-        val snapshot = WorldSnapshot(
-            tick = 1_000L,
-            entities = emptyList(),
-            nextSequence = 2L,
-            lastPopped = EventRecord(2_000L, 0, 10, 0L, 7L),
-            instantPopCount = 1,
-            events = emptyList(),
-        )
-        assertThrows(IllegalArgumentException::class.java) { WorldSnapshotter().restore(snapshot) }
-    }
-
-    // 正しい保存値は、個体と時刻を失わずに復元できることを確認する
-    @Test
-    fun restoreKeepsEntitiesAndTick() {
-        val registry = GroupRegistry()
-        registry.register(EntityId(1L), GroupKey(3L, 0L, 1L))
-        val clock = SimulationClock(4_000L)
-        val snapshot = WorldSnapshotter().capture(clock, registry, EventQueue())
-        val restored = WorldSnapshotter().restore(snapshot)
-        assertEquals(4_000L, restored.clock.tick)
-        assertEquals(GroupKey(3L, 0L, 1L), restored.registry.keyOf(EntityId(1L)))
-    }
-
-    // 64bit整数でない内容の予約（到達予約など）を含む状態は、保存を例外で止めることを確認する
-    @Test
-    fun captureRefusesNonIntegerPayloads() {
-        val queue = EventQueue()
-        queue.schedule(1_000L, 0, EventPhase.MOVE_COMPLETE, EntityId(1L))
-        assertThrows(IllegalArgumentException::class.java) {
-            WorldSnapshotter().capture(SimulationClock(), GroupRegistry(), queue)
-        }
+        val snapshot = WorldSnapshotter().capture(richWorld())
+        val broken = snapshot.copy(tick = 9_000_000L)
+        assertThrows(IllegalArgumentException::class.java) { WorldSnapshotter().restore(broken, graph) }
     }
 }

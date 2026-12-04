@@ -146,6 +146,34 @@ final class CityLayout(private val terrain: TerrainGrid) {
 
     /*
     {
+      "責務": { "exportLayout": "道路と敷地の配置を、保存用の値として返す" },
+      "処理": ["道路と敷地の写しを作る"],
+      "戻り値": { "state": "配置の状態" }
+    }
+    */
+    fun exportLayout(): LayoutState = LayoutState(horizontalRoads.toSet(), verticalRoads.toSet(), plotRects.toMap())
+
+    /*
+    {
+      "責務": { "restoreRoads": "保存された道路を、空の配置へ戻す（範囲・水域を検査する）" },
+      "処理": ["配置が空であることを確かめる", "各セルが範囲内・水域外であることを確かめる", "道路を登録する"],
+      "引数": { "horizontal": "東西向きの道路", "vertical": "南北向きの道路" },
+      "副作用": { "horizontalRoads": "道路を追加する", "verticalRoads": "道路を追加する" },
+      "エラー": { "IllegalArgumentException": "配置が空でない、または道路が範囲外・水域にある" }
+    }
+    */
+    fun restoreRoads(horizontal: Set<CellPos>, vertical: Set<CellPos>) {
+        require(horizontalRoads.isEmpty() && verticalRoads.isEmpty() && plotRects.isEmpty()) { "配置が空ではありません" }
+        for (cell in horizontal + vertical) {
+            val reason = cellBlocker(cell)
+            require(reason == null) { "保存された道路が配置できません (${cell.x},${cell.y}): $reason" }
+        }
+        horizontalRoads.addAll(horizontal)
+        verticalRoads.addAll(vertical)
+    }
+
+    /*
+    {
       "責務": { "terrainGrid": "地形（範囲と水域）を読み取り専用で返す" },
       "処理": ["不変の地形をそのまま返す"],
       "戻り値": { "terrain": "地形" }

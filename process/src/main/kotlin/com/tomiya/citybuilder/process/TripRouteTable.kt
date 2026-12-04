@@ -83,6 +83,30 @@ final class TripRouteTable(private val planner: RoutePlanner = RoutePlanner()) {
 
     /*
     {
+      "責務": { "exportRoutes": "個体の経路の写しを返す（保存用）" },
+      "処理": ["経路の表を複製して返す"],
+      "戻り値": { "routes": "個体ID → 経路" }
+    }
+    */
+    fun exportRoutes(): Map<EntityId, TripRoute> = routes.toMap()
+
+    /*
+    {
+      "責務": { "restoreState": "保存された経路と閉鎖を、空の状態へ戻す" },
+      "処理": ["状態が空であることを確かめる", "経路と閉鎖を登録する"],
+      "引数": { "routes": "個体ID → 経路", "closedBoundaries": "閉鎖中の境界" },
+      "副作用": { "routes": "経路を登録する", "closed": "閉鎖を登録する" },
+      "エラー": { "IllegalArgumentException": "状態が空でない" }
+    }
+    */
+    fun restoreState(routeMap: Map<EntityId, TripRoute>, closedBoundaries: Set<BoundaryId>) {
+        require(routes.isEmpty() && closed.isEmpty()) { "経路の状態が空ではありません" }
+        routes.putAll(routeMap)
+        closed.addAll(closedBoundaries)
+    }
+
+    /*
+    {
       "責務": { "closedBoundaries": "閉鎖中の境界の写しを返す" },
       "処理": ["閉鎖集合を複製して返す"],
       "戻り値": { "closed": "閉鎖中の境界ID集合" }

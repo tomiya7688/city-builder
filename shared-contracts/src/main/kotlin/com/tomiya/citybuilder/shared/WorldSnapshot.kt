@@ -2,17 +2,31 @@ package com.tomiya.citybuilder.shared
 
 /*
 {
-  "責務": { "WorldSnapshot": "セーブ境界での正規状態を、Dataが書式変換できる値として表す" },
+  "責務": { "WorldSnapshot": "セーブ境界での都市の正規状態を、Dataが書式変換できる値として表す（処理のルールは持たない）" },
   "フィールド": {
     "tick": "論理時刻（ミリ秒）",
     "entities": "全個体の移動条件（ID昇順）",
     "nextSequence": "イベントキューが次に採番する安定順序番号",
     "lastPopped": "直前に取り出したイベント（無ければnull）",
-    "instantPopCount": "直前の時刻に取り出した件数（同一時刻の上限検査を再開するため）",
-    "events": "未取出しのイベント（順序どおり）"
+    "instantPopCount": "直前の時刻に取り出した件数",
+    "events": "未取出しのイベント（順序どおり）",
+    "terrainWidth": "マップの東西のセル数",
+    "terrainHeight": "マップの南北のセル数",
+    "water": "水域のセル",
+    "roadsHorizontal": "東西向きの道路のセル",
+    "roadsVertical": "南北向きの道路のセル",
+    "plots": "敷地（ID・左下・幅・高さ）",
+    "zones": "敷地の用途（敷地ID・用途の番号）",
+    "buildings": "建物の状態（住民を含む）",
+    "usedBuildingIds": "一度でも使われた建物ID（再利用を防ぐ）",
+    "arrivals": "到達予約（個体ごとの区間・進捗・速度・予約の順序番号）",
+    "routes": "個体の経路（行き先・版・境界の列、無ければnull）",
+    "closedBoundaries": "閉鎖中の境界",
+    "occupancy": "区間と競合領域の組ごとの占有数",
+    "zoneFlows": "競合領域を占有している流れ（境界）"
   },
   "処理": ["値を保持する"],
-  "補足": ["処理ルールは持たない（Processが作り、復元する）", "イベントのpayloadは本Phaseでは64bit整数だけを扱う"]
+  "補足": ["数値の範囲や整合の検査は、Processが復元するときに行う", "用途・状態は Process の列挙の順番号で表す"]
 }
 */
 final data class WorldSnapshot(
@@ -22,18 +36,26 @@ final data class WorldSnapshot(
     val lastPopped: EventRecord?,
     val instantPopCount: Int,
     val events: List<EventRecord>,
+    val terrainWidth: Int,
+    val terrainHeight: Int,
+    val water: List<CellRecord>,
+    val roadsHorizontal: List<CellRecord>,
+    val roadsVertical: List<CellRecord>,
+    val plots: List<PlotRecord>,
+    val zones: List<ZoneRecord>,
+    val buildings: List<BuildingRecord>,
+    val usedBuildingIds: List<Long>,
+    val arrivals: List<ArrivalRecord>,
+    val routes: List<RouteRecord>,
+    val closedBoundaries: List<Long>,
+    val occupancy: List<OccupancyRecord>,
+    val zoneFlows: List<ZoneFlowRecord>,
 )
 
 /*
 {
   "責務": { "EntityRecord": "個体一つの移動条件を保存用に表す" },
-  "フィールド": {
-    "id": "個体ID",
-    "segmentId": "所属区間",
-    "nextBoundaryId": "次の境界",
-    "travelModelRevision": "移動規則の版"
-  },
-  "処理": ["値を保持する"]
+  "フィールド": { "id": "個体ID", "segmentId": "所属区間", "nextBoundaryId": "次の境界", "travelModelRevision": "移動規則の版" }
 }
 */
 final data class EntityRecord(
@@ -51,9 +73,9 @@ final data class EntityRecord(
     "microRound": "同一時刻内のラウンド",
     "phaseOrder": "位相の順序値",
     "stableSequence": "安定順序番号",
-    "payload": "イベントの内容（64bit整数）"
-  },
-  "処理": ["値を保持する"]
+    "payloadKind": "内容の種類（0: 整数、1: 個体ID、2: 建物ID）",
+    "payload": "内容の値"
+  }
 }
 */
 final data class EventRecord(
@@ -61,5 +83,110 @@ final data class EventRecord(
     val microRound: Int,
     val phaseOrder: Int,
     val stableSequence: Long,
+    val payloadKind: Int,
     val payload: Long,
 )
+
+/*
+{
+  "責務": { "CellRecord": "マップのセル一つを表す" },
+  "フィールド": { "x": "東西の位置", "y": "南北の位置" }
+}
+*/
+final data class CellRecord(val x: Int, val y: Int)
+
+/*
+{
+  "責務": { "PlotRecord": "敷地一つの矩形を表す" },
+  "フィールド": { "id": "敷地ID", "x": "左下の東西位置", "y": "左下の南北位置", "width": "幅", "height": "高さ" }
+}
+*/
+final data class PlotRecord(val id: Long, val x: Int, val y: Int, val width: Int, val height: Int)
+
+/*
+{
+  "責務": { "ZoneRecord": "敷地の用途を表す" },
+  "フィールド": { "plot": "敷地ID", "use": "用途の番号（Processの用途の順序）" }
+}
+*/
+final data class ZoneRecord(val plot: Long, val use: Int)
+
+/*
+{
+  "責務": { "BuildingRecord": "建物一つの状態を表す" },
+  "フィールド": {
+    "id": "建物ID",
+    "plot": "敷地ID",
+    "use": "用途の番号",
+    "state": "状態の番号（Processの状態の順序）",
+    "endsAtMs": "完成予定時刻",
+    "capacity": "定員",
+    "residents": "住民IDの一覧"
+  }
+}
+*/
+final data class BuildingRecord(
+    val id: Long,
+    val plot: Long,
+    val use: Int,
+    val state: Int,
+    val endsAtMs: Long,
+    val capacity: Int,
+    val residents: List<Long>,
+)
+
+/*
+{
+  "責務": { "ArrivalRecord": "個体の到達予約（進捗は切り捨てずマイクロメートルで）を表す" },
+  "フィールド": {
+    "entity": "個体ID",
+    "segmentLengthMm": "区間長",
+    "anchorAtMs": "基準時刻",
+    "traveledMicroMm": "基準時刻の進捗（マイクロメートル）",
+    "speedMmPerSecond": "速度",
+    "sequence": "この予約に対応するイベントの安定順序番号"
+  }
+}
+*/
+final data class ArrivalRecord(
+    val entity: Long,
+    val segmentLengthMm: Long,
+    val anchorAtMs: Long,
+    val traveledMicroMm: Long,
+    val speedMmPerSecond: Long,
+    val sequence: Long,
+)
+
+/*
+{
+  "責務": { "RouteRecord": "個体の経路を表す（境界は番号の列）" },
+  "フィールド": {
+    "entity": "個体ID",
+    "destination": "目的区間",
+    "revision": "経路の版",
+    "boundaries": "境界の番号の列（経路なしは null）"
+  }
+}
+*/
+final data class RouteRecord(
+    val entity: Long,
+    val destination: Long,
+    val revision: Long,
+    val boundaries: List<Long>?,
+)
+
+/*
+{
+  "責務": { "OccupancyRecord": "区間と競合領域の組の占有数を表す" },
+  "フィールド": { "segment": "区間", "zone": "競合領域（無ければ -1）", "count": "占有数" }
+}
+*/
+final data class OccupancyRecord(val segment: Long, val zone: Long, val count: Int)
+
+/*
+{
+  "責務": { "ZoneFlowRecord": "競合領域を占有している流れ（境界）を表す" },
+  "フィールド": { "zone": "競合領域", "boundary": "進入した境界" }
+}
+*/
+final data class ZoneFlowRecord(val zone: Long, val boundary: Long)
