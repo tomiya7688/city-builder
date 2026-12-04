@@ -145,6 +145,15 @@ final class WorldSnapshotter {
         val lifecycle = BuildingLifecycle(queue, layout, zoning)
         lifecycle.restoreBuildings(snapshot.buildings.map { toBuilding(it) }, snapshot.usedBuildingIds.map { BuildingId(it) }.toSet())
         checkBuildingCompletions(snapshot, lifecycle)
+        // 到達予約の区間長は、個体の所在する区間の長さと一致しなければならない（網が分かる区間のみ照合）
+        for (arrival in snapshot.arrivals) {
+            val key = registry.keyOf(EntityId(arrival.entity))
+                ?: throw IllegalArgumentException("到達予約の個体が登録にありません: ${arrival.entity}")
+            val segment = graph.segment(SegmentId(key.segmentId))
+            require(segment == null || segment.lengthMm == arrival.segmentLengthMm) {
+                "到達予約の区間長が網と一致しません: ${arrival.entity}"
+            }
+        }
         val scheduler = ArrivalScheduler(queue)
         scheduler.restoreArrivals(snapshot.arrivals.map { toArrival(it) })
         checkArrivals(snapshot)

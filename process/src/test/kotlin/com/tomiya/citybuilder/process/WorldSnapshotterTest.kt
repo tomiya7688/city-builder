@@ -143,4 +143,12 @@ final class WorldSnapshotterTest {
         assertEquals(emptyList<OccupancyRecord>(), snapshot.occupancy)
         assertEquals(snapshot, WorldSnapshotter().capture(WorldSnapshotter().restore(snapshot, graph)))
     }
+
+    // 到達予約の区間長が網の区間長と違う保存は、復元で拒否されることを確認する
+    @Test
+    fun restoreRejectsArrivalLengthThatDisagreesWithNetwork() {
+        val snapshot = WorldSnapshotter().capture(richWorld())
+        val broken = snapshot.copy(arrivals = snapshot.arrivals.map { it.copy(segmentLengthMm = 1L) })
+        assertThrows(IllegalArgumentException::class.java) { WorldSnapshotter().restore(broken, graph) }
+    }
 }
