@@ -101,6 +101,36 @@ final class TripRouteTable(private val planner: RoutePlanner = RoutePlanner()) {
 
     /*
     {
+      "責務": { "reopen": "閉鎖を解除し、経路が無くなっていた個体を再探索する" },
+      "処理": [
+        "境界が閉鎖中か調べ、閉鎖集合から外す",
+        "経路なしの個体を、閉鎖を避けて再探索する",
+        "見つかった個体と、まだ見つからない個体を分けて返す"
+      ],
+      "引数": {
+        "boundary": "解除する境界",
+        "graph": "交通グラフ（読み取りのみ）",
+        "registry": "個体の正規の所在（読み取りのみ）"
+      },
+      "戻り値": { "result": "経路を取り戻した個体と、まだ経路が無い個体" },
+      "副作用": { "closed": "境界を外す", "routes": "経路なしの個体の経路を更新する" },
+      "エラー": { "IllegalArgumentException": "境界が閉鎖中でない" }
+    }
+    */
+    fun reopen(boundary: BoundaryId, graph: TrafficGraph, registry: GroupRegistry): ReopenResult {
+        require(closed.remove(boundary)) { "閉鎖中ではない境界です: ${boundary.raw}" }
+        // 経路なしの個体だけを再探索する（経路がある個体は触らない）
+        val stranded = routes.filterValues { it.boundaries == null }.keys.sortedBy { it.raw }
+        val recovered = HashSet<EntityId>()
+        val stillStranded = HashSet<EntityId>()
+        stranded.forEach { id ->
+            if (replan(id, graph, registry) == null) stillStranded.add(id) else recovered.add(id)
+        }
+        return ReopenResult(recovered, stillStranded)
+    }
+
+    /*
+    {
       "責務": { "replan": "個体の経路を、閉鎖を避けて現在の区間から作り直す" },
       "処理": [
         "個体の現在の区間を正規状態から求める",
@@ -139,6 +169,21 @@ final class TripRouteTable(private val planner: RoutePlanner = RoutePlanner()) {
         return SegmentId(key.segmentId)
     }
 }
+
+/*
+{
+  "責務": { "ReopenResult": "閉鎖の解除の結果（経路を取り戻した個体と、まだ無い個体）を表す" },
+  "フィールド": {
+    "recovered": "再探索で経路を取り戻した個体",
+    "stillStranded": "まだ経路が無い個体"
+  },
+  "処理": ["値を保持する"]
+}
+*/
+final data class ReopenResult(
+    val recovered: Set<EntityId>,
+    val stillStranded: Set<EntityId>,
+)
 
 /*
 {

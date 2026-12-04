@@ -1,5 +1,8 @@
 # ランタイム実行契約 v0.2 — ID集団・時間・イベント・整合性
 
+> 目的: ID集団、時刻、イベント、整合性の実行時の契約を定める。
+> 最終確認日: 2026-12-04
+
 > **設計仕様（未実装・未計測）**。共通モデルは [IMPLEMENTATION_SPEC.md](IMPLEMENTATION_SPEC.md)、思想は [SIMULATION_DESIGN.md](SIMULATION_DESIGN.md)、OOP/UPDの必須規約は [CODING_RULES.md](CODING_RULES.md) を参照。この文書は特に Phase 0 の**動作意味**を定める。性能を断定しない。
 
 ## 1. 一つの正しい状態と派生インデックス

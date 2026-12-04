@@ -1,5 +1,7 @@
 # City Builder — 詳細設計書（Software Design Description）
 
+> 最終確認日: 2026-12-04
+
 | 項目 | 内容 |
 | --- | --- |
 | 文書識別子 | CB-SDD |

@@ -51,14 +51,17 @@ final class BuildingLifecycle(
         "plot": "敷地ID",
         "use": "建物の用途",
         "nowMs": "建設を始める時刻",
-        "durationMs": "建設にかかる時間（1以上）"
+        "durationMs": "建設にかかる時間（1以上）",
+        "capacity": "住める人数の上限（住宅は1以上、他は0以上）"
       },
       "副作用": { "buildings": "建設中の建物を追加する", "everUsed": "IDを使用済みにする", "queue": "完成予定を追加する" },
       "エラー": { "IllegalArgumentException": "上の検査のいずれかに失敗する（何も変えない）" }
     }
     */
-    fun start(id: BuildingId, plot: PlotId, use: ZoneUse, nowMs: Long, durationMs: Long) {
+    fun start(id: BuildingId, plot: PlotId, use: ZoneUse, nowMs: Long, durationMs: Long, capacity: Int) {
         require(id !in everUsed) { "建物IDは再利用できません: ${id.raw}" }
+        require(capacity >= 0) { "定員は 0 以上である必要があります: $capacity" }
+        require(use != ZoneUse.RESIDENTIAL || capacity >= 1) { "住宅の定員は 1 以上である必要があります" }
         require(layout.hasPlot(plot)) { "敷地がありません: ${plot.raw}" }
         require(zoning.zoneOf(plot) == use) { "用途が敷地の指定と一致しません" }
         require(buildings.values.none { it.plot == plot }) { "その敷地には既に建物があります" }
@@ -66,7 +69,7 @@ final class BuildingLifecycle(
         val endsAt = nowMs + durationMs
         queue.schedule(endsAt, 0, EventPhase.CONDITION, id)
         everUsed.add(id)
-        buildings[id] = Building(id, plot, use, BuildingState.UNDER_CONSTRUCTION, endsAt, emptySet())
+        buildings[id] = Building(id, plot, use, BuildingState.UNDER_CONSTRUCTION, endsAt, emptySet(), capacity)
     }
 
     /*
@@ -141,6 +144,7 @@ final class BuildingLifecycle(
             "稼働中の住宅にだけ入居できます"
         }
         require(citizen !in residence) { "住民は既に別の建物に住んでいます: ${citizen.raw}" }
+        require(building.residents.size < building.capacity) { "定員に達しています: ${building.capacity}人" }
         residence[citizen] = id
         buildings[id] = building.copy(residents = building.residents + citizen)
     }

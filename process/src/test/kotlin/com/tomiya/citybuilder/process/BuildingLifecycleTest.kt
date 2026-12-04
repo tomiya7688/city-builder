@@ -38,7 +38,7 @@ final class BuildingLifecycleTest {
     fun rejectsUseThatDiffersFromZone() {
         val (_, _, lifecycle) = world()
         assertThrows(IllegalArgumentException::class.java) {
-            lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.COMMERCIAL, 0L, 1_000L)
+            lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.COMMERCIAL, 0L, 1_000L, 0)
         }
         assertNull(lifecycle.buildingOf(BuildingId(1L)))
     }
@@ -47,7 +47,7 @@ final class BuildingLifecycleTest {
     @Test
     fun constructionCompletesOnlyThroughEvent() {
         val (queue, _, lifecycle) = world()
-        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L, 2)
         assertEquals(BuildingState.UNDER_CONSTRUCTION, lifecycle.buildingOf(BuildingId(1L))?.state)
         assertEquals(0, lifecycle.countOperating(ZoneUse.RESIDENTIAL))
         assertEquals(1, completeAll(queue, lifecycle))
@@ -59,7 +59,7 @@ final class BuildingLifecycleTest {
     @Test
     fun staleCompletionEventIsIgnored() {
         val (_, _, lifecycle) = world()
-        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L, 2)
         // 完成予定（1000ms）と違う時刻のイベントは、稼働にしない
         val stale = ScheduledEvent(500L, 0, EventPhase.CONDITION, 0L, BuildingId(1L))
         assertFalse(lifecycle.handleEvent(stale))
@@ -70,9 +70,9 @@ final class BuildingLifecycleTest {
     @Test
     fun onlyOneBuildingPerPlot() {
         val (_, _, lifecycle) = world()
-        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L, 2)
         assertThrows(IllegalArgumentException::class.java) {
-            lifecycle.start(BuildingId(2L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L)
+            lifecycle.start(BuildingId(2L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L, 2)
         }
     }
 
@@ -80,14 +80,14 @@ final class BuildingLifecycleTest {
     @Test
     fun residentsMoveIntoOperatingResidentialOnly() {
         val (queue, _, lifecycle) = world()
-        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L, 2)
         // 建設中には入居できない
         assertThrows(IllegalArgumentException::class.java) { lifecycle.assignResident(BuildingId(1L), CitizenId(7L)) }
         completeAll(queue, lifecycle)
         lifecycle.assignResident(BuildingId(1L), CitizenId(7L))
         assertEquals(setOf(CitizenId(7L)), lifecycle.buildingOf(BuildingId(1L))?.residents)
         // 同じ住民は二重に入居できない
-        lifecycle.start(BuildingId(2L), PlotId(2L), ZoneUse.COMMERCIAL, 2_000L, 1_000L)
+        lifecycle.start(BuildingId(2L), PlotId(2L), ZoneUse.COMMERCIAL, 2_000L, 1_000L, 0)
         completeAll(queue, lifecycle)
         assertThrows(IllegalArgumentException::class.java) { lifecycle.assignResident(BuildingId(2L), CitizenId(7L)) }
     }
@@ -96,7 +96,7 @@ final class BuildingLifecycleTest {
     @Test
     fun demolitionNeedsEmptyBuildingAndNeverReusesId() {
         val (queue, _, lifecycle) = world()
-        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L, 2)
         completeAll(queue, lifecycle)
         lifecycle.assignResident(BuildingId(1L), CitizenId(7L))
         assertThrows(IllegalArgumentException::class.java) { lifecycle.beginDemolition(BuildingId(1L)) }
@@ -106,7 +106,7 @@ final class BuildingLifecycleTest {
         assertNull(lifecycle.buildingOf(BuildingId(1L)))
         // 撤去した建物のIDは使い回さない
         assertThrows(IllegalArgumentException::class.java) {
-            lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 9_000L, 1_000L)
+            lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 9_000L, 1_000L, 2)
         }
     }
 
@@ -114,11 +114,26 @@ final class BuildingLifecycleTest {
     @Test
     fun demolitionRequiresOperatingState() {
         val (queue, _, lifecycle) = world()
-        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L, 2)
         // 完成前に撤去を進めることはできないため、完成予定のイベントを取り出しても稼働にならないことを確かめる
         assertThrows(IllegalArgumentException::class.java) { lifecycle.beginDemolition(BuildingId(1L)) }
         assertEquals(0, lifecycle.countOperating(ZoneUse.RESIDENTIAL))
         assertTrue(completeAll(queue, lifecycle) == 1)
+    }
+
+    // 住宅は定員を超えて住めないことを確認する
+    @Test
+    fun residentsCannotExceedCapacity() {
+        val (queue, _, lifecycle) = world()
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L, 1)
+        completeAll(queue, lifecycle)
+        lifecycle.assignResident(BuildingId(1L), CitizenId(7L))
+        assertThrows(IllegalArgumentException::class.java) { lifecycle.assignResident(BuildingId(1L), CitizenId(8L)) }
+        assertEquals(setOf(CitizenId(7L)), lifecycle.buildingOf(BuildingId(1L))?.residents)
+        // 定員0の住宅は作れない
+        assertThrows(IllegalArgumentException::class.java) {
+            lifecycle.start(BuildingId(2L), PlotId(2L), ZoneUse.RESIDENTIAL, 0L, 1_000L, 0)
+        }
     }
 
     // 配置されていない敷地に建物を建てられないことを確認する
@@ -126,7 +141,7 @@ final class BuildingLifecycleTest {
     fun rejectsPlotThatDoesNotExist() {
         val (_, _, lifecycle) = world()
         assertThrows(IllegalArgumentException::class.java) {
-            lifecycle.start(BuildingId(1L), PlotId(99L), ZoneUse.RESIDENTIAL, 0L, 1_000L)
+            lifecycle.start(BuildingId(1L), PlotId(99L), ZoneUse.RESIDENTIAL, 0L, 1_000L, 2)
         }
     }
 }

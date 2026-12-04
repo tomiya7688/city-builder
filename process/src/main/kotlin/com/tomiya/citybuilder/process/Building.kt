@@ -9,10 +9,11 @@ package com.tomiya.citybuilder.process
     "use": "建物の用途（敷地の用途と一致する）",
     "state": "ライフサイクルの状態",
     "endsAtMs": "建設の完了予定時刻（建設中のみ意味を持つ）",
-    "residents": "住んでいる住民の集合（住宅のみ）"
+    "residents": "住んでいる住民の集合（住宅のみ）",
+    "capacity": "住める人数の上限（定員。住宅のみ意味を持つ）"
   },
   "処理": ["値を保持する", "住民の集合を複製して返す"],
-  "補足": ["状態の変更はBuildingLifecycleだけが行う", "住民の人数の上限（定員）は後の段階で追加する"]
+  "補足": ["状態の変更はBuildingLifecycleだけが行う", "定員の数値はバランスデータから渡す（コードに固定しない）"]
 }
 */
 final data class Building(
@@ -22,4 +23,5 @@ final data class Building(
     val state: BuildingState,
     val endsAtMs: Long,
     val residents: Set<CitizenId>,
+    val capacity: Int,
 )

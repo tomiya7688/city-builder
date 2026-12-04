@@ -1,5 +1,8 @@
 # 検証計画 v0.2 — 正しさと軽量性を切り分けて測る
 
+> 目的: Phase 0 の受入試験（C01〜C10）と計測の計画・実施状況を定める。
+> 最終確認日: 2026-12-04
+
 > 対象: [#3](https://github.com/tomiya7688/city-builder/issues/3)、[#61〜#66](https://github.com/tomiya7688/city-builder/issues)。**試験設計であって実測結果ではない**。ランタイム契約は [RUNTIME_PROTOCOL.md](RUNTIME_PROTOCOL.md)、交通の試験シナリオは [TRAFFIC_VERTICAL_SLICE.md](TRAFFIC_VERTICAL_SLICE.md)。
 
 ## 1. まず正しさを検査する

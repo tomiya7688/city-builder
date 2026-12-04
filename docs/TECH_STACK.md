@@ -1,5 +1,8 @@
 # JVM技術構成・モジュール・描画方針 v1.0
 
+> 目的: Java・Kotlin・Gradle・libGDXの技術構成と、その検証手順を定める。
+> 最終確認日: 2026-12-04
+
 > **完成版の初期技術選定（設計判断）**。採用前に最小プロトタイプでビルド・3OS表示・性能を検証し、重大な不適合があれば選定を改訂する。データ構造・エンジンの動作は [IMPLEMENTATION_SPEC](IMPLEMENTATION_SPEC.md) / [RUNTIME_PROTOCOL](RUNTIME_PROTOCOL.md)、OOPとUPDは [CODING_RULES](CODING_RULES.md) を優先する。
 
 ## 1. JVM言語と描画基盤

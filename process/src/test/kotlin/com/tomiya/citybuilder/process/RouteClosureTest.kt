@@ -74,4 +74,39 @@ final class RouteClosureTest {
         table.close(b2, graph, registry, scheduler)
         assertThrows(IllegalArgumentException::class.java) { table.close(b2, graph, registry, scheduler) }
     }
+    // 閉鎖を解除すると、経路なしだった個体が元の経路を取り戻し、解除できない個体は経路なしのままになることを確認する
+    @Test
+    fun reopenRecoversStrandedEntities() {
+        val registry = GroupRegistry()
+        val scheduler = ArrivalScheduler(EventQueue())
+        val table = TripRouteTable()
+        // Xの個体は閉鎖で経路を失う。Aの個体は迂回する
+        registry.register(EntityId(1L), GroupKey(x.id.raw, b2.id.raw, 0L))
+        table.assign(EntityId(1L), TripRoute(b.id, 0L, listOf(b2)))
+        table.close(b2, graph, registry, scheduler)
+        assertNull(table.routeOf(EntityId(1L))?.boundaries)
+        val reopened = table.reopen(b2.id, graph, registry)
+        assertEquals(setOf(EntityId(1L)), reopened.recovered)
+        assertTrue(reopened.stillStranded.isEmpty())
+        assertEquals(listOf(b2), table.routeOf(EntityId(1L))?.boundaries)
+        assertEquals(2L, table.routeOf(EntityId(1L))?.revision)
+        // 閉鎖中でない境界の解除は拒否される
+        assertThrows(IllegalArgumentException::class.java) { table.reopen(b2.id, graph, registry) }
+    }
+
+    // 別の境界が閉じたままでも、解除した境界の先に行ける個体は経路を取り戻すことを確認する
+    @Test
+    fun reopenRecoversWhenAnotherBoundaryStaysClosed() {
+        val registry = GroupRegistry()
+        val scheduler = ArrivalScheduler(EventQueue())
+        val table = TripRouteTable()
+        registry.register(EntityId(1L), GroupKey(x.id.raw, b2.id.raw, 0L))
+        table.assign(EntityId(1L), TripRoute(b.id, 0L, listOf(b2)))
+        table.close(b2, graph, registry, scheduler)
+        // 別の境界（Xを出る唯一の境界）は閉じたまま、他の境界を閉じておく
+        table.close(b1, graph, registry, scheduler)
+        val reopened = table.reopen(b2.id, graph, registry)
+        // Xの個体は、X→Bが再び開いても、他に出口がないので経路を取り戻す
+        assertEquals(setOf(EntityId(1L)), reopened.recovered)
+    }
 }

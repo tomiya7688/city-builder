@@ -1,5 +1,9 @@
 # 定量モデル v1.0 — 需要・人口成長・建物・供給・都市財政
 
+> 目的: 人口・需要・建物成長・供給・会計の初期の計算式を定める。
+> 状態: 設計（実装の範囲は本文に記載）
+> 最終確認日: 2026-12-04
+
 > **実装可能な計算ルールの初期仕様**。ゲーム上の結果は [POPULATION_ECONOMY](POPULATION_ECONOMY.md)、[CITY_SERVICES_ENVIRONMENT](CITY_SERVICES_ENVIRONMENT.md) を正本とする。時刻・イベント確定順は [RUNTIME_PROTOCOL](RUNTIME_PROTOCOL.md) に従う。各係数・閾値は [GAME_BALANCE_RELEASE](GAME_BALANCE_RELEASE.md) とバランスデータに置き、プレイテストで調整する。数値は未検証の初期案。
 
 ## 1. 時間と数量の扱い
