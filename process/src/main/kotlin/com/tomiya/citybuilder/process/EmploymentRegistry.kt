@@ -20,6 +20,8 @@ final class EmploymentRegistry(
 ) {
     // 住民 → 勤務先
     private val workplaceOf = HashMap<CitizenId, BuildingId>()
+    // 勤務先 → 勤務者の人数（索引。workplaceOf から常に再計算できる値）
+    private val filled = HashMap<BuildingId, Int>()
 
     init {
         // 雇用数は負にならない
@@ -46,6 +48,7 @@ final class EmploymentRegistry(
         require(building.state == BuildingState.OPERATING && building.use != ZoneUse.RESIDENTIAL) { "勤務先は稼働中の非住宅に限ります" }
         require(filledJobs(workplace) < jobsPerBuilding) { "勤務先に雇用の空きがありません" }
         workplaceOf[citizen] = workplace
+        filled[workplace] = (filled[workplace] ?: 0) + 1
     }
 
     /*
@@ -58,7 +61,8 @@ final class EmploymentRegistry(
     }
     */
     fun leave(citizen: CitizenId) {
-        require(workplaceOf.remove(citizen) != null) { "勤務していません: ${citizen.raw}" }
+        val workplace = workplaceOf.remove(citizen) ?: throw IllegalArgumentException("勤務していません: ${citizen.raw}")
+        decrement(workplace)
     }
 
     /*
@@ -73,6 +77,7 @@ final class EmploymentRegistry(
     fun releaseWorkplace(building: BuildingId): Int {
         val workers = workplaceOf.filterValues { it == building }.keys
         workers.forEach { workplaceOf.remove(it) }
+        filled.remove(building)
         return workers.size
     }
 
@@ -119,5 +124,18 @@ final class EmploymentRegistry(
       "戻り値": { "count": "勤務者の数" }
     }
     */
-    private fun filledJobs(building: BuildingId): Int = workplaceOf.values.count { it == building }
+    private fun filledJobs(building: BuildingId): Int = filled[building] ?: 0
+
+    /*
+    {
+      "責務": { "decrement": "勤務先の勤務者の人数を一人減らす" },
+      "処理": ["人数を減らし、0になれば索引から消す"],
+      "引数": { "building": "勤務先" },
+      "副作用": { "filled": "人数を減らす" }
+    }
+    */
+    private fun decrement(building: BuildingId) {
+        val left = (filled[building] ?: 0) - 1
+        if (left <= 0) filled.remove(building) else filled[building] = left
+    }
 }
