@@ -39,4 +39,12 @@ final class ResidentialDemandTest {
         assertEquals(-2L, model.shortage(demand))
         assertEquals(0, model.bar(demand))
     }
+
+    // 理由が不足の正負に合わせて、住宅の不足か空き住戸の多さを示すことを確認する
+    @Test
+    fun reasonExplainsTheBar() {
+        val model = ResidentialDemand(desiredArrivals = 5L, scale = 10L, attractivenessPercent = 100, affordabilityPercent = 100)
+        assertEquals("住宅が不足しています", model.reason(demandWithVacancy(vacantSlots = 2)))
+        assertEquals("空き住戸が多いです", model.reason(demandWithVacancy(vacantSlots = 6)))
+    }
 }

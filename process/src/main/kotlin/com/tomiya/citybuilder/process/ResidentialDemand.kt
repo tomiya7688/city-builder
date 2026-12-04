@@ -46,4 +46,15 @@ final class ResidentialDemand(
     }
     */
     fun shortage(demand: DemandReport): Long = desiredArrivals - demand.housingVacancy()
+
+    /*
+    {
+      "責務": { "reason": "住宅の需要の理由を、表示用の文字で返す（設計書 §3 の内訳の理由）" },
+      "処理": ["不足が正なら住宅が不足していると返す", "そうでなければ空き住戸が多いと返す"],
+      "引数": { "demand": "需要の指標" },
+      "戻り値": { "reason": "理由の文字" }
+    }
+    */
+    fun reason(demand: DemandReport): String =
+        if (shortage(demand) > 0L) "住宅が不足しています" else "空き住戸が多いです"
 }
