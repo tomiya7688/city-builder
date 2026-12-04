@@ -1,5 +1,6 @@
 package com.tomiya.citybuilder.ui
 
+import com.tomiya.citybuilder.process.Building
 import com.tomiya.citybuilder.process.BuildingState
 import com.tomiya.citybuilder.process.BuildingLifecycle
 import com.tomiya.citybuilder.process.DemandReport
@@ -9,7 +10,7 @@ import com.tomiya.citybuilder.process.ZoneUse
 
 /*
 {
-  "責務": { "CityStatisticsView": "建物・住民・世帯の件数を、用途と状態ごとに表示用の文字にまとめる（読み取りのみ）" },
+  "責務": { "CityStatisticsView": "建物・住民・世帯・住宅の空き・雇用・資金を、表示用の文字の表にまとめる（読み取りのみ）" },
   "フィールド": {
     "lifecycle": "建物の状態（参照のみ）",
     "households": "世帯の構成（参照のみ）"
@@ -28,31 +29,47 @@ final class CityStatisticsView(
 
     /*
     {
-      "責務": { "render": "統計を行の文字列にする" },
-      "処理": ["用途ごとの建物数を状態別に数える", "住民数と世帯数を加える"],
+      "責務": { "render": "統計を行の文字列にする（集計は他の関数に任せ、ここは整形だけ）" },
+      "処理": ["用途ごとの行を整形する", "住民・世帯・住宅の空き・雇用・資金の行を加える"],
       "戻り値": { "text": "改行で区切った統計の文字列" }
     }
     */
     fun render(): String {
         val buildings = lifecycle.exportBuildings()
-        val lines = ZoneUse.entries.map { use ->
-            val mine = buildings.filter { it.use == use }
-            val operating = mine.count { it.state == BuildingState.OPERATING }
-            val constructing = mine.count { it.state == BuildingState.UNDER_CONSTRUCTION }
-            val demolishing = mine.count { it.state == BuildingState.DEMOLISHING }
-            val vacant = mine.count { it.state == BuildingState.VACANT }
-            val abandoned = mine.count { it.state == BuildingState.ABANDONED }
-            "${useLabel(use)}: 稼働 $operating / 建設中 $constructing / 撤去中 $demolishing / 空室 $vacant / 放棄 $abandoned"
-        }
-        val residents = buildings.sumOf { it.residents.size }
-        return (lines + listOf(
-            "住民: $residents 人",
-            "世帯: ${households.exportHouseholds().size} 世帯",
-            "住宅の空き: ${demand.housingVacancy()} 戸",
-            "雇用: ${demand.jobs()} 人分",
-            "資金: ${treasury.balance()}",
-        )).joinToString("\n")
+        val useLines = ZoneUse.entries.map { useLine(it, buildings) }
+        return (useLines + totalLines(buildings)).joinToString("\n")
     }
+
+    /*
+    {
+      "責務": { "useLine": "一つの用途の状態ごとの件数を、一行の文字列にする" },
+      "処理": ["その用途の建物を状態ごとに数える", "行の文字列に整える"],
+      "引数": { "use": "用途", "buildings": "建物の一覧" },
+      "戻り値": { "line": "一行の文字列" }
+    }
+    */
+    private fun useLine(use: ZoneUse, buildings: List<Building>): String {
+        val mine = buildings.filter { it.use == use }
+        fun count(state: BuildingState): Int = mine.count { it.state == state }
+        return "${useLabel(use)}: 稼働 ${count(BuildingState.OPERATING)} / 建設中 ${count(BuildingState.UNDER_CONSTRUCTION)} / " +
+            "撤去中 ${count(BuildingState.DEMOLISHING)} / 空室 ${count(BuildingState.VACANT)} / 放棄 ${count(BuildingState.ABANDONED)}"
+    }
+
+    /*
+    {
+      "責務": { "totalLines": "住民・世帯・住宅の空き・雇用・資金の行を作る" },
+      "処理": ["住民数・世帯数・住宅の空き・雇用・資金を数えて行にする"],
+      "引数": { "buildings": "建物の一覧" },
+      "戻り値": { "lines": "合計の行" }
+    }
+    */
+    private fun totalLines(buildings: List<Building>): List<String> = listOf(
+        "住民: ${buildings.sumOf { it.residents.size }} 人",
+        "世帯: ${households.exportHouseholds().size} 世帯",
+        "住宅の空き: ${demand.housingVacancy()} 戸",
+        "雇用: ${demand.jobs()} 人分",
+        "資金: ${treasury.balance()}",
+    )
 
     // 用途の表示名
     private fun useLabel(use: ZoneUse): String = when (use) {
