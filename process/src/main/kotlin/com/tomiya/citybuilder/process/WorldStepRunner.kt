@@ -23,7 +23,16 @@ import com.tomiya.citybuilder.shared.EntityId
 final class WorldStepRunner(
     private val parts: WorldParts,
     private val notifications: NotificationLog,
+    private val fiscal: FiscalPeriod?,
+    private val fiscalPeriodMs: Long,
 ) {
+    init {
+        // 財政の期間は1以上
+        require(fiscalPeriodMs >= 1) { "財政の期間は 1 以上である必要があります: $fiscalPeriodMs" }
+    }
+
+    // 締め済みの財政の期間の数（時刻から決まるので保存しなくてよい）
+    private var settledPeriods: Long = parts.clock.tick / fiscalPeriodMs
 
     /*
     {
@@ -45,12 +54,32 @@ final class WorldStepRunner(
         while (true) {
             val next = parts.queue.peekNext() ?: break
             if (next.scheduledAtMs > targetMs) break
+            // 予定の時刻より前に来た財政の期間を締めてから、その予定を処理する
+            settleFiscalUntil(next.scheduledAtMs)
             parts.clock.advanceTo(next.scheduledAtMs)
             handle(next)
             processed++
         }
+        settleFiscalUntil(targetMs)
         parts.clock.advanceTo(targetMs)
         return processed
+    }
+
+    /*
+    {
+      "責務": { "settleFiscalUntil": "時刻までに終わった財政の期間を、期間の数だけ締める" },
+      "処理": ["時刻が含む期間の番号を求める", "締め済みより先の期間を一つずつ締める"],
+      "引数": { "atMs": "時刻" },
+      "副作用": { "treasury": "期間ごとに税収と維持費を反映する" }
+    }
+    */
+    private fun settleFiscalUntil(atMs: Long) {
+        val fiscalRunner = fiscal ?: return
+        val due = atMs / fiscalPeriodMs
+        while (settledPeriods < due) {
+            settledPeriods++
+            fiscalRunner.apply()
+        }
     }
 
     /*

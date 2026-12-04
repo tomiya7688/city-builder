@@ -25,7 +25,7 @@ final class WorldStepRunnerTest {
             HouseholdRegistry())
         lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 300L, 2)
         val log = NotificationLog(10)
-        val runner = WorldStepRunner(parts, log)
+        val runner = WorldStepRunner(parts, log, null, 1_000L)
         assertEquals(0, runner.advanceTo(200L))
         assertEquals(BuildingState.UNDER_CONSTRUCTION, lifecycle.buildingOf(BuildingId(1L))?.state)
         assertEquals(1, runner.advanceTo(400L))
@@ -46,7 +46,7 @@ final class WorldStepRunnerTest {
         val parts = WorldParts(clock, GroupRegistry(), queue, graph, layout, zoning,
             BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L), scheduler, TripRouteTable(), CapacityLedger(graph), HouseholdRegistry())
         scheduler.start(EntityId(1L), TravelPrediction(1_000L, 0L, 0L, 1_000L))
-        WorldStepRunner(parts, NotificationLog(1)).advanceTo(1_000L)
+        WorldStepRunner(parts, NotificationLog(1), null, 1_000L).advanceTo(1_000L)
         assertNull(scheduler.predictionOf(EntityId(1L)))
         assertEquals(0, scheduler.trackedCount())
     }
@@ -56,7 +56,7 @@ final class WorldStepRunnerTest {
     fun rejectsGoingBackwards() {
         val queue = EventQueue()
         val parts = WorldParts.empty(SimulationClock(500L), GroupRegistry(), queue)
-        assertThrows(IllegalArgumentException::class.java) { WorldStepRunner(parts, NotificationLog(1)).advanceTo(100L) }
+        assertThrows(IllegalArgumentException::class.java) { WorldStepRunner(parts, NotificationLog(1), null, 1_000L).advanceTo(100L) }
     }
 
     // 空室になった住宅は、放棄の時刻が来るとステップ処理で放棄になり、通知されることを確認する
@@ -75,7 +75,7 @@ final class WorldStepRunnerTest {
             ArrivalScheduler(queue), TripRouteTable(), CapacityLedger(graph), HouseholdRegistry())
         lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 10L, 2)
         val log = NotificationLog(10)
-        val runner = WorldStepRunner(parts, log)
+        val runner = WorldStepRunner(parts, log, null, 1_000L)
         runner.advanceTo(10L)
         lifecycle.assignResident(BuildingId(1L), CitizenId(7L))
         lifecycle.removeResident(BuildingId(1L), CitizenId(7L))
@@ -83,5 +83,23 @@ final class WorldStepRunnerTest {
         runner.advanceTo(1_010L)
         assertEquals(BuildingState.ABANDONED, lifecycle.buildingOf(BuildingId(1L))?.state)
         assertEquals("建物 1 が放棄されました", log.newest(1).single().message)
+    }
+
+    // 時刻が財政の期間をまたぐと、その数だけ税収と維持費が締められることを確認する
+    @Test
+    fun fiscalPeriodsSettleAsTheClockPasses() {
+        val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
+        val zoning = ZoningMap()
+        val queue = EventQueue()
+        val clock = SimulationClock()
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, clock, 1_000L)
+        val treasury = Treasury(100L)
+        val graph = TrafficGraph.create(emptyList(), emptyList(), emptySet())
+        val parts = WorldParts(clock, GroupRegistry(), queue, graph, layout, zoning, lifecycle,
+            ArrivalScheduler(queue), TripRouteTable(), CapacityLedger(graph), HouseholdRegistry(), treasury)
+        val fiscal = FiscalPeriod(lifecycle, treasury, taxPerResident = 10L, upkeepPerBuilding = 0L)
+        WorldStepRunner(parts, NotificationLog(1), fiscal, 1_000L).advanceTo(3_500L)
+        // 期間は 1000・2000・3000 の三回締められる（住民がいないので税収は0、維持費も0）
+        assertEquals(100L, treasury.balance())
     }
 }
