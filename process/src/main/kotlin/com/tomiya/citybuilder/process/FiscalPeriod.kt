@@ -34,19 +34,23 @@ final class FiscalPeriod(
 
     /*
     {
-      "責務": { "apply": "一期間の税収を資金に反映する" },
+      "責務": { "apply": "連続する期間の税収を、期間の数だけまとめて資金に反映する" },
       "処理": [
-        "稼働中の住宅の住民の数に税率を掛けた住民税を加える",
-        "稼働中の非住宅の棟数に事業税を掛けた額を加える"
+        "稼働中の住宅の住民の数と非住宅の棟数を一度だけ数える",
+        "一期間の税収を求め、期間の数を掛けて資金に加える"
       ],
-      "副作用": { "treasury": "税収を加える" }
+      "引数": { "periods": "締める期間の数（0以上）。その間は建物の状態が変わらないこと" },
+      "副作用": { "treasury": "税収を加える" },
+      "エラー": { "IllegalArgumentException": "期間の数が負" }
     }
     */
-    fun apply() {
+    fun apply(periods: Long) {
+        require(periods >= 0) { "期間の数は 0 以上である必要があります: $periods" }
+        if (periods == 0L) return
         val buildings = lifecycle.exportBuildings()
         val operating = buildings.filter { it.state == BuildingState.OPERATING }
         val residents = operating.filter { it.use == ZoneUse.RESIDENTIAL }.sumOf { it.residents.size }.toLong()
         val businesses = operating.count { it.use != ZoneUse.RESIDENTIAL }.toLong()
-        treasury.earn(residents * taxPerResident + businesses * businessTaxPerBuilding)
+        treasury.earn(periods * (residents * taxPerResident + businesses * businessTaxPerBuilding))
     }
 }

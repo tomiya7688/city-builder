@@ -76,9 +76,10 @@ final class WorldStepRunner(
     private fun settleFiscalUntil(atMs: Long) {
         val fiscalRunner = fiscal ?: return
         val due = atMs / fiscalPeriodMs
-        while (settledPeriods < due) {
-            settledPeriods++
-            fiscalRunner.apply()
+        // 締めていない期間をまとめて一度に締める（その間に建物の状態は変わらない）
+        if (due > settledPeriods) {
+            fiscalRunner.apply(due - settledPeriods)
+            settledPeriods = due
         }
     }
 

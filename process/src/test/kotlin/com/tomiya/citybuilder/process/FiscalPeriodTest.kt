@@ -41,7 +41,7 @@ final class FiscalPeriodTest {
         lifecycle.start(BuildingId(4L), PlotId(4L), ZoneUse.OFFICE, 0L, 10_000L, 0)
         val treasury = Treasury(0L)
         // 住民税 2人×20 = 40、事業税 1棟×30 = 30（住宅は事業税の対象外、空室と建設中は対象外）
-        FiscalPeriod(lifecycle, treasury, taxPerResident = 20L, businessTaxPerBuilding = 30L).apply()
+        FiscalPeriod(lifecycle, treasury, taxPerResident = 20L, businessTaxPerBuilding = 30L).apply(1L)
         assertEquals(70L, treasury.balance())
     }
 }

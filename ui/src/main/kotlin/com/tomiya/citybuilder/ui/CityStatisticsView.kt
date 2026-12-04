@@ -13,11 +13,13 @@ import com.tomiya.citybuilder.process.ZoneUse
   "責務": { "CityStatisticsView": "建物・住民・世帯・住宅の空き・雇用・資金を、表示用の文字の表にまとめる（読み取りのみ）" },
   "フィールド": {
     "lifecycle": "建物の状態（参照のみ）",
-    "households": "世帯の構成（参照のみ）"
+    "households": "世帯の構成（参照のみ）",
+    "demand": "住宅の空きと雇用の指標（参照のみ）",
+    "treasury": "資金（参照のみ）"
   },
-  "処理": ["用途ごとに稼働中・建設中・撤去中の建物数を数える", "住民の総数と世帯数を数える", "行ごとに整えて返す"],
+  "処理": ["用途ごとに状態別の建物数を集計する", "住民・世帯・住宅の空き・雇用・資金を集計する", "集計の結果を行の文字列に整える"],
   "副作用": {},
-  "補足": ["統計は表示のための計算であり、都市の状態を変えない", "数はProcessの状態から毎回数える"]
+  "補足": ["統計は表示のための計算であり、都市の状態を変えない", "数はProcessの状態から毎回数える", "集計と整形は別の関数に分けている"]
 }
 */
 final class CityStatisticsView(
@@ -29,46 +31,80 @@ final class CityStatisticsView(
 
     /*
     {
-      "責務": { "render": "統計を行の文字列にする（集計は他の関数に任せ、ここは整形だけ）" },
-      "処理": ["用途ごとの行を整形する", "住民・世帯・住宅の空き・雇用・資金の行を加える"],
+      "責務": { "render": "統計を行の文字列にする（集計と整形を組み合わせるだけ）" },
+      "処理": ["建物を一度だけ取り出す", "用途ごとに集計して整形する", "合計を集計して整形する"],
       "戻り値": { "text": "改行で区切った統計の文字列" }
     }
     */
     fun render(): String {
         val buildings = lifecycle.exportBuildings()
-        val useLines = ZoneUse.entries.map { useLine(it, buildings) }
-        return (useLines + totalLines(buildings)).joinToString("\n")
+        val useLines = ZoneUse.entries.map { formatUse(countUse(it, buildings)) }
+        return (useLines + formatTotals(countTotals(buildings))).joinToString("\n")
     }
 
     /*
     {
-      "責務": { "useLine": "一つの用途の状態ごとの件数を、一行の文字列にする" },
-      "処理": ["その用途の建物を状態ごとに数える", "行の文字列に整える"],
+      "責務": { "countUse": "一つの用途の状態ごとの件数を数える（集計のみ）" },
+      "処理": ["その用途の建物を状態ごとに数える"],
       "引数": { "use": "用途", "buildings": "建物の一覧" },
+      "戻り値": { "counts": "用途と状態ごとの件数" }
+    }
+    */
+    private fun countUse(use: ZoneUse, buildings: List<Building>): UseCounts {
+        val mine = buildings.filter { it.use == use }
+        fun count(state: BuildingState): Int = mine.count { it.state == state }
+        return UseCounts(
+            use = use,
+            operating = count(BuildingState.OPERATING),
+            underConstruction = count(BuildingState.UNDER_CONSTRUCTION),
+            demolishing = count(BuildingState.DEMOLISHING),
+            vacant = count(BuildingState.VACANT),
+            abandoned = count(BuildingState.ABANDONED),
+        )
+    }
+
+    /*
+    {
+      "責務": { "countTotals": "住民・世帯・住宅の空き・雇用・資金を集計する（整形はしない）" },
+      "処理": ["住民数を建物の住民から数える", "世帯数・住宅の空き・雇用・資金を各指標から取る"],
+      "引数": { "buildings": "建物の一覧" },
+      "戻り値": { "totals": "合計の値" }
+    }
+    */
+    private fun countTotals(buildings: List<Building>): Totals = Totals(
+        residents = buildings.sumOf { it.residents.size },
+        households = households.exportHouseholds().size,
+        housingVacancy = demand.housingVacancy(),
+        jobs = demand.jobs(),
+        treasury = treasury.balance(),
+    )
+
+    /*
+    {
+      "責務": { "formatUse": "一つの用途の集計を、一行の文字列にする（整形のみ）" },
+      "処理": ["用途の表示名と、状態ごとの件数を並べる"],
+      "引数": { "counts": "用途と状態ごとの件数" },
       "戻り値": { "line": "一行の文字列" }
     }
     */
-    private fun useLine(use: ZoneUse, buildings: List<Building>): String {
-        val mine = buildings.filter { it.use == use }
-        fun count(state: BuildingState): Int = mine.count { it.state == state }
-        return "${useLabel(use)}: 稼働 ${count(BuildingState.OPERATING)} / 建設中 ${count(BuildingState.UNDER_CONSTRUCTION)} / " +
-            "撤去中 ${count(BuildingState.DEMOLISHING)} / 空室 ${count(BuildingState.VACANT)} / 放棄 ${count(BuildingState.ABANDONED)}"
-    }
+    private fun formatUse(counts: UseCounts): String =
+        "${useLabel(counts.use)}: 稼働 ${counts.operating} / 建設中 ${counts.underConstruction} / " +
+            "撤去中 ${counts.demolishing} / 空室 ${counts.vacant} / 放棄 ${counts.abandoned}"
 
     /*
     {
-      "責務": { "totalLines": "住民・世帯・住宅の空き・雇用・資金の行を作る" },
-      "処理": ["住民数・世帯数・住宅の空き・雇用・資金を数えて行にする"],
-      "引数": { "buildings": "建物の一覧" },
+      "責務": { "formatTotals": "合計の値を、行の文字列の一覧にする（整形のみ）" },
+      "処理": ["住民・世帯・住宅の空き・雇用・資金をそれぞれ一行にする"],
+      "引数": { "totals": "合計の値" },
       "戻り値": { "lines": "合計の行" }
     }
     */
-    private fun totalLines(buildings: List<Building>): List<String> = listOf(
-        "住民: ${buildings.sumOf { it.residents.size }} 人",
-        "世帯: ${households.exportHouseholds().size} 世帯",
-        "住宅の空き: ${demand.housingVacancy()} 戸",
-        "雇用: ${demand.jobs()} 人分",
-        "資金: ${treasury.balance()}",
+    private fun formatTotals(totals: Totals): List<String> = listOf(
+        "住民: ${totals.residents} 人",
+        "世帯: ${totals.households} 世帯",
+        "住宅の空き: ${totals.housingVacancy} 戸",
+        "雇用: ${totals.jobs} 人分",
+        "資金: ${totals.treasury}",
     )
 
     // 用途の表示名
@@ -78,4 +114,48 @@ final class CityStatisticsView(
         ZoneUse.INDUSTRIAL -> "工業"
         ZoneUse.OFFICE -> "オフィス"
     }
+
+    /*
+    {
+      "責務": { "UseCounts": "一つの用途の、状態ごとの建物数の集計値" },
+      "フィールド": {
+        "use": "用途",
+        "operating": "稼働中の数",
+        "underConstruction": "建設中の数",
+        "demolishing": "撤去中の数",
+        "vacant": "空室の数",
+        "abandoned": "放棄の数"
+      },
+      "補足": ["表示には使わず、集計と整形の間の値として使う"]
+    }
+    */
+    private final data class UseCounts(
+        val use: ZoneUse,
+        val operating: Int,
+        val underConstruction: Int,
+        val demolishing: Int,
+        val vacant: Int,
+        val abandoned: Int,
+    )
+
+    /*
+    {
+      "責務": { "Totals": "都市全体の合計の値" },
+      "フィールド": {
+        "residents": "住民の総数",
+        "households": "世帯数",
+        "housingVacancy": "住宅の空き",
+        "jobs": "雇用の数",
+        "treasury": "資金"
+      },
+      "補足": ["表示には使わず、集計と整形の間の値として使う"]
+    }
+    */
+    private final data class Totals(
+        val residents: Int,
+        val households: Int,
+        val housingVacancy: Int,
+        val jobs: Int,
+        val treasury: Long,
+    )
 }
