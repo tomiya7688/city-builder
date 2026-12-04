@@ -47,24 +47,71 @@ final class PopulationGrowth(
         require(chosen.none { lifecycle.residenceOf(it) != null || employment.workplaceOf(it) != null }) {
             "既に住んでいるか勤務している住民が来ています"
         }
-        // 空きの一覧は、住宅・勤務先とも ID 順に並べて使う（結果を決まったものにする）
-        val homes = lifecycle.exportBuildings()
-            .filter { (it.state == BuildingState.OPERATING || it.state == BuildingState.VACANT) && it.use == ZoneUse.RESIDENTIAL }
-            .sortedBy { it.id.raw }
-            .map { it.id to (it.capacity - it.residents.size) }
-            .toMutableList()
-        val workplaces = lifecycle.exportBuildings()
-            .filter { it.state == BuildingState.OPERATING && it.use != ZoneUse.RESIDENTIAL }
-            .sortedBy { it.id.raw }
-            .map { it.id to employment.vacantJobsAt(it.id) }
-            .toMutableList()
         // 全員分の割り当てを先に決める（ここで失敗すれば何も変わっていない）
-        val plan = chosen.map { Triple(it, takeSlot(homes), takeSlot(workplaces)) }
+        val plan = planAssignments(chosen)
+        applyPlan(plan)
+        return count
+    }
+
+    /*
+    {
+      "責務": { "planAssignments": "受け入れる人それぞれの住宅と勤務先を、空きの順に決める（何も変えない）" },
+      "処理": [
+        "住宅の空きを、ID順の一覧として集める",
+        "勤務先の雇用の空きを、ID順の一覧として集める",
+        "先頭の人から順に、空きのある住宅と勤務先を一つずつ選ぶ"
+      ],
+      "引数": { "chosen": "受け入れる住民（重複・既存の所属は確認済み）" },
+      "戻り値": { "plan": "住民・住宅・勤務先の組の一覧" },
+      "エラー": { "IllegalArgumentException": "空きの計算が件数と合わない" }
+    }
+    */
+    private fun planAssignments(chosen: List<CitizenId>): List<Triple<CitizenId, BuildingId, BuildingId>> {
+        val homes = openHomes()
+        val workplaces = openWorkplaces()
+        return chosen.map { Triple(it, takeSlot(homes), takeSlot(workplaces)) }
+    }
+
+    /*
+    {
+      "責務": { "openHomes": "住宅の空き（稼働中または空室の住宅）を、ID順の一覧として返す" },
+      "処理": ["稼働中または空室の住宅を、ID順に並べて空きの数を付ける"],
+      "戻り値": { "slots": "住宅IDと空きの数の一覧" }
+    }
+    */
+    private fun openHomes(): MutableList<Pair<BuildingId, Int>> = lifecycle.exportBuildings()
+        .filter { (it.state == BuildingState.OPERATING || it.state == BuildingState.VACANT) && it.use == ZoneUse.RESIDENTIAL }
+        .sortedBy { it.id.raw }
+        .map { it.id to (it.capacity - it.residents.size) }
+        .toMutableList()
+
+    /*
+    {
+      "責務": { "openWorkplaces": "勤務先の雇用の空き（稼働中の非住宅）を、ID順の一覧として返す" },
+      "処理": ["稼働中の非住宅を、ID順に並べて雇用の空きを付ける"],
+      "戻り値": { "slots": "勤務先IDと雇用の空きの一覧" }
+    }
+    */
+    private fun openWorkplaces(): MutableList<Pair<BuildingId, Int>> = lifecycle.exportBuildings()
+        .filter { it.state == BuildingState.OPERATING && it.use != ZoneUse.RESIDENTIAL }
+        .sortedBy { it.id.raw }
+        .map { it.id to employment.vacantJobsAt(it.id) }
+        .toMutableList()
+
+    /*
+    {
+      "責務": { "applyPlan": "決めた割り当てのとおりに、住民を入居させ、勤務先を割り当てる" },
+      "処理": ["組ごとに住宅へ入居させ、勤務先を割り当てる"],
+      "引数": { "plan": "住民・住宅・勤務先の組の一覧" },
+      "副作用": { "buildings": "住民が入居する", "employment": "勤務先が決まる" },
+      "エラー": { "IllegalArgumentException": "入居・割り当ての検査に失敗する（計画時に検査済みのため通常は起きない）" }
+    }
+    */
+    private fun applyPlan(plan: List<Triple<CitizenId, BuildingId, BuildingId>>) {
         plan.forEach { (citizen, home, work) ->
             lifecycle.assignResident(home, citizen)
             employment.assign(citizen, work)
         }
-        return count
     }
 
     /*
