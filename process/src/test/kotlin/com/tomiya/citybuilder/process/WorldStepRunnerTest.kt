@@ -19,7 +19,7 @@ final class WorldStepRunnerTest {
         zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
         val queue = EventQueue()
         val clock = SimulationClock()
-        val lifecycle = BuildingLifecycle(queue, layout, zoning)
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L)
         val parts = WorldParts(clock, GroupRegistry(), queue, TrafficGraph.create(emptyList(), emptyList(), emptySet()),
             layout, zoning, lifecycle, ArrivalScheduler(queue), TripRouteTable(), CapacityLedger(TrafficGraph.create(emptyList(), emptyList(), emptySet())),
             HouseholdRegistry())
@@ -44,7 +44,7 @@ final class WorldStepRunnerTest {
         val zoning = ZoningMap()
         val scheduler = ArrivalScheduler(queue)
         val parts = WorldParts(clock, GroupRegistry(), queue, graph, layout, zoning,
-            BuildingLifecycle(queue, layout, zoning), scheduler, TripRouteTable(), CapacityLedger(graph), HouseholdRegistry())
+            BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L), scheduler, TripRouteTable(), CapacityLedger(graph), HouseholdRegistry())
         scheduler.start(EntityId(1L), TravelPrediction(1_000L, 0L, 0L, 1_000L))
         WorldStepRunner(parts, NotificationLog(1)).advanceTo(1_000L)
         assertNull(scheduler.predictionOf(EntityId(1L)))
@@ -57,5 +57,31 @@ final class WorldStepRunnerTest {
         val queue = EventQueue()
         val parts = WorldParts.empty(SimulationClock(500L), GroupRegistry(), queue)
         assertThrows(IllegalArgumentException::class.java) { WorldStepRunner(parts, NotificationLog(1)).advanceTo(100L) }
+    }
+
+    // 空室になった住宅は、放棄の時刻が来るとステップ処理で放棄になり、通知されることを確認する
+    @Test
+    fun vacantHousingIsAbandonedByStepRunner() {
+        val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        val zoning = ZoningMap()
+        zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
+        val queue = EventQueue()
+        val clock = SimulationClock()
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, clock, 1_000L)
+        val graph = TrafficGraph.create(emptyList(), emptyList(), emptySet())
+        val parts = WorldParts(clock, GroupRegistry(), queue, graph, layout, zoning, lifecycle,
+            ArrivalScheduler(queue), TripRouteTable(), CapacityLedger(graph), HouseholdRegistry())
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 10L, 2)
+        val log = NotificationLog(10)
+        val runner = WorldStepRunner(parts, log)
+        runner.advanceTo(10L)
+        lifecycle.assignResident(BuildingId(1L), CitizenId(7L))
+        lifecycle.removeResident(BuildingId(1L), CitizenId(7L))
+        assertEquals(BuildingState.VACANT, lifecycle.buildingOf(BuildingId(1L))?.state)
+        runner.advanceTo(1_010L)
+        assertEquals(BuildingState.ABANDONED, lifecycle.buildingOf(BuildingId(1L))?.state)
+        assertEquals("建物 1 が放棄されました", log.newest(1).single().message)
     }
 }

@@ -28,7 +28,13 @@ final class BuildingLifecycle(
     private val queue: EventQueue,
     private val layout: CityLayout,
     private val zoning: ZoningMap,
+    private val clock: SimulationClock,
+    private val abandonAfterMs: Long,
 ) {
+    init {
+        // 放棄までの時間は1以上（空室になってすぐ放棄されないように）
+        require(abandonAfterMs >= 1) { "放棄までの時間は 1 以上である必要があります: $abandonAfterMs" }
+    }
     // 建物ID → 建物
     private val buildings = HashMap<BuildingId, Building>()
     // 一度でも使われたIDは、撤去後も再利用しない
@@ -69,7 +75,7 @@ final class BuildingLifecycle(
         val endsAt = nowMs + durationMs
         queue.schedule(endsAt, 0, EventPhase.CONDITION, id)
         everUsed.add(id)
-        buildings[id] = Building(id, plot, use, BuildingState.UNDER_CONSTRUCTION, endsAt, emptySet(), capacity)
+        buildings[id] = Building(id, plot, use, BuildingState.UNDER_CONSTRUCTION, endsAt, emptySet(), capacity, 0L)
     }
 
     /*
@@ -86,11 +92,31 @@ final class BuildingLifecycle(
     }
     */
     fun handleEvent(event: ScheduledEvent): Boolean {
+        val due = event.payload as? AbandonmentDue
+        if (due != null) return abandonIfStillVacant(due.building, event.scheduledAtMs)
         val id = event.payload as? BuildingId ?: return false
         val building = buildings[id] ?: return false
         // 撤去や別の完成予定で置き換わった古いイベントは無視する
         if (building.state != BuildingState.UNDER_CONSTRUCTION || building.endsAtMs != event.scheduledAtMs) return false
         buildings[id] = building.copy(state = BuildingState.OPERATING)
+        return true
+    }
+
+    /*
+    {
+      "責務": { "abandonIfStillVacant": "放棄の予定の時刻に、まだ空室のままの建物を放棄にする" },
+      "処理": ["建物が空室で、予定の時刻が空室になった時刻から放棄までの時間と一致するか調べる", "一致すれば放棄にする"],
+      "引数": { "id": "建物ID", "atMs": "予定の時刻" },
+      "戻り値": { "abandoned": "放棄にしたらtrue。古い予定や空室でなければfalse" },
+      "副作用": { "buildings": "状態を放棄にする" }
+    }
+    */
+    private fun abandonIfStillVacant(id: BuildingId, atMs: Long): Boolean {
+        val building = buildings[id] ?: return false
+        // 空室のまま、この予定の時刻（空室になった時刻から放棄までの時間）になった建物だけを放棄する
+        // 空室になってから再び稼働した建物や、後から空室になった建物の古い予定は無視する
+        if (building.state != BuildingState.VACANT || building.vacantSinceMs + abandonAfterMs != atMs) return false
+        buildings[id] = building.copy(state = BuildingState.ABANDONED)
         return true
     }
 
@@ -105,8 +131,8 @@ final class BuildingLifecycle(
     */
     fun beginDemolition(id: BuildingId) {
         val building = requireBuilding(id)
-        require(building.state == BuildingState.OPERATING || building.state == BuildingState.VACANT) {
-            "稼働中または空室の建物だけ撤去できます"
+        require(building.state == BuildingState.OPERATING || building.state == BuildingState.VACANT || building.state == BuildingState.ABANDONED) {
+            "稼働中・空室・放棄の建物だけ撤去できます"
         }
         require(building.residents.isEmpty()) { "住民がいる建物は先に退去させてください" }
         buildings[id] = building.copy(state = BuildingState.DEMOLISHING)
@@ -149,7 +175,7 @@ final class BuildingLifecycle(
         require(building.residents.size < building.capacity) { "定員に達しています: ${building.capacity}人" }
         residence[citizen] = id
         // 入居すると稼働する（空室だった住宅も戻る）
-        buildings[id] = building.copy(state = BuildingState.OPERATING, residents = building.residents + citizen)
+        buildings[id] = building.copy(state = BuildingState.OPERATING, residents = building.residents + citizen, vacantSinceMs = 0L)
     }
 
     /*
@@ -167,12 +193,12 @@ final class BuildingLifecycle(
         residence.remove(citizen)
         val remaining = building.residents - citizen
         // 住宅の住民がいなくなった建物は空室になる（撤去できる状態）
-        val state = if (remaining.isEmpty() && building.use == ZoneUse.RESIDENTIAL && building.state == BuildingState.OPERATING) {
-            BuildingState.VACANT
-        } else {
-            building.state
-        }
-        buildings[id] = building.copy(state = state, residents = remaining)
+        val becomesVacant = remaining.isEmpty() && building.use == ZoneUse.RESIDENTIAL && building.state == BuildingState.OPERATING
+        // 先に放棄の予定を作る（ここで失敗しても状態は変わらない）
+        if (becomesVacant) queue.schedule(clock.tick + abandonAfterMs, 0, EventPhase.CONDITION, AbandonmentDue(id))
+        val state = if (becomesVacant) BuildingState.VACANT else building.state
+        val since = if (becomesVacant) clock.tick else building.vacantSinceMs
+        buildings[id] = building.copy(state = state, residents = remaining, vacantSinceMs = since)
     }
 
     /*
@@ -195,6 +221,25 @@ final class BuildingLifecycle(
     */
     fun countOperating(use: ZoneUse): Int =
         buildings.values.count { it.state == BuildingState.OPERATING && it.use == use }
+
+    /*
+    {
+      "責務": { "buildingOnPlot": "敷地に建っている建物（ある場合）を返す" },
+      "処理": ["建物の表から、その敷地の建物を探す"],
+      "引数": { "plot": "敷地ID" },
+      "戻り値": { "building": "建物。無ければnull" }
+    }
+    */
+    fun buildingOnPlot(plot: PlotId): Building? = buildings.values.firstOrNull { it.plot == plot }
+
+    /*
+    {
+      "責務": { "abandonAfter": "空室から放棄までの時間を返す（保存用の設定）" },
+      "処理": ["設定値を返す"],
+      "戻り値": { "ms": "放棄までの時間（ミリ秒）" }
+    }
+    */
+    fun abandonAfter(): Long = abandonAfterMs
 
     /*
     {
@@ -230,17 +275,19 @@ final class BuildingLifecycle(
     */
     fun restoreBuildings(list: List<Building>, used: Set<BuildingId>) {
         require(buildings.isEmpty() && residence.isEmpty()) { "建物の状態が空ではありません" }
+        // 全件を検査してから、まとめて反映する（途中で失敗しても何も変えない）
+        require(list.map { it.id }.toSet().size == list.size) { "建物IDが重複しています" }
+        require(list.all { it.id in used }) { "使用済みでない建物IDがあります" }
         val plots = HashSet<PlotId>()
         val residents = HashMap<CitizenId, BuildingId>()
         for (building in list) {
             requireRestorable(building, plots, residents)
             plots.add(building.plot)
             building.residents.forEach { residents[it] = building.id }
-            buildings[building.id] = building
         }
+        list.forEach { buildings[it.id] = it.copy(residents = it.residents.toSet()) }
         residence.putAll(residents)
         everUsed.addAll(used)
-        require(list.all { it.id in used }) { "使用済みでない建物IDがあります" }
     }
 
     /*
@@ -269,11 +316,16 @@ final class BuildingLifecycle(
         require(building.use == ZoneUse.RESIDENTIAL || building.residents.isEmpty()) { "住宅以外に住民がいます" }
         // 定員は0以上、住宅は1以上（start と同じ規則）
         require(building.capacity >= 0) { "定員が負です: ${building.capacity}" }
+        require(building.state != BuildingState.VACANT || building.vacantSinceMs >= 0) { "空室になった時刻が負です" }
         require(building.use != ZoneUse.RESIDENTIAL || building.capacity >= 1) { "住宅の定員が0です" }
         // 撤去中の建物には住民がいない（退去させてから撤去するため）
         require(building.state != BuildingState.DEMOLISHING || building.residents.isEmpty()) { "撤去中の建物に住民がいます" }
         require(building.state != BuildingState.VACANT || (building.use == ZoneUse.RESIDENTIAL && building.residents.isEmpty())) {
             "空室は住宅で住民がいない建物です"
+        }
+        // 建設中・放棄の建物には住民がいない
+        require(building.state != BuildingState.UNDER_CONSTRUCTION && building.state != BuildingState.ABANDONED || building.residents.isEmpty()) {
+            "建設中・放棄の建物に住民がいます"
         }
     }
 

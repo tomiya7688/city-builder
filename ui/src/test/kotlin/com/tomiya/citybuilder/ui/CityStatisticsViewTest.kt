@@ -10,6 +10,7 @@ import com.tomiya.citybuilder.process.HouseholdId
 import com.tomiya.citybuilder.process.HouseholdRegistry
 import com.tomiya.citybuilder.process.PlotId
 import com.tomiya.citybuilder.process.PlotRect
+import com.tomiya.citybuilder.process.SimulationClock
 import com.tomiya.citybuilder.process.TerrainGrid
 import com.tomiya.citybuilder.process.ZoneUse
 import com.tomiya.citybuilder.process.ZoningMap
@@ -27,7 +28,7 @@ final class CityStatisticsViewTest {
         val zoning = ZoningMap()
         zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
         val queue = EventQueue()
-        val lifecycle = BuildingLifecycle(queue, layout, zoning)
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L)
         lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 100L, 2)
         queue.popNext()?.let { lifecycle.handleEvent(it) }
         lifecycle.assignResident(BuildingId(1L), CitizenId(7L))
@@ -36,7 +37,7 @@ final class CityStatisticsViewTest {
         households.addMember(HouseholdId(1L), CitizenId(7L))
         val text = CityStatisticsView(lifecycle, households).render()
         assertEquals(
-            listOf("住宅: 稼働 1 / 建設中 0 / 撤去中 0", "商業: 稼働 0 / 建設中 0 / 撤去中 0", "工業: 稼働 0 / 建設中 0 / 撤去中 0", "オフィス: 稼働 0 / 建設中 0 / 撤去中 0", "住民: 1 人", "世帯: 1 世帯"),
+            listOf("住宅: 稼働 1 / 建設中 0 / 撤去中 0 / 空室 0 / 放棄 0", "商業: 稼働 0 / 建設中 0 / 撤去中 0 / 空室 0 / 放棄 0", "工業: 稼働 0 / 建設中 0 / 撤去中 0 / 空室 0 / 放棄 0", "オフィス: 稼働 0 / 建設中 0 / 撤去中 0 / 空室 0 / 放棄 0", "住民: 1 人", "世帯: 1 世帯"),
             text.lines(),
         )
     }

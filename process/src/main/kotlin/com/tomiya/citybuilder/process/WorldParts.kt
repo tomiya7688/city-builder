@@ -34,6 +34,9 @@ final class WorldParts(
     val households: HouseholdRegistry,
 ) {
     companion object {
+        // 空室から放棄までの既定の時間（仮の値。バランスデータで決めて置き換える）
+        const val DEFAULT_ABANDON_AFTER_MS = 86_400_000L
+
         /*
         {
           "責務": { "empty": "道路も建物も経路もない都市を、与えた時計・個体・キューと地形の上に作る" },
@@ -47,6 +50,7 @@ final class WorldParts(
             registry: GroupRegistry,
             queue: EventQueue,
             terrain: TerrainGrid = TerrainGrid(1, 1, emptySet()),
+            abandonAfterMs: Long = DEFAULT_ABANDON_AFTER_MS,
         ): WorldParts {
             val graph = TrafficGraph.create(emptyList(), emptyList(), emptySet())
             val layout = CityLayout(terrain)
@@ -58,7 +62,7 @@ final class WorldParts(
                 graph,
                 layout,
                 zoning,
-                BuildingLifecycle(queue, layout, zoning),
+                BuildingLifecycle(queue, layout, zoning, clock, abandonAfterMs),
                 ArrivalScheduler(queue),
                 TripRouteTable(),
                 CapacityLedger(graph),

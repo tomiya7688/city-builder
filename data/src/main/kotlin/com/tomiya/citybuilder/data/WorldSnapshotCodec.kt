@@ -65,6 +65,7 @@ final class WorldSnapshotCodec {
         snapshot.occupancy.forEach { out.append("OCC ${it.segment} ${it.zone} ${it.count}\n") }
         snapshot.zoneFlows.forEach { out.append("FLOW ${it.zone} ${it.boundary}\n") }
         snapshot.households.forEach { out.append("HOUSEHOLD ${it.id} ${listText(it.members)}\n") }
+        out.append("ABANDON_AFTER ${snapshot.abandonAfterMs}\n")
         out.append("END\n")
         return out.append("CRC ${crcOf(out.toString())}\n").toString()
     }
@@ -144,7 +145,7 @@ final class WorldSnapshotCodec {
     private fun plotFields(p: PlotRecord): String = "${p.id} ${p.x} ${p.y} ${p.width} ${p.height}"
 
     private fun buildingFields(b: BuildingRecord): String =
-        "${b.id} ${b.plot} ${b.use} ${b.state} ${b.endsAtMs} ${b.capacity} ${listText(b.residents)}"
+        "${b.id} ${b.plot} ${b.use} ${b.state} ${b.endsAtMs} ${b.capacity} ${listText(b.residents)} ${b.vacantSinceMs}"
 
     private fun arrivalFields(a: ArrivalRecord): String =
         "${a.entity} ${a.segmentLengthMm} ${a.anchorAtMs} ${a.traveledMicroMm} ${a.speedMmPerSecond} ${a.sequence}"
@@ -187,11 +188,12 @@ final class WorldSnapshotCodec {
         private val occupancy = mutableListOf<OccupancyRecord>()
         private val flows = mutableListOf<ZoneFlowRecord>()
         private val households = mutableListOf<HouseholdRecord>()
+        private var abandonAfter: Long? = null
 
         fun read(): WorldSnapshot {
             lines.forEach { line -> readLine(line.split(" ")) }
             require(lines.isNotEmpty() && ended && lines.last() == "END") { "終端がありません" }
-            require(lastSeen && tick != null && next != null && instant != null && terrain != null) { "必須の項目が不足しています" }
+            require(lastSeen && tick != null && next != null && instant != null && terrain != null && abandonAfter != null) { "必須の項目が不足しています" }
             val (width, height) = terrain!!
             return WorldSnapshot(
                 tick = tick!!,
@@ -215,6 +217,7 @@ final class WorldSnapshotCodec {
                 occupancy = occupancy,
                 zoneFlows = flows,
                 households = households,
+                abandonAfterMs = abandonAfter!!,
             )
         }
 
@@ -251,7 +254,8 @@ final class WorldSnapshotCodec {
                 "ROAD_V" -> roadsV.add(CellRecord(p[1].toInt(), p[2].toInt()))
                 "PLOT" -> plots.add(PlotRecord(p[1].toLong(), p[2].toInt(), p[3].toInt(), p[4].toInt(), p[5].toInt()))
                 "ZONE" -> zones.add(ZoneRecord(p[1].toLong(), p[2].toInt()))
-                "BUILDING" -> buildings.add(BuildingRecord(p[1].toLong(), p[2].toLong(), p[3].toInt(), p[4].toInt(), p[5].toLong(), p[6].toInt(), parseList(p[7])))
+                "BUILDING" -> buildings.add(BuildingRecord(p[1].toLong(), p[2].toLong(), p[3].toInt(), p[4].toInt(), p[5].toLong(), p[6].toInt(), parseList(p[7]), p[8].toLong()))
+                "ABANDON_AFTER" -> abandonAfter = once(abandonAfter, p[1].toLong(), "ABANDON_AFTER")
                 "USED" -> used.add(p[1].toLong())
                 "ARRIVAL" -> arrivals.add(ArrivalRecord(p[1].toLong(), p[2].toLong(), p[3].toLong(), p[4].toLong(), p[5].toLong(), p[6].toLong()))
                 "ROUTE" -> routes.add(RouteRecord(p[1].toLong(), p[2].toLong(), p[3].toLong(), if (p[4] == "~") null else parseList(p[4])))
@@ -284,7 +288,7 @@ final class WorldSnapshotCodec {
         // 行の種類ごとの項目数（識別子を含む）。LAST と EVENT は別に確かめる
         private val FIELDS = mapOf(
             "TICK" to 2, "NEXT" to 2, "INSTANT" to 2, "TERRAIN" to 3, "ENTITY" to 5, "WATER" to 3,
-            "ROAD_H" to 3, "ROAD_V" to 3, "PLOT" to 6, "ZONE" to 3, "BUILDING" to 8, "USED" to 2,
+            "ROAD_H" to 3, "ROAD_V" to 3, "PLOT" to 6, "ZONE" to 3, "BUILDING" to 9, "ABANDON_AFTER" to 2, "USED" to 2,
             "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "END" to 1,
         )
 

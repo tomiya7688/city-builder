@@ -36,8 +36,8 @@ object WorldSnapshotSamples {
         plots = listOf(PlotRecord(1L, 3, 6, 2, 2), PlotRecord(2L, 7, 6, 2, 2)),
         zones = listOf(ZoneRecord(1L, 0), ZoneRecord(2L, 1)),
         buildings = listOf(
-            BuildingRecord(1L, 1L, 0, 1, 6_000L, 2, listOf(7L)),
-            BuildingRecord(2L, 2L, 1, 0, 9_000L, 0, emptyList()),
+            BuildingRecord(1L, 1L, 0, 1, 6_000L, 2, listOf(7L), 0L),
+            BuildingRecord(2L, 2L, 1, 0, 9_000L, 0, emptyList(), 0L),
         ),
         usedBuildingIds = listOf(1L, 2L),
         arrivals = listOf(ArrivalRecord(1L, 10_000L, 0L, 2_000_000L, 1_000L, 7L)),
@@ -49,5 +49,6 @@ object WorldSnapshotSamples {
         occupancy = listOf(OccupancyRecord(2L, 1L, 2), OccupancyRecord(3L, -1L, 1)),
         zoneFlows = listOf(ZoneFlowRecord(1L, 1L)),
         households = listOf(HouseholdRecord(1L, listOf(7L, 8L)), HouseholdRecord(2L, emptyList())),
+        abandonAfterMs = 86_400_000L,
     )
 }

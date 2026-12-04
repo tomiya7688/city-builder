@@ -36,7 +36,9 @@ final class CityStatisticsView(
             val operating = mine.count { it.state == BuildingState.OPERATING }
             val constructing = mine.count { it.state == BuildingState.UNDER_CONSTRUCTION }
             val demolishing = mine.count { it.state == BuildingState.DEMOLISHING }
-            "${useLabel(use)}: 稼働 $operating / 建設中 $constructing / 撤去中 $demolishing"
+            val vacant = mine.count { it.state == BuildingState.VACANT }
+            val abandoned = mine.count { it.state == BuildingState.ABANDONED }
+            "${useLabel(use)}: 稼働 $operating / 建設中 $constructing / 撤去中 $demolishing / 空室 $vacant / 放棄 $abandoned"
         }
         val residents = buildings.sumOf { it.residents.size }
         return (lines + "住民: $residents 人" + "世帯: ${households.exportHouseholds().size} 世帯").joinToString("\n")

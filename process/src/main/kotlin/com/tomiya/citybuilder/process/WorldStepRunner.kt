@@ -67,6 +67,12 @@ final class WorldStepRunner(
     */
     private fun handle(event: ScheduledEvent) {
         when (event.payload) {
+            is AbandonmentDue -> {
+                parts.queue.popNext()
+                if (parts.lifecycle.handleEvent(event)) {
+                    notifications.record(event.scheduledAtMs, "建物 ${(event.payload as AbandonmentDue).building.raw} が放棄されました")
+                }
+            }
             is BuildingId -> {
                 parts.queue.popNext()
                 if (parts.lifecycle.handleEvent(event)) {

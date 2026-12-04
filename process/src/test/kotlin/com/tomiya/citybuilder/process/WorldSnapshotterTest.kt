@@ -33,7 +33,7 @@ final class WorldSnapshotterTest {
             graph,
             layout,
             zoning,
-            BuildingLifecycle(queue, layout, zoning),
+            BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L),
             ArrivalScheduler(queue),
             TripRouteTable(),
             CapacityLedger(graph),

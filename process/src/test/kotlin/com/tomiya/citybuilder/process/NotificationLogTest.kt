@@ -23,4 +23,10 @@ final class NotificationLogTest {
     fun rejectsNonPositiveCapacity() {
         assertThrows(IllegalArgumentException::class.java) { NotificationLog(0) }
     }
+
+    // 負の件数の問い合わせは拒否されることを確認する
+    @Test
+    fun rejectsNegativeCount() {
+        assertThrows(IllegalArgumentException::class.java) { NotificationLog(1).newest(-1) }
+    }
 }

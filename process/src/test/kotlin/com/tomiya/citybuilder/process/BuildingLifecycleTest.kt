@@ -20,7 +20,7 @@ final class BuildingLifecycleTest {
         zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
         zoning.setZone(PlotId(2L), ZoneUse.COMMERCIAL)
         val queue = EventQueue()
-        return Triple(queue, zoning, BuildingLifecycle(queue, layout, zoning))
+        return Triple(queue, zoning, BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L))
     }
 
     // 二つの敷地がどちらも住宅用の世界（住民の二重入居の検査に使う）
@@ -33,7 +33,7 @@ final class BuildingLifecycleTest {
         zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
         zoning.setZone(PlotId(2L), ZoneUse.RESIDENTIAL)
         val queue = EventQueue()
-        return Triple(queue, zoning, BuildingLifecycle(queue, layout, zoning))
+        return Triple(queue, zoning, BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L))
     }
 
     // 完成予定のイベントを取り出し、建物に渡す（時刻を進める）

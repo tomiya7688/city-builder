@@ -66,7 +66,7 @@ final class WorldSnapshotter {
             },
             zones = parts.zoning.exportZones().entries.sortedBy { it.key.raw }.map { ZoneRecord(it.key.raw, it.value.ordinal) },
             buildings = parts.lifecycle.exportBuildings().map { b ->
-                BuildingRecord(b.id.raw, b.plot.raw, b.use.ordinal, b.state.ordinal, b.endsAtMs, b.capacity, b.residents.map { it.raw }.sorted())
+                BuildingRecord(b.id.raw, b.plot.raw, b.use.ordinal, b.state.ordinal, b.endsAtMs, b.capacity, b.residents.map { it.raw }.sorted(), b.vacantSinceMs)
             },
             usedBuildingIds = parts.lifecycle.exportUsedIds().map { it.raw }.sorted(),
             arrivals = parts.scheduler.exportArrivals().map { a ->
@@ -90,6 +90,7 @@ final class WorldSnapshotter {
             households = parts.households.exportHouseholds().entries.sortedBy { it.key.raw }.map { (id, citizens) ->
                 HouseholdRecord(id.raw, citizens.map { it.raw }.sorted())
             },
+            abandonAfterMs = parts.lifecycle.abandonAfter(),
         )
     }
 
@@ -142,7 +143,7 @@ final class WorldSnapshotter {
         }
         val zoning = ZoningMap()
         snapshot.zones.forEach { zoning.setZone(PlotId(it.plot), useOf(it.use)) }
-        val lifecycle = BuildingLifecycle(queue, layout, zoning)
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, clock, snapshot.abandonAfterMs)
         lifecycle.restoreBuildings(snapshot.buildings.map { toBuilding(it) }, snapshot.usedBuildingIds.map { BuildingId(it) }.toSet())
         checkBuildingCompletions(snapshot, lifecycle)
         // 到達予約の区間長は、個体の所在する区間の長さと一致しなければならない（網が分かる区間のみ照合）
@@ -265,6 +266,7 @@ final class WorldSnapshotter {
         record.endsAtMs,
         record.residents.map { CitizenId(it) }.toSet(),
         record.capacity,
+        record.vacantSinceMs,
     )
 
     private fun toArrival(record: ArrivalRecord): ArrivalScheduler.ArrivalState = ArrivalScheduler.ArrivalState(
@@ -281,6 +283,7 @@ final class WorldSnapshotter {
             is Long -> KIND_INTEGER to payload
             is EntityId -> KIND_ENTITY to payload.raw
             is BuildingId -> KIND_BUILDING to payload.raw
+            is AbandonmentDue -> KIND_ABANDONMENT to payload.building.raw
             else -> throw IllegalArgumentException("保存できない内容のイベントがあります: ${payload::class.simpleName}")
         }
         return EventRecord(event.scheduledAtMs, event.microRound, event.phase.order, event.stableSequence, kind, value)
@@ -294,6 +297,7 @@ final class WorldSnapshotter {
             KIND_INTEGER -> record.payload
             KIND_ENTITY -> EntityId(record.payload)
             KIND_BUILDING -> BuildingId(record.payload)
+            KIND_ABANDONMENT -> AbandonmentDue(BuildingId(record.payload))
             else -> throw IllegalArgumentException("未知の内容の種類です: ${record.payloadKind}")
         }
         return ScheduledEvent(record.scheduledAtMs, record.microRound, phase, record.stableSequence, payload)
@@ -304,5 +308,6 @@ final class WorldSnapshotter {
         const val KIND_INTEGER = 0
         const val KIND_ENTITY = 1
         const val KIND_BUILDING = 2
+        const val KIND_ABANDONMENT = 3
     }
 }

@@ -53,6 +53,8 @@ final class CityCommands(private val parts: WorldParts) {
     */
     fun zonePlot(plot: PlotId, use: ZoneUse): CommandResult = attempt {
         require(parts.layout.hasPlot(plot)) { "敷地がありません" }
+        // 建物が建っている敷地の用途は変えられない（建物の用途と食い違うため）
+        require(parts.lifecycle.buildingOnPlot(plot) == null) { "建物がある敷地の用途は変えられません" }
         parts.zoning.setZone(plot, use)
     }
 

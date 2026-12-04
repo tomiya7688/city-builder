@@ -14,7 +14,7 @@ final class CityCommandsTest {
         val zoning = ZoningMap()
         val queue = EventQueue()
         return WorldParts(SimulationClock(), GroupRegistry(), queue, graph, layout, zoning,
-            BuildingLifecycle(queue, layout, zoning), ArrivalScheduler(queue), TripRouteTable(),
+            BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L), ArrivalScheduler(queue), TripRouteTable(),
             CapacityLedger(graph), HouseholdRegistry())
     }
 
@@ -37,5 +37,20 @@ final class CityCommandsTest {
         assertEquals(BuildingState.UNDER_CONSTRUCTION, parts.lifecycle.buildingOf(BuildingId(1L))?.state)
         // 存在しない敷地の用途指定は拒否される
         assertFalse(commands.zonePlot(PlotId(9L), ZoneUse.OFFICE).ok)
+    }
+
+    // 建物が建っている敷地の用途は変えられず、理由が返ることを確認する
+    @Test
+    fun cannotRezoneAPlotWithABuilding() {
+        val parts = world()
+        val commands = CityCommands(parts)
+        commands.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        commands.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        commands.zonePlot(PlotId(1L), ZoneUse.RESIDENTIAL)
+        commands.startBuilding(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 100L, 2)
+        val result = commands.zonePlot(PlotId(1L), ZoneUse.COMMERCIAL)
+        assertFalse(result.ok)
+        assertEquals("建物がある敷地の用途は変えられません", result.reason)
+        assertEquals(ZoneUse.RESIDENTIAL, parts.zoning.zoneOf(PlotId(1L)))
     }
 }
