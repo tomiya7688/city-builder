@@ -1,0 +1,184 @@
+package com.tomiya.citybuilder.process
+
+/*
+{
+  "責務": { "CityLayout": "地形の上に道路と敷地を配置し、配置できない理由を返す（Phase1の最初の段階）" },
+  "フィールド": {
+    "terrain": "地形（範囲と水域）。参照のみ",
+    "roadCells": "道路のセルの集合（非公開）",
+    "plotOwner": "セル → 敷地ID（非公開）",
+    "plotRects": "敷地ID → 敷地の矩形（非公開）"
+  },
+  "処理": [
+    "直線の道路を、水域・既存の道路・敷地と重ならない範囲で置く",
+    "敷地の矩形を、範囲内・水域外・道路と重ならず、道路に接する場合だけ置く",
+    "配置できない理由を文字列で返す（UIへ表示できるように）"
+  ],
+  "副作用": { "roadCells": "道路を追加する", "plotOwner": "敷地を追加する", "plotRects": "敷地を追加する" },
+  "エラー": { "IllegalArgumentException": "道路が直線でない、配置できない理由がある、同じ敷地IDが既にある" },
+  "補足": ["交差・橋・曲線は後の段階で扱う", "道路を置く・敷地を置くの両方が、失敗時に何も変えない"]
+}
+*/
+final class CityLayout(private val terrain: TerrainGrid) {
+    // 道路のセル
+    private val roadCells = HashSet<CellPos>()
+    // 敷地が占めるセルと、その持ち主
+    private val plotOwner = HashMap<CellPos, PlotId>()
+    // 敷地ID → 矩形
+    private val plotRects = HashMap<PlotId, PlotRect>()
+
+    /*
+    {
+      "責務": { "placeRoad": "始点と終点を結ぶ直線の道路を置く" },
+      "処理": [
+        "始点と終点が同じ行か同じ列か検査する",
+        "経路上の各セルに配置できない理由がないか検査する",
+        "全セルを道路として登録する"
+      ],
+      "引数": { "from": "始点のセル", "to": "終点のセル" },
+      "戻り値": { "cellCount": "置いた道路のセル数" },
+      "副作用": { "roadCells": "経路上のセルを追加する" },
+      "エラー": { "IllegalArgumentException": "斜め、または配置できないセルを含む（何も変えない）" }
+    }
+    */
+    fun placeRoad(from: CellPos, to: CellPos): Int {
+        val line = straightLine(from, to)
+        // 一つでも置けないセルがあれば全体を拒否する（途中まで置かない）
+        for (cell in line) {
+            val reason = roadBlocker(cell)
+            require(reason == null) { "道路を置けません (${cell.x},${cell.y}): $reason" }
+        }
+        roadCells.addAll(line)
+        return line.size
+    }
+
+    /*
+    {
+      "責務": { "roadBlocker": "セルに道路を置けない理由を返す（置けるならnull）" },
+      "処理": ["範囲外・水域・道路・敷地の順に調べる"],
+      "引数": { "cell": "調べるセル" },
+      "戻り値": { "reason": "置けない理由。置けるならnull" }
+    }
+    */
+    fun roadBlocker(cell: CellPos): String? {
+        cellBlocker(cell)?.let { return it }
+        if (cell in roadCells) return "既に道路があります"
+        if (cell in plotOwner) return "敷地と重なります"
+        return null
+    }
+
+    /*
+    {
+      "責務": { "checkPlot": "敷地を置けない理由を返す（置けるならnull）" },
+      "処理": [
+        "敷地IDが未使用か調べる",
+        "矩形の各セルを範囲・水域・道路・他の敷地と照合する",
+        "道路に接しているか調べる"
+      ],
+      "引数": { "id": "敷地ID", "rect": "敷地の矩形" },
+      "戻り値": { "reason": "置けない理由。置けるならnull" }
+    }
+    */
+    fun checkPlot(id: PlotId, rect: PlotRect): String? {
+        if (id in plotRects) return "同じ敷地IDが既にあります"
+        for (cell in rect.cells()) {
+            val reason = plotCellBlocker(cell)
+            if (reason != null) return reason
+        }
+        // 道路に接していない土地は、接道できないため置けない
+        if (!hasFrontage(rect)) return "道路に接していません（接道なし）"
+        return null
+    }
+
+    /*
+    {
+      "責務": { "placePlot": "道路に接する敷地を置く" },
+      "処理": ["checkPlot で置ける か調べる", "全セルを敷地として登録する"],
+      "引数": { "id": "敷地ID", "rect": "敷地の矩形" },
+      "副作用": { "plotOwner": "敷地のセルを追加する", "plotRects": "敷地を追加する" },
+      "エラー": { "IllegalArgumentException": "checkPlot が理由を返す場合（何も変えない）" }
+    }
+    */
+    fun placePlot(id: PlotId, rect: PlotRect) {
+        val reason = checkPlot(id, rect)
+        require(reason == null) { "敷地を置けません: $reason" }
+        plotRects[id] = rect
+        rect.cells().forEach { plotOwner[it] = id }
+    }
+
+    /*
+    {
+      "責務": { "plotAt": "セルを占める敷地のIDを返す" },
+      "処理": ["持ち主の表から引く"],
+      "引数": { "cell": "調べるセル" },
+      "戻り値": { "id": "敷地ID。敷地が無ければnull" }
+    }
+    */
+    fun plotAt(cell: CellPos): PlotId? = plotOwner[cell]
+
+    /*
+    {
+      "責務": { "hasFrontage": "矩形が道路に辺で接しているか返す" },
+      "処理": ["矩形の外側の隣のセルに道路があるか調べる"],
+      "引数": { "rect": "敷地の矩形" },
+      "戻り値": { "frontage": "接していればtrue" }
+    }
+    */
+    fun hasFrontage(rect: PlotRect): Boolean = rect.borderNeighbors().any { it in roadCells }
+
+    /*
+    {
+      "責務": { "roadCellCount": "道路のセル数を返す" },
+      "処理": ["道路の集合の件数を返す"],
+      "戻り値": { "count": "道路のセル数" }
+    }
+    */
+    fun roadCellCount(): Int = roadCells.size
+
+    /*
+    {
+      "責務": { "cellBlocker": "セルが共通に使えない理由（範囲外・水域）を返す" },
+      "処理": ["範囲外か調べる", "水域か調べる"],
+      "引数": { "cell": "調べるセル" },
+      "戻り値": { "reason": "使えない理由。使えるならnull" }
+    }
+    */
+    private fun cellBlocker(cell: CellPos): String? = when {
+        !terrain.contains(cell) -> "マップの外です"
+        terrain.isWater(cell) -> "水域です"
+        else -> null
+    }
+
+    /*
+    {
+      "責務": { "plotCellBlocker": "敷地のセルが使えない理由を返す" },
+      "処理": ["共通の理由（範囲外・水域）を調べる", "道路、他の敷地の順に調べる"],
+      "引数": { "cell": "調べるセル" },
+      "戻り値": { "reason": "使えない理由。使えるならnull" }
+    }
+    */
+    private fun plotCellBlocker(cell: CellPos): String? {
+        cellBlocker(cell)?.let { return it }
+        if (cell in roadCells) return "道路と重なります"
+        if (cell in plotOwner) return "他の敷地と重なります"
+        return null
+    }
+
+    /*
+    {
+      "責務": { "straightLine": "始点と終点を結ぶ直線上の全セルを、始点側から並べる" },
+      "処理": ["同じ行か同じ列か検査する", "範囲の端から端まで並べる"],
+      "引数": { "from": "始点", "to": "終点" },
+      "戻り値": { "cells": "直線上のセル（両端を含む）" },
+      "エラー": { "IllegalArgumentException": "斜めの指定" }
+    }
+    */
+    private fun straightLine(from: CellPos, to: CellPos): List<CellPos> {
+        require(from.x == to.x || from.y == to.y) { "道路は直線でなければなりません（斜めは未対応）" }
+        return if (from.x == to.x) {
+            (minOf(from.y, to.y)..maxOf(from.y, to.y)).map { CellPos(from.x, it) }
+        } else {
+            (minOf(from.x, to.x)..maxOf(from.x, to.x)).map { CellPos(it, from.y) }
+        }
+    }
+}
