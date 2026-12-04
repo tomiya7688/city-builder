@@ -108,6 +108,16 @@ final class CityLayout(private val terrain: TerrainGrid) {
 
     /*
     {
+      "責務": { "hasPlot": "敷地IDが配置済みの敷地か返す" },
+      "処理": ["敷地の矩形の表に含まれるか調べる"],
+      "引数": { "id": "敷地ID" },
+      "戻り値": { "exists": "配置済みならtrue" }
+    }
+    */
+    fun hasPlot(id: PlotId): Boolean = id in plotRects
+
+    /*
+    {
       "責務": { "plotAt": "セルを占める敷地のIDを返す" },
       "処理": ["持ち主の表から引く"],
       "引数": { "cell": "調べるセル" },
