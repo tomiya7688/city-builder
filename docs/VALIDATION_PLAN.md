@@ -82,7 +82,7 @@
 | C07 | 到着予測の延長（旧予約の失効） | 合格 | `Phase0AcceptanceTest.c07`。12000mm・1500mm/s を t=2s で 900mm/s に変え、旧 8s の予約は発火しない |
 | C08 | 交差点の閉鎖と迂回（経路の版） | 合格 | `Phase0AcceptanceTest.c08`、`RouteClosureTest`。閉鎖した境界を通る個体の旧予約を取り消し、迂回できる個体は版を増やして再探索、できない個体はIDを残して経路なし |
 | C09 | カメラ操作の有無で正規ハッシュが一致 | 合格 | `Phase0AcceptanceTest.c09`。50人の到達予約に速度変更（再アンカー）を二回入れ、カメラ0回と100回で正規ハッシュ・時刻・最終到着（順序を含む）が一致。最終到着は各個体の最終の予測と一致。`VisibilitySeparationTest` は投影の性質を別に確認 |
-| C10 | 停止・保存・ロードで同じ順序・状態 | 合格 | `Phase0AcceptanceTest.c10`（保存値の往復）、`WorldSnapshotCodecTest`（テキスト形式）、`SaveFileStoreTest`（ファイルへの安全な書込みと読込、旧データの保護）。ファイルを経由した統合（保存→読込→復元→再開）は Process と Data をまたぐため、別途の統合試験が必要 |
+| C10 | 停止・保存・ロードで同じ順序・状態 | 合格 | `Phase0AcceptanceTest.c10`（保存値の往復）、`WorldSnapshotCodecTest`（テキスト形式）、`SaveFileStoreTest`（ファイルへの安全な書込みと読込）、`integration` の `SaveLoadIntegrationTest`（Process と Data をまたぐ保存→読込→復元→再開が、中断しない場合と一致。壊れた保存は復元に進まない） |
 
 未実装の項目は `@Disabled` の理由つきでテストに残している。合格扱いにしない。
 

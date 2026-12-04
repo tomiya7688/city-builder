@@ -27,6 +27,7 @@ ALLOWED_IMPORTS = {
     "ui": {"ui", "process", "shared"},
     "desktop": {"desktop", "ui", "process", "data", "shared"},
     "benchmark": {"benchmark", "process", "shared"},
+    "integration": {"integration", "process", "data", "shared"},
 }
 
 CLASS_DECL = re.compile(r"^(?P<indent>\s*)(?P<mods>(?:(?:private|internal|public|protected)\s+)?)(?P<data>data\s+)?class\s+(?P<name>\w+)", re.M)

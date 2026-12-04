@@ -18,4 +18,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "city-builder"
 
-include("shared-contracts", "process", "data", "ui", "desktop", "benchmark")
+include("shared-contracts", "process", "data", "ui", "desktop", "benchmark", "integration")

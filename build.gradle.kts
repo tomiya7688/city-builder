@@ -15,6 +15,7 @@ val allowedProjectDependencies: Map<String, Set<String>> = mapOf(
     ":ui" to setOf(":shared-contracts", ":process"),
     ":desktop" to setOf(":shared-contracts", ":process", ":data", ":ui"),
     ":benchmark" to setOf(":shared-contracts", ":process"),
+    ":integration" to setOf(":shared-contracts", ":process", ":data"),
 )
 
 subprojects {
