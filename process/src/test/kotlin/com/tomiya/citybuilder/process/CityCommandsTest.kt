@@ -22,7 +22,7 @@ final class CityCommandsTest {
     @Test
     fun operationsSucceedOrRejectWithReason() {
         val parts = world()
-        val commands = CityCommands(parts)
+        val commands = CityCommands(parts, Treasury(1_000L), 300L)
         assertTrue(commands.placeRoad(CellPos(0, 5), CellPos(10, 5)).ok)
         val rejected = commands.placeRoad(CellPos(0, 0), CellPos(3, 3))
         assertFalse(rejected.ok)
@@ -43,7 +43,7 @@ final class CityCommandsTest {
     @Test
     fun cannotRezoneAPlotWithABuilding() {
         val parts = world()
-        val commands = CityCommands(parts)
+        val commands = CityCommands(parts, Treasury(1_000L), 300L)
         commands.placeRoad(CellPos(0, 5), CellPos(10, 5))
         commands.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
         commands.zonePlot(PlotId(1L), ZoneUse.RESIDENTIAL)
@@ -52,5 +52,21 @@ final class CityCommandsTest {
         assertFalse(result.ok)
         assertEquals("建物がある敷地の用途は変えられません", result.reason)
         assertEquals(ZoneUse.RESIDENTIAL, parts.zoning.zoneOf(PlotId(1L)))
+    }
+
+    // 資金が足りない建設は拒否され、建物も資金も変わらないことを確認する
+    @Test
+    fun rejectsConstructionWithoutFundsAndChangesNothing() {
+        val parts = world()
+        val treasury = Treasury(100L)
+        val commands = CityCommands(parts, treasury, 300L)
+        commands.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        commands.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        commands.zonePlot(PlotId(1L), ZoneUse.RESIDENTIAL)
+        val result = commands.startBuilding(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 100L, 2)
+        assertFalse(result.ok)
+        assertEquals("資金が足りません（残高 100、必要 300）", result.reason)
+        assertEquals(null, parts.lifecycle.buildingOf(BuildingId(1L)))
+        assertEquals(100L, treasury.balance())
     }
 }

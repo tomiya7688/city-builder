@@ -17,7 +17,15 @@ package com.tomiya.citybuilder.process
   "補足": ["検査に失敗しても何も変えない（各部品の検査がその保証を持つ）", "資金・料金は後続（GAME_BALANCE のデータ）"]
 }
 */
-final class CityCommands(private val parts: WorldParts) {
+final class CityCommands(
+    private val parts: WorldParts,
+    private val treasury: Treasury,
+    private val buildCost: Long,
+) {
+    init {
+        // 建設費は負にならない
+        require(buildCost >= 0) { "建設費は 0 以上である必要があります: $buildCost" }
+    }
 
     /*
     {
@@ -67,7 +75,10 @@ final class CityCommands(private val parts: WorldParts) {
     }
     */
     fun startBuilding(id: BuildingId, plot: PlotId, use: ZoneUse, durationMs: Long, capacity: Int): CommandResult = attempt {
+        // 資金が足りなければ、建物は作らない（資金の検査を先に行い、支出は建設が通った後）
+        require(treasury.balance() >= buildCost) { "資金が足りません（残高 ${treasury.balance()}、必要 $buildCost）" }
         parts.lifecycle.start(id, plot, use, parts.clock.tick, durationMs, capacity)
+        treasury.spend(buildCost)
     }
 
     /*
