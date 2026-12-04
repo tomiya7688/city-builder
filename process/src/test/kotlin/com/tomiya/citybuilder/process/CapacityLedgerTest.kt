@@ -50,4 +50,12 @@ final class CapacityLedgerTest {
         ledger.leave(crosswalk.id, zone, 1)
         assertTrue(ledger.isZoneOpenFor(other))
     }
+
+    // 占有が0に戻った後も、保存の占有の写しに0件の組が残らず、そのまま復元できることを確認する
+    @Test
+    fun leavingEverythingLeavesNoEmptyOccupancy() {
+        ledger.admit(entry, 2)
+        ledger.leave(crosswalk.id, zone, 2)
+        assertEquals(emptyMap<Pair<SegmentId, ConflictZoneId?>, Int>(), ledger.exportOccupancy())
+    }
 }

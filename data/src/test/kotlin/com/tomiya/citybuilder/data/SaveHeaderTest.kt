@@ -26,4 +26,10 @@ final class SaveHeaderTest {
     fun rejectsBlankWorldId() {
         assertThrows(IllegalArgumentException::class.java) { SaveHeader(1, "   ") }
     }
+
+    // 改行を含むワールドIDを拒否することを確認する（保存の一行目が壊れるため）
+    @Test
+    fun rejectsLineBreakInWorldId() {
+        assertThrows(IllegalArgumentException::class.java) { SaveHeader(1, "a\nTICK 1") }
+    }
 }

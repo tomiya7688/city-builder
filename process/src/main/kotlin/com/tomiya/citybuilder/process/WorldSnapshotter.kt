@@ -6,6 +6,7 @@ import com.tomiya.citybuilder.shared.CellRecord
 import com.tomiya.citybuilder.shared.EntityId
 import com.tomiya.citybuilder.shared.EntityRecord
 import com.tomiya.citybuilder.shared.EventRecord
+import com.tomiya.citybuilder.shared.HouseholdRecord
 import com.tomiya.citybuilder.shared.OccupancyRecord
 import com.tomiya.citybuilder.shared.PlotRecord
 import com.tomiya.citybuilder.shared.RouteRecord
@@ -86,6 +87,9 @@ final class WorldSnapshotter {
                 OccupancyRecord(key.first.raw, key.second?.raw ?: -1L, count)
             },
             zoneFlows = parts.ledger.exportZoneFlows().entries.sortedBy { it.key.raw }.map { ZoneFlowRecord(it.key.raw, it.value.raw) },
+            households = parts.households.exportHouseholds().entries.sortedBy { it.key.raw }.map { (id, citizens) ->
+                HouseholdRecord(id.raw, citizens.map { it.raw }.sorted())
+            },
         )
     }
 
@@ -108,9 +112,12 @@ final class WorldSnapshotter {
     }
     */
     fun restore(snapshot: WorldSnapshot, graph: TrafficGraph): WorldParts {
+        checkUnique(snapshot)
         // 未取出しの予約は現在時刻以降、直前の取り出しは現在時刻以前でなければ時刻が逆行する
         require(snapshot.events.all { it.scheduledAtMs >= snapshot.tick }) { "時刻が現在時刻より前の予約があります" }
         require(snapshot.lastPopped?.let { it.scheduledAtMs <= snapshot.tick } ?: true) { "直前の取り出しが現在時刻より後です" }
+        // 直前の取り出しが無いときは同時刻の件数も0、あるときは1以上
+        require((snapshot.lastPopped == null) == (snapshot.instantPopCount == 0)) { "直前の取り出しと同時刻の件数が矛盾します" }
         val clock = SimulationClock(snapshot.tick)
         val registry = GroupRegistry()
         snapshot.entities.forEach { record ->
@@ -147,11 +154,39 @@ final class WorldSnapshotter {
             snapshot.closedBoundaries.map { BoundaryId(it) }.toSet(),
         )
         val ledger = CapacityLedger(graph)
+        // 流れの境界は、その競合領域を指していなければならない
+        for (flow in snapshot.zoneFlows) {
+            val boundary = resolveBoundary(graph, flow.boundary)
+            require(boundary.conflictZone?.raw == flow.zone) { "流れの境界が競合領域と一致しません: ${flow.zone}" }
+        }
         ledger.restoreState(
             snapshot.occupancy.associate { o -> (SegmentId(o.segment) to zoneOrNull(o.zone)) to o.count },
             snapshot.zoneFlows.associate { f -> ConflictZoneId(f.zone) to resolveBoundary(graph, f.boundary).id },
         )
-        return WorldParts(clock, registry, queue, graph, layout, zoning, lifecycle, scheduler, routes, ledger)
+        val households = HouseholdRegistry()
+        households.restoreHouseholds(
+            snapshot.households.associate { HouseholdId(it.id) to it.members.map { m -> CitizenId(m) }.toSet() },
+        )
+        return WorldParts(clock, registry, queue, graph, layout, zoning, lifecycle, scheduler, routes, ledger, households)
+    }
+
+    /*
+    {
+      "責務": { "checkUnique": "同じ項目が二度現れる保存（同じIDや同じ組）を拒否する" },
+      "処理": ["個体・敷地・建物・経路・到達予約・世帯・用途・流れのIDが一意か確かめる"],
+      "引数": { "snapshot": "保存値" },
+      "エラー": { "IllegalArgumentException": "同じIDが二度現れる" }
+    }
+    */
+    private fun checkUnique(snapshot: WorldSnapshot) {
+        require(snapshot.entities.map { it.id }.toSet().size == snapshot.entities.size) { "個体IDが重複しています" }
+        require(snapshot.plots.map { it.id }.toSet().size == snapshot.plots.size) { "敷地IDが重複しています" }
+        require(snapshot.zones.map { it.plot }.toSet().size == snapshot.zones.size) { "敷地の用途が重複しています" }
+        require(snapshot.buildings.map { it.id }.toSet().size == snapshot.buildings.size) { "建物IDが重複しています" }
+        require(snapshot.routes.map { it.entity }.toSet().size == snapshot.routes.size) { "経路の個体が重複しています" }
+        require(snapshot.arrivals.map { it.entity }.toSet().size == snapshot.arrivals.size) { "到達予約の個体が重複しています" }
+        require(snapshot.households.map { it.id }.toSet().size == snapshot.households.size) { "世帯IDが重複しています" }
+        require(snapshot.zoneFlows.map { it.zone }.toSet().size == snapshot.zoneFlows.size) { "流れの競合領域が重複しています" }
     }
 
     /*
@@ -171,6 +206,10 @@ final class WorldSnapshotter {
                 }
             }
         }
+        // 逆向き: 完成予定のイベントは、建設中の建物に対応していなければならない
+        val constructing = lifecycle.exportBuildings().filter { it.state == BuildingState.UNDER_CONSTRUCTION }
+            .map { it.id.raw to it.endsAtMs }.toSet()
+        require(completions == constructing) { "完成予定のイベントが建設中の建物と一致しません" }
     }
 
     /*
@@ -183,6 +222,10 @@ final class WorldSnapshotter {
     */
     private fun checkArrivals(snapshot: WorldSnapshot) {
         val bySequence = snapshot.events.associateBy { it.stableSequence }
+        // 逆向き: 到達イベントはすべて到達予約に対応していなければならない
+        val arrivalSequences = snapshot.arrivals.map { it.sequence }.toSet()
+        val entityEvents = snapshot.events.filter { it.payloadKind == KIND_ENTITY }.map { it.stableSequence }.toSet()
+        require(entityEvents == arrivalSequences) { "到達イベントが到達予約と一致しません" }
         for (arrival in snapshot.arrivals) {
             val event = bySequence[arrival.sequence]
             require(event != null && event.payloadKind == KIND_ENTITY && event.payload == arrival.entity) {

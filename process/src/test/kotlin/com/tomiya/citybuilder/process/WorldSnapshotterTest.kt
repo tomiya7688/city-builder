@@ -1,6 +1,7 @@
 package com.tomiya.citybuilder.process
 
 import com.tomiya.citybuilder.shared.EntityId
+import com.tomiya.citybuilder.shared.OccupancyRecord
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -36,6 +37,7 @@ final class WorldSnapshotterTest {
             ArrivalScheduler(queue),
             TripRouteTable(),
             CapacityLedger(graph),
+            HouseholdRegistry(),
         )
         parts.layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
         parts.layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
@@ -50,6 +52,10 @@ final class WorldSnapshotterTest {
         clock.advanceTo(completion.scheduledAtMs)
         check(parts.lifecycle.handleEvent(completion))
         parts.lifecycle.assignResident(BuildingId(1L), CitizenId(7L))
+        // 住民7の世帯（住民8も同じ世帯）
+        parts.households.create(HouseholdId(1L))
+        parts.households.addMember(HouseholdId(1L), CitizenId(7L))
+        parts.households.addMember(HouseholdId(1L), CitizenId(8L))
         // 歩道上の個体の到達予約（区間の終端）と経路
         registry.register(EntityId(1L), GroupKey(sidewalk.id.raw, enter.id.raw, 0L))
         parts.routes.assign(EntityId(1L), TripRoute(crosswalk.id, 0L, listOf(enter)))
@@ -62,7 +68,7 @@ final class WorldSnapshotterTest {
 
     // 保存して復元すると、保存値がそのまま再現され、各部品が使える状態に戻ることを確認する
     @Test
-    fun fullWorldRoundTripsAndStillWorks() {
+    fun richWorldRoundTripsAndStillWorks() {
         val original = richWorld()
         val snapshot = WorldSnapshotter().capture(original)
         val restored = WorldSnapshotter().restore(snapshot, graph)
@@ -71,6 +77,7 @@ final class WorldSnapshotterTest {
         assertEquals(setOf(CitizenId(7L)), restored.lifecycle.buildingOf(BuildingId(1L))?.residents)
         assertEquals(BuildingState.UNDER_CONSTRUCTION, restored.lifecycle.buildingOf(BuildingId(2L))?.state)
         assertEquals(enter, restored.routes.nextBoundary(EntityId(1L)))
+        assertEquals(HouseholdId(1L), restored.households.householdOf(CitizenId(8L)))
         assertEquals(18, restored.ledger.freeSlots(crosswalk.id))
         assertTrue(restored.routes.closedBoundaries().contains(leave.id))
         // 復元した予約は元と同じ到達を起こす。先頭は建物2の完成（5000ms）なので、先にそれを取り出す
@@ -117,5 +124,23 @@ final class WorldSnapshotterTest {
         val snapshot = WorldSnapshotter().capture(richWorld())
         val broken = snapshot.copy(tick = 9_000_000L)
         assertThrows(IllegalArgumentException::class.java) { WorldSnapshotter().restore(broken, graph) }
+    }
+
+    // 空の都市（何も置かれていない）も、保存して復元すると同じ値になることを確認する
+    @Test
+    fun emptyWorldRoundTrips() {
+        val snapshot = WorldSnapshotter().capture(WorldParts.empty(SimulationClock(), GroupRegistry(), EventQueue()))
+        val restored = WorldSnapshotter().restore(snapshot, graph)
+        assertEquals(snapshot, WorldSnapshotter().capture(restored))
+    }
+
+    // 占有を退出させて0に戻した後も、保存と復元が通ることを確認する
+    @Test
+    fun occupancyLeftAtZeroStillRoundTrips() {
+        val parts = richWorld()
+        parts.ledger.leave(crosswalk.id, zone, 2)
+        val snapshot = WorldSnapshotter().capture(parts)
+        assertEquals(emptyList<OccupancyRecord>(), snapshot.occupancy)
+        assertEquals(snapshot, WorldSnapshotter().capture(WorldSnapshotter().restore(snapshot, graph)))
     }
 }

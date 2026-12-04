@@ -257,6 +257,11 @@ final class BuildingLifecycle(
         require(building.residents.size <= building.capacity) { "住民が定員を超えています" }
         require(building.residents.none { it in residents }) { "住民が二つの建物に住んでいます" }
         require(building.use == ZoneUse.RESIDENTIAL || building.residents.isEmpty()) { "住宅以外に住民がいます" }
+        // 定員は0以上、住宅は1以上（start と同じ規則）
+        require(building.capacity >= 0) { "定員が負です: ${building.capacity}" }
+        require(building.use != ZoneUse.RESIDENTIAL || building.capacity >= 1) { "住宅の定員が0です" }
+        // 撤去中の建物には住民がいない（退去させてから撤去するため）
+        require(building.state != BuildingState.DEMOLISHING || building.residents.isEmpty()) { "撤去中の建物に住民がいます" }
     }
 
     /*

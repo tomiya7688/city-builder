@@ -74,6 +74,7 @@ final class CapacityLedger(private val graph: TrafficGraph) {
     */
     fun restoreState(occupancyByKey: Map<Pair<SegmentId, ConflictZoneId?>, Int>, flows: Map<ConflictZoneId, BoundaryId>) {
         require(occupancy.isEmpty() && occupancyByZone.isEmpty() && zoneHolders.isEmpty() && zoneFlow.isEmpty()) { "台帳が空ではありません" }
+        require(occupancyByKey.keys.toSet().size == occupancyByKey.size) { "占有の組が重複しています" }
         for ((key, count) in occupancyByKey) {
             require(count >= 1) { "占有数は 1 以上である必要があります: $count" }
             val segment = graph.segment(key.first)?.id ?: throw IllegalArgumentException("未知の区間です: ${key.first.raw}")
@@ -166,7 +167,8 @@ final class CapacityLedger(private val graph: TrafficGraph) {
         val key = segment to zone
         val current = occupancyByZone[key] ?: 0
         require(current >= count) { "その区間・競合領域での占有数を超える退出です: $current < $count" }
-        occupancyByZone[key] = current - count
+        // 占有が0になった組は消す（保存に0件の組を残さないため）
+        if (current == count) occupancyByZone.remove(key) else occupancyByZone[key] = current - count
         occupancy[segment] = (occupancy[segment] ?: 0) - count
         if (zone != null) {
             val holders = (zoneHolders[zone] ?: 0) - count

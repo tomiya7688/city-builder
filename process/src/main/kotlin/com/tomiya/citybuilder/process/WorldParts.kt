@@ -13,7 +13,8 @@ package com.tomiya.citybuilder.process
     "lifecycle": "建物の状態",
     "scheduler": "到達予約",
     "routes": "個体の経路と閉鎖",
-    "ledger": "容量の占有と競合領域の流れ"
+    "ledger": "容量の占有と競合領域の流れ",
+    "households": "世帯と住民の所属"
   },
   "処理": ["部品を保持する", "空の都市を部品ごとに作る"],
   "補足": ["部品はすべて同じキューを参照する", "個々の部品の整合は各部品の検査で守る"]
@@ -30,6 +31,7 @@ final class WorldParts(
     val scheduler: ArrivalScheduler,
     val routes: TripRouteTable,
     val ledger: CapacityLedger,
+    val households: HouseholdRegistry,
 ) {
     companion object {
         /*
@@ -60,6 +62,7 @@ final class WorldParts(
                 ArrivalScheduler(queue),
                 TripRouteTable(),
                 CapacityLedger(graph),
+                HouseholdRegistry(),
             )
         }
     }

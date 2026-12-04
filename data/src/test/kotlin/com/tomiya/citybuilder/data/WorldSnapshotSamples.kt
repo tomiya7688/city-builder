@@ -5,6 +5,7 @@ import com.tomiya.citybuilder.shared.BuildingRecord
 import com.tomiya.citybuilder.shared.CellRecord
 import com.tomiya.citybuilder.shared.EntityRecord
 import com.tomiya.citybuilder.shared.EventRecord
+import com.tomiya.citybuilder.shared.HouseholdRecord
 import com.tomiya.citybuilder.shared.OccupancyRecord
 import com.tomiya.citybuilder.shared.PlotRecord
 import com.tomiya.citybuilder.shared.RouteRecord
@@ -47,5 +48,6 @@ object WorldSnapshotSamples {
         closedBoundaries = listOf(2L),
         occupancy = listOf(OccupancyRecord(2L, 1L, 2), OccupancyRecord(3L, -1L, 1)),
         zoneFlows = listOf(ZoneFlowRecord(1L, 1L)),
+        households = listOf(HouseholdRecord(1L, listOf(7L, 8L)), HouseholdRecord(2L, emptyList())),
     )
 }

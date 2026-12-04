@@ -23,5 +23,7 @@ final class SaveHeader(
         require(formatVersion >= 1) { "formatVersion は 1 以上である必要があります: $formatVersion" }
         // 空のIDでは保存先の識別ができないため拒否する
         require(worldId.isNotBlank()) { "worldId は空であってはなりません" }
+        // 保存の一行目に入るため、改行・制御文字・前後の空白を許さない
+        require(worldId.none { it.isISOControl() } && worldId == worldId.trim()) { "worldId に使えない文字があります" }
     }
 }

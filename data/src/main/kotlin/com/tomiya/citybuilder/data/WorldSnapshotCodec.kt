@@ -5,6 +5,7 @@ import com.tomiya.citybuilder.shared.BuildingRecord
 import com.tomiya.citybuilder.shared.CellRecord
 import com.tomiya.citybuilder.shared.EntityRecord
 import com.tomiya.citybuilder.shared.EventRecord
+import com.tomiya.citybuilder.shared.HouseholdRecord
 import com.tomiya.citybuilder.shared.OccupancyRecord
 import com.tomiya.citybuilder.shared.PlotRecord
 import com.tomiya.citybuilder.shared.RouteRecord
@@ -63,6 +64,7 @@ final class WorldSnapshotCodec {
         snapshot.closedBoundaries.forEach { out.append("CLOSED $it\n") }
         snapshot.occupancy.forEach { out.append("OCC ${it.segment} ${it.zone} ${it.count}\n") }
         snapshot.zoneFlows.forEach { out.append("FLOW ${it.zone} ${it.boundary}\n") }
+        snapshot.households.forEach { out.append("HOUSEHOLD ${it.id} ${listText(it.members)}\n") }
         out.append("END\n")
         return out.append("CRC ${crcOf(out.toString())}\n").toString()
     }
@@ -97,11 +99,16 @@ final class WorldSnapshotCodec {
     }
     */
     private fun verifiedBodyLines(text: String): List<String> {
-        val crcLine = text.lineSequence().lastOrNull { it.startsWith("CRC ") }
-            ?: throw IllegalArgumentException("CRCが見つかりません")
-        val body = text.substring(0, text.lastIndexOf("CRC "))
-        require(crcLine.removePrefix("CRC ").trim() == crcOf(body)) { "保存データが壊れています（CRC不一致）" }
-        return body.lines().filter { it.isNotEmpty() }
+        val at = text.lastIndexOf("CRC ")
+        require(at >= 0) { "CRCが見つかりません" }
+        // CRCの行は最後の一行だけ（その後ろに余分な文字を許さない）
+        val tail = text.substring(at).lines().filter { it.isNotEmpty() }
+        require(tail.size == 1 && tail[0].removePrefix("CRC ").matches(Regex("[0-9]+"))) { "CRCの行が不正です" }
+        val body = text.substring(0, at)
+        require(tail[0].removePrefix("CRC ") == crcOf(body)) { "保存データが壊れています（CRC不一致）" }
+        val lines = body.lines().filter { it.isNotEmpty() }
+        require(lines.isNotEmpty()) { "保存データの本体がありません" }
+        return lines
     }
 
     /*
@@ -179,10 +186,11 @@ final class WorldSnapshotCodec {
         private val closed = mutableListOf<Long>()
         private val occupancy = mutableListOf<OccupancyRecord>()
         private val flows = mutableListOf<ZoneFlowRecord>()
+        private val households = mutableListOf<HouseholdRecord>()
 
         fun read(): WorldSnapshot {
             lines.forEach { line -> readLine(line.split(" ")) }
-            require(ended) { "終端がありません" }
+            require(lines.isNotEmpty() && ended && lines.last() == "END") { "終端がありません" }
             require(lastSeen && tick != null && next != null && instant != null && terrain != null) { "必須の項目が不足しています" }
             val (width, height) = terrain!!
             return WorldSnapshot(
@@ -206,11 +214,15 @@ final class WorldSnapshotCodec {
                 closedBoundaries = closed,
                 occupancy = occupancy,
                 zoneFlows = flows,
+                households = households,
             )
         }
 
-        // 一行を項目の種類で振り分ける
+        // 一行を項目の種類で振り分ける（項目数を確かめ、END の後の行は拒否する）
         private fun readLine(p: List<String>) {
+            require(!ended) { "END の後に行があります" }
+            val expected = FIELDS[p[0]]
+            if (expected != null) require(p.size == expected) { "${p[0]} の項目数が違います: ${p.size}" }
             when (p[0]) {
                 "TICK" -> tick = once(tick, p[1].toLong(), "TICK")
                 "NEXT" -> next = once(next, p[1].toLong(), "NEXT")
@@ -224,6 +236,7 @@ final class WorldSnapshotCodec {
 
         private fun readLast(p: List<String>) {
             require(!lastSeen) { "LAST が重複しています" }
+            require(p.size == 2 || p.size == 7) { "LAST の項目数が違います" }
             lastSeen = true
             last = if (p[1] == "NONE") null else eventOf(p.drop(1))
         }
@@ -245,6 +258,7 @@ final class WorldSnapshotCodec {
                 "CLOSED" -> closed.add(p[1].toLong())
                 "OCC" -> occupancy.add(OccupancyRecord(p[1].toLong(), p[2].toLong(), p[3].toInt()))
                 "FLOW" -> flows.add(ZoneFlowRecord(p[1].toLong(), p[2].toLong()))
+                "HOUSEHOLD" -> households.add(HouseholdRecord(p[1].toLong(), parseList(p[2])))
                 else -> throw IllegalArgumentException("未知の行です: ${p[0]}")
             }
         }
@@ -266,6 +280,13 @@ final class WorldSnapshotCodec {
         const val FORMAT_VERSION = 2
         // ファイル先頭の識別語
         const val MAGIC = "CBSAVE"
+
+        // 行の種類ごとの項目数（識別子を含む）。LAST と EVENT は別に確かめる
+        private val FIELDS = mapOf(
+            "TICK" to 2, "NEXT" to 2, "INSTANT" to 2, "TERRAIN" to 3, "ENTITY" to 5, "WATER" to 3,
+            "ROAD_H" to 3, "ROAD_V" to 3, "PLOT" to 6, "ZONE" to 3, "BUILDING" to 8, "USED" to 2,
+            "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "END" to 1,
+        )
 
         /*
         {

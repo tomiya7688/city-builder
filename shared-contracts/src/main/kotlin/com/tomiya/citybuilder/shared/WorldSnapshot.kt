@@ -23,7 +23,8 @@ package com.tomiya.citybuilder.shared
     "routes": "個体の経路（行き先・版・境界の列、無ければnull）",
     "closedBoundaries": "閉鎖中の境界",
     "occupancy": "区間と競合領域の組ごとの占有数",
-    "zoneFlows": "競合領域を占有している流れ（境界）"
+    "zoneFlows": "競合領域を占有している流れ（境界）",
+    "households": "世帯（ID と住民の一覧）"
   },
   "処理": ["値を保持する"],
   "補足": ["数値の範囲や整合の検査は、Processが復元するときに行う", "用途・状態は Process の列挙の順番号で表す"]
@@ -50,6 +51,7 @@ final data class WorldSnapshot(
     val closedBoundaries: List<Long>,
     val occupancy: List<OccupancyRecord>,
     val zoneFlows: List<ZoneFlowRecord>,
+    val households: List<HouseholdRecord>,
 )
 
 /*
@@ -190,3 +192,11 @@ final data class OccupancyRecord(val segment: Long, val zone: Long, val count: I
 }
 */
 final data class ZoneFlowRecord(val zone: Long, val boundary: Long)
+
+/*
+{
+  "責務": { "HouseholdRecord": "世帯一つの住民の一覧を表す" },
+  "フィールド": { "id": "世帯ID", "members": "住民IDの一覧" }
+}
+*/
+final data class HouseholdRecord(val id: Long, val members: List<Long>)

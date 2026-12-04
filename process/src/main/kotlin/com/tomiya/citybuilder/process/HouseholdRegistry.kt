@@ -85,4 +85,30 @@ final class HouseholdRegistry {
     }
     */
     fun householdOf(citizen: CitizenId): HouseholdId? = householdOf[citizen]
+
+    /*
+    {
+      "責務": { "exportHouseholds": "世帯と住民の写しを返す（保存用）" },
+      "処理": ["世帯の表を複製して返す"],
+      "戻り値": { "households": "世帯ID → 住民の集合" }
+    }
+    */
+    fun exportHouseholds(): Map<HouseholdId, Set<CitizenId>> = members.mapValues { it.value.toSet() }
+
+    /*
+    {
+      "責務": { "restoreHouseholds": "保存された世帯を、空の登録へ戻す（一人一世帯を検査する）" },
+      "処理": ["登録が空であることを確かめる", "世帯を作り、住民を加える"],
+      "引数": { "households": "世帯ID → 住民の集合" },
+      "副作用": { "members": "世帯を登録する", "householdOf": "所属を登録する" },
+      "エラー": { "IllegalArgumentException": "登録が空でない、または住民が二つの世帯にいる" }
+    }
+    */
+    fun restoreHouseholds(households: Map<HouseholdId, Set<CitizenId>>) {
+        require(members.isEmpty() && householdOf.isEmpty()) { "世帯の登録が空ではありません" }
+        for ((household, citizens) in households) {
+            create(household)
+            citizens.forEach { addMember(household, it) }
+        }
+    }
 }
