@@ -163,4 +163,22 @@ final class BuildingLifecycleTest {
             lifecycle.start(BuildingId(1L), PlotId(99L), ZoneUse.RESIDENTIAL, 0L, 1_000L, 2)
         }
     }
+
+    // 住民が退去すると住宅は空室になり、新しい住民が入ると稼働に戻り、空室のまま撤去できることを確認する
+    @Test
+    fun vacantHousingReturnsToOperatingAndCanBeDemolished() {
+        val (queue, _, lifecycle) = world()
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 1_000L, 2)
+        completeAll(queue, lifecycle)
+        lifecycle.assignResident(BuildingId(1L), CitizenId(7L))
+        lifecycle.removeResident(BuildingId(1L), CitizenId(7L))
+        assertEquals(BuildingState.VACANT, lifecycle.buildingOf(BuildingId(1L))?.state)
+        assertEquals(0, lifecycle.countOperating(ZoneUse.RESIDENTIAL))
+        lifecycle.assignResident(BuildingId(1L), CitizenId(8L))
+        assertEquals(BuildingState.OPERATING, lifecycle.buildingOf(BuildingId(1L))?.state)
+        lifecycle.removeResident(BuildingId(1L), CitizenId(8L))
+        lifecycle.beginDemolition(BuildingId(1L))
+        lifecycle.finishDemolition(BuildingId(1L))
+        assertNull(lifecycle.buildingOf(BuildingId(1L)))
+    }
 }

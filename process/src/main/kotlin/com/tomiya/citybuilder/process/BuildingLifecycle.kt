@@ -105,7 +105,9 @@ final class BuildingLifecycle(
     */
     fun beginDemolition(id: BuildingId) {
         val building = requireBuilding(id)
-        require(building.state == BuildingState.OPERATING) { "稼働中の建物だけ撤去できます" }
+        require(building.state == BuildingState.OPERATING || building.state == BuildingState.VACANT) {
+            "稼働中または空室の建物だけ撤去できます"
+        }
         require(building.residents.isEmpty()) { "住民がいる建物は先に退去させてください" }
         buildings[id] = building.copy(state = BuildingState.DEMOLISHING)
     }
@@ -140,13 +142,14 @@ final class BuildingLifecycle(
     */
     fun assignResident(id: BuildingId, citizen: CitizenId) {
         val building = requireBuilding(id)
-        require(building.state == BuildingState.OPERATING && building.use == ZoneUse.RESIDENTIAL) {
-            "稼働中の住宅にだけ入居できます"
+        require((building.state == BuildingState.OPERATING || building.state == BuildingState.VACANT) && building.use == ZoneUse.RESIDENTIAL) {
+            "稼働中または空室の住宅にだけ入居できます"
         }
         require(citizen !in residence) { "住民は既に別の建物に住んでいます: ${citizen.raw}" }
         require(building.residents.size < building.capacity) { "定員に達しています: ${building.capacity}人" }
         residence[citizen] = id
-        buildings[id] = building.copy(residents = building.residents + citizen)
+        // 入居すると稼働する（空室だった住宅も戻る）
+        buildings[id] = building.copy(state = BuildingState.OPERATING, residents = building.residents + citizen)
     }
 
     /*
@@ -162,7 +165,14 @@ final class BuildingLifecycle(
         val building = requireBuilding(id)
         require(citizen in building.residents) { "その建物に住んでいません: ${citizen.raw}" }
         residence.remove(citizen)
-        buildings[id] = building.copy(residents = building.residents - citizen)
+        val remaining = building.residents - citizen
+        // 住宅の住民がいなくなった建物は空室になる（撤去できる状態）
+        val state = if (remaining.isEmpty() && building.use == ZoneUse.RESIDENTIAL && building.state == BuildingState.OPERATING) {
+            BuildingState.VACANT
+        } else {
+            building.state
+        }
+        buildings[id] = building.copy(state = state, residents = remaining)
     }
 
     /*
@@ -262,6 +272,9 @@ final class BuildingLifecycle(
         require(building.use != ZoneUse.RESIDENTIAL || building.capacity >= 1) { "住宅の定員が0です" }
         // 撤去中の建物には住民がいない（退去させてから撤去するため）
         require(building.state != BuildingState.DEMOLISHING || building.residents.isEmpty()) { "撤去中の建物に住民がいます" }
+        require(building.state != BuildingState.VACANT || (building.use == ZoneUse.RESIDENTIAL && building.residents.isEmpty())) {
+            "空室は住宅で住民がいない建物です"
+        }
     }
 
     /*
