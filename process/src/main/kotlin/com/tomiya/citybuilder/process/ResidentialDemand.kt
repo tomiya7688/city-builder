@@ -2,29 +2,25 @@ package com.tomiya.citybuilder.process
 
 /*
 {
-  "責務": { "ResidentialDemand": "住宅の需要バーを、流入希望の世帯数と住宅の空きから求める（POPULATION_ECONOMY §3 の住宅の行）" },
+  "責務": { "ResidentialDemand": "住宅の需要バーを、流入希望（InflowTarget）と住宅の空きから求める（POPULATION_ECONOMY §3 の住宅の行）" },
   "フィールド": {
-    "desiredArrivals": "一期間に都市へ来たい人数（バランスデータ）",
+    "inflow": "流入希望を求める式（雇用の数と基礎の人数から求める）",
     "scale": "基準の規模（バランスデータ）",
     "attractivenessPercent": "都市の魅力（百分率）",
     "affordabilityPercent": "手頃さ（百分率）"
   },
   "処理": ["住宅の不足を、流入希望から住宅の空きを引いて求める", "DemandBarで需要バーにする"],
   "副作用": {},
-  "エラー": { "IllegalArgumentException": "流入希望が負、または基準・係数が不正" },
-  "補足": ["流入希望は人口の増加のモデル（後続）が決めるまで、バランスデータの固定値とする", "不足が負なら需要は0（空き住戸が多い）"]
+  "エラー": { "IllegalArgumentException": "基準・係数が不正（流入希望の検査は InflowTarget が行う）" },
+  "補足": ["流入希望は InflowTarget が雇用の数から求める（満足度・税負担は人口のモデルの後続）", "不足が負なら需要は0（空き住戸が多い）"]
 }
 */
 final class ResidentialDemand(
-    private val desiredArrivals: Long,
+    private val inflow: InflowTarget,
     private val scale: Long,
     private val attractivenessPercent: Int,
     private val affordabilityPercent: Int,
 ) {
-    init {
-        // 流入希望は負にならない
-        require(desiredArrivals >= 0) { "流入希望は 0 以上である必要があります: $desiredArrivals" }
-    }
 
     /*
     {
@@ -45,7 +41,7 @@ final class ResidentialDemand(
       "戻り値": { "shortage": "不足（負なら空き住戸が多い）" }
     }
     */
-    fun shortage(demand: DemandReport): Long = desiredArrivals - demand.housingVacancy()
+    fun shortage(demand: DemandReport): Long = inflow.desiredArrivals(demand) - demand.housingVacancy()
 
     /*
     {
