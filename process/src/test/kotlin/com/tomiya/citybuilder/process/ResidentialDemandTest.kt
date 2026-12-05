@@ -26,7 +26,7 @@ final class ResidentialDemandTest {
     @Test
     fun shortageIsDesiredArrivalsMinusVacancy() {
         val demand = demandWithVacancy(vacantSlots = 2)
-        val model = ResidentialDemand(inflow = InflowTarget(baseArrivals = 5L, jobsPullPercent = 0), scale = 10L, attractivenessPercent = 100, affordabilityPercent = 100)
+        val model = ResidentialDemand(inflow = InflowTarget(baseArrivals = 5L, jobsPullPercent = 0, satisfactionPercent = 100, taxBurdenPercent = 0), scale = 10L, attractivenessPercent = 100, affordabilityPercent = 100)
         assertEquals(3L, model.shortage(demand))
         assertEquals(30, model.bar(demand))
     }
@@ -35,7 +35,7 @@ final class ResidentialDemandTest {
     @Test
     fun surplusHousingGivesNoDemand() {
         val demand = demandWithVacancy(vacantSlots = 4)
-        val model = ResidentialDemand(inflow = InflowTarget(baseArrivals = 2L, jobsPullPercent = 0), scale = 10L, attractivenessPercent = 100, affordabilityPercent = 100)
+        val model = ResidentialDemand(inflow = InflowTarget(baseArrivals = 2L, jobsPullPercent = 0, satisfactionPercent = 100, taxBurdenPercent = 0), scale = 10L, attractivenessPercent = 100, affordabilityPercent = 100)
         assertEquals(-2L, model.shortage(demand))
         assertEquals(0, model.bar(demand))
     }
@@ -43,7 +43,7 @@ final class ResidentialDemandTest {
     // 理由が不足の正負に合わせて、住宅の不足か空き住戸の多さを示すことを確認する
     @Test
     fun reasonExplainsTheBar() {
-        val model = ResidentialDemand(inflow = InflowTarget(baseArrivals = 5L, jobsPullPercent = 0), scale = 10L, attractivenessPercent = 100, affordabilityPercent = 100)
+        val model = ResidentialDemand(inflow = InflowTarget(baseArrivals = 5L, jobsPullPercent = 0, satisfactionPercent = 100, taxBurdenPercent = 0), scale = 10L, attractivenessPercent = 100, affordabilityPercent = 100)
         assertEquals("住宅が不足しています", model.reason(demandWithVacancy(vacantSlots = 2)))
         assertEquals("空き住戸が多いです", model.reason(demandWithVacancy(vacantSlots = 6)))
     }
@@ -64,7 +64,7 @@ final class ResidentialDemandTest {
             lifecycle.handleEvent(event)
         }
         val demand = DemandReport(lifecycle, jobsPerBuilding = 10)
-        val model = ResidentialDemand(inflow = InflowTarget(baseArrivals = 0L, jobsPullPercent = 50), scale = 10L, attractivenessPercent = 100, affordabilityPercent = 100)
+        val model = ResidentialDemand(inflow = InflowTarget(baseArrivals = 0L, jobsPullPercent = 50, satisfactionPercent = 100, taxBurdenPercent = 0), scale = 10L, attractivenessPercent = 100, affordabilityPercent = 100)
         assertEquals(5L, model.shortage(demand))
     }
 }

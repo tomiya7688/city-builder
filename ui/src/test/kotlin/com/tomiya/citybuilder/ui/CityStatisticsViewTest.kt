@@ -66,7 +66,7 @@ final class CityStatisticsViewTest {
         lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 100L, 2)
         queue.popNext()?.let { lifecycle.handleEvent(it) }
         val demand = com.tomiya.citybuilder.process.DemandReport(lifecycle, jobsPerBuilding = 5)
-        val model = ResidentialDemand(inflow = com.tomiya.citybuilder.process.InflowTarget(baseArrivals = 3L, jobsPullPercent = 0), scale = 1L, attractivenessPercent = 100, affordabilityPercent = 100)
+        val model = ResidentialDemand(inflow = com.tomiya.citybuilder.process.InflowTarget(baseArrivals = 3L, jobsPullPercent = 0, satisfactionPercent = 100, taxBurdenPercent = 0), scale = 1L, attractivenessPercent = 100, affordabilityPercent = 100)
         val text = CityStatisticsView(
             lifecycle,
             HouseholdRegistry(),
