@@ -81,7 +81,7 @@ final class WorldSnapshotCodec {
         snapshot.trafficOccupancy.forEach { out.append("TOCC ${it.segment} ${it.zone} ${it.count}\n") }
         snapshot.trafficFlows.forEach { out.append("TFLOW ${it.zone} ${it.boundary}\n") }
         snapshot.trafficEntered.forEach { out.append("TENTER ${it.entity} ${it.zone}\n") }
-        snapshot.enrolled.forEach { out.append("ENROLLED ${it.citizen}\n") }
+        snapshot.enrolled.forEach { out.append("ENROLLED ${it.citizen} ${it.sinceMs} ${it.higher}\n") }
         snapshot.education.forEach { out.append("EDUCATED ${it.citizen} ${it.level}\n") }
         out.append("ABANDON_AFTER ${snapshot.abandonAfterMs}\n")
         out.append("TREASURY ${snapshot.treasuryBalance}\n")
@@ -327,7 +327,7 @@ final class WorldSnapshotCodec {
                 "TOCC" -> trafficOccupancy.add(OccupancyRecord(p[1].toLong(), p[2].toLong(), p[3].toInt()))
                 "TFLOW" -> trafficFlows.add(ZoneFlowRecord(p[1].toLong(), p[2].toLong()))
                 "TENTER" -> trafficEntered.add(EnteredRecord(p[1].toLong(), p[2].toLong()))
-                "ENROLLED" -> enrolled.add(EnrolledRecord(p[1].toLong()))
+                "ENROLLED" -> enrolled.add(EnrolledRecord(p[1].toLong(), p[2].toLong(), p[3].toInt()))
                 "EDUCATED" -> education.add(EducationRecord(p[1].toLong(), p[2].toInt()))
                 "WAIT" -> waiting.add(WaitRecord(p[1].toLong(), p[2].toLong(), p[3].toLong(), p[4].toLong(), p[5].toLong()))
                 else -> throw IllegalArgumentException("未知の行です: ${p[0]}")
@@ -348,7 +348,7 @@ final class WorldSnapshotCodec {
 
     companion object {
         // この形式の版番号。形式を変えたら上げる
-        const val FORMAT_VERSION = 7
+        const val FORMAT_VERSION = 8
         // ファイル先頭の識別語
         const val MAGIC = "CBSAVE"
 
@@ -356,7 +356,7 @@ final class WorldSnapshotCodec {
         private val FIELDS = mapOf(
             "TICK" to 2, "NEXT" to 2, "INSTANT" to 2, "TERRAIN" to 3, "ENTITY" to 5, "WATER" to 3,
             "ROAD_H" to 3, "ROAD_V" to 3, "PLOT" to 6, "ZONE" to 3, "BUILDING" to 9, "ABANDON_AFTER" to 2, "TREASURY" to 2, "USED" to 2,
-            "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "WORKPLACE" to 3, "STOCK" to 4, "TRANSIT" to 3, "WAIT" to 6, "TPLACE" to 5, "TOCC" to 4, "TFLOW" to 3, "TENTER" to 3, "ENROLLED" to 2, "EDUCATED" to 3, "END" to 1,
+            "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "WORKPLACE" to 3, "STOCK" to 4, "TRANSIT" to 3, "WAIT" to 6, "TPLACE" to 5, "TOCC" to 4, "TFLOW" to 3, "TENTER" to 3, "ENROLLED" to 4, "EDUCATED" to 3, "END" to 1,
         )
 
         /*

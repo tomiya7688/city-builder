@@ -275,11 +275,15 @@ final data class EnteredRecord(val entity: Long, val zone: Long)
 
 /*
 {
-  "責務": { "EnrolledRecord": "在学中の住民を保存用に表す（版7）" },
-  "フィールド": { "citizen": "住民ID" }
+  "責務": { "EnrolledRecord": "在学中の住民を保存用に表す（版8）" },
+  "フィールド": {
+    "citizen": "住民ID",
+    "sinceMs": "在学に入った時刻（ミリ秒）",
+    "higher": "高等教育まで行くか（1: はい、0: 基礎まで）"
+  }
 }
 */
-final data class EnrolledRecord(val citizen: Long)
+final data class EnrolledRecord(val citizen: Long, val sinceMs: Long, val higher: Int)
 
 /*
 {

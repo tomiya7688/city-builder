@@ -65,7 +65,7 @@ object WorldSnapshotSamples {
         trafficOccupancy = listOf(OccupancyRecord(2L, -1L, 1)),
         trafficFlows = listOf(ZoneFlowRecord(4L, 10L)),
         trafficEntered = listOf(EnteredRecord(9L, 4L)),
-        enrolled = listOf(EnrolledRecord(11L)),
+        enrolled = listOf(EnrolledRecord(11L, 500L, 1)),
         education = listOf(EducationRecord(12L, 2)),
         abandonAfterMs = 86_400_000L,
         treasuryBalance = 900L,

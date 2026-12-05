@@ -116,7 +116,7 @@ final class WorldSnapshotter {
             transit = (inventory?.exportTransit() ?: emptyMap()).entries
                 .sortedBy { it.key.ordinal }
                 .map { (good, amount) -> TransitRecord(good.name, amount) },
-            enrolled = (educationState?.first ?: emptyList()).map { EnrolledRecord(it.raw) },
+            enrolled = (educationState?.first ?: emptyList()).map { EnrolledRecord(it.citizen.raw, it.sinceMs, if (it.higher) 1 else 0) },
             education = (educationState?.second ?: emptyMap()).entries.sortedBy { it.key.raw }.map { (citizen, level) ->
                 EducationRecord(citizen.raw, level.ordinal)
             },
@@ -236,14 +236,32 @@ final class WorldSnapshotter {
     }
     */
     fun restoreEducation(snapshot: WorldSnapshot, schoolSeats: Long): EducationLedger {
+        // 在学の行と段階の行は別々に検査し、重なりは台帳が拒否する
         val ledger = EducationLedger(schoolSeats)
         val levels = snapshot.education.associate { e ->
             CitizenId(e.citizen) to (EducationLevel.entries.getOrNull(e.level)
                 ?: throw IllegalArgumentException("未知の教育の段階です: ${e.level}"))
         }
         require(levels.size == snapshot.education.size) { "教育の段階の行が重複しています" }
-        ledger.restoreState(snapshot.enrolled.map { CitizenId(it.citizen) }, levels)
+        val entries = snapshot.enrolled.map { e ->
+            EducationLedger.EnrollmentEntry(CitizenId(e.citizen), e.sinceMs, parseFlag(e.higher))
+        }
+        ledger.restoreState(entries, levels)
         return ledger
+    }
+
+    /*
+    {
+      "責務": { "parseFlag": "保存の 0/1 を真偽に戻す" },
+      "引数": { "value": "0 または 1" },
+      "戻り値": { "flag": "真偽" },
+      "エラー": { "IllegalArgumentException": "0 でも 1 でもない" }
+    }
+    */
+    private fun parseFlag(value: Int): Boolean = when (value) {
+        0 -> false
+        1 -> true
+        else -> throw IllegalArgumentException("真偽の値が不正です: $value")
     }
 
     fun restoreInventory(snapshot: WorldSnapshot): InventoryLedger {
