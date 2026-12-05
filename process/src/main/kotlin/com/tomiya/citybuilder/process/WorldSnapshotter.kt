@@ -1,6 +1,8 @@
 package com.tomiya.citybuilder.process
 
 import com.tomiya.citybuilder.shared.ArrivalRecord
+import com.tomiya.citybuilder.shared.StockRecord
+import com.tomiya.citybuilder.shared.TransitRecord
 import com.tomiya.citybuilder.shared.BuildingRecord
 import com.tomiya.citybuilder.shared.CellRecord
 import com.tomiya.citybuilder.shared.EntityId
@@ -43,7 +45,7 @@ final class WorldSnapshotter {
       "エラー": { "IllegalArgumentException": "保存できない内容のイベントがある" }
     }
     */
-    fun capture(parts: WorldParts, employment: EmploymentRegistry? = null): WorldSnapshot {
+    fun capture(parts: WorldParts, employment: EmploymentRegistry? = null, inventory: InventoryLedger? = null): WorldSnapshot {
         val state = parts.queue.exportState()
         val layout = parts.layout.exportLayout()
         val terrain = parts.layout.terrainGrid()
@@ -94,6 +96,12 @@ final class WorldSnapshotter {
             workplaces = (employment?.exportWorkplaces() ?: emptyMap()).entries.sortedBy { it.key.raw }.map { (citizen, building) ->
                 WorkplaceRecord(citizen.raw, building.raw)
             },
+            stock = (inventory?.exportStock() ?: emptyMap()).entries
+                .sortedWith(compareBy({ it.key.first.raw }, { it.key.second.ordinal }))
+                .map { (key, amount) -> StockRecord(key.first.raw, key.second.name, amount) },
+            transit = (inventory?.exportTransit() ?: emptyMap()).entries
+                .sortedBy { it.key.ordinal }
+                .map { (good, amount) -> TransitRecord(good.name, amount) },
             abandonAfterMs = parts.lifecycle.abandonAfter(),
             treasuryBalance = parts.treasury.balance(),
         )
@@ -198,6 +206,18 @@ final class WorldSnapshotter {
       "エラー": { "IllegalArgumentException": "勤務先が稼働中の非住宅でない、雇用の空きを超える、住民が二度現れる" }
     }
     */
+    fun restoreInventory(snapshot: WorldSnapshot): InventoryLedger {
+        require(snapshot.stock.map { it.building to it.good }.toSet().size == snapshot.stock.size) { "在庫の組が重複しています" }
+        require(snapshot.transit.map { it.good }.toSet().size == snapshot.transit.size) { "輸送中の商品が重複しています" }
+        val ledger = InventoryLedger()
+        snapshot.stock.forEach { ledger.deposit(BuildingId(it.building), goodOf(it.good), it.amount) }
+        snapshot.transit.forEach { ledger.restoreTransit(goodOf(it.good), it.amount) }
+        return ledger
+    }
+
+    private fun goodOf(name: String): GoodCategory =
+        GoodCategory.entries.firstOrNull { it.name == name } ?: throw IllegalArgumentException("未知の商品です: $name")
+
     fun restoreEmployment(snapshot: WorldSnapshot, parts: WorldParts, jobsPerBuilding: Int): EmploymentRegistry {
         require(snapshot.workplaces.map { it.citizen }.toSet().size == snapshot.workplaces.size) { "勤務者が重複しています" }
         val employment = EmploymentRegistry(parts.lifecycle, jobsPerBuilding)

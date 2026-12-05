@@ -1,6 +1,8 @@
 package com.tomiya.citybuilder.data
 
 import com.tomiya.citybuilder.shared.ArrivalRecord
+import com.tomiya.citybuilder.shared.StockRecord
+import com.tomiya.citybuilder.shared.TransitRecord
 import com.tomiya.citybuilder.shared.BuildingRecord
 import com.tomiya.citybuilder.shared.CellRecord
 import com.tomiya.citybuilder.shared.EntityRecord
@@ -51,6 +53,8 @@ object WorldSnapshotSamples {
         zoneFlows = listOf(ZoneFlowRecord(1L, 1L)),
         households = listOf(HouseholdRecord(1L, listOf(7L, 8L)), HouseholdRecord(2L, emptyList())),
         workplaces = listOf(WorkplaceRecord(7L, 1L)),
+        stock = listOf(StockRecord(1L, "FOOD", 4L)),
+        transit = listOf(TransitRecord("DAILY_GOODS", 2L)),
         abandonAfterMs = 86_400_000L,
         treasuryBalance = 900L,
     )

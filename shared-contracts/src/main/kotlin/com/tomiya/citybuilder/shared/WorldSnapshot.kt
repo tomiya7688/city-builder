@@ -26,6 +26,8 @@ package com.tomiya.citybuilder.shared
     "zoneFlows": "競合領域を占有している流れ（境界）",
     "households": "世帯（ID と住民の一覧）",
     "workplaces": "住民の勤務先（住民ID と建物ID の組）",
+    "stock": "建物ごとの商品の在庫（建物ID・商品名・数量）",
+    "transit": "商品ごとの輸送中の数（商品名・数量）",
     "abandonAfterMs": "空室から放棄までの時間（都市の設定）",
     "treasuryBalance": "都市の資金の残高"
   },
@@ -56,6 +58,8 @@ final data class WorldSnapshot(
     val zoneFlows: List<ZoneFlowRecord>,
     val households: List<HouseholdRecord>,
     val workplaces: List<WorkplaceRecord>,
+    val stock: List<StockRecord>,
+    val transit: List<TransitRecord>,
     val abandonAfterMs: Long,
     val treasuryBalance: Long,
 )
@@ -215,3 +219,19 @@ final data class HouseholdRecord(val id: Long, val members: List<Long>)
 }
 */
 final data class WorkplaceRecord(val citizen: Long, val building: Long)
+
+/*
+{
+  "責務": { "StockRecord": "建物一つの商品の在庫を表す" },
+  "フィールド": { "building": "建物ID", "good": "商品の名前（GoodCategory の名前）", "amount": "在庫の数" }
+}
+*/
+final data class StockRecord(val building: Long, val good: String, val amount: Long)
+
+/*
+{
+  "責務": { "TransitRecord": "商品一つの輸送中の数を表す" },
+  "フィールド": { "good": "商品の名前（GoodCategory の名前）", "amount": "輸送中の数" }
+}
+*/
+final data class TransitRecord(val good: String, val amount: Long)

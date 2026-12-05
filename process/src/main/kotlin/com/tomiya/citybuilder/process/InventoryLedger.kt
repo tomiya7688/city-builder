@@ -95,6 +95,38 @@ final class InventoryLedger {
 
     /*
     {
+      "責務": { "exportStock": "建物と商品の在庫の写しを返す（保存用）" },
+      "処理": ["在庫の組と数を複製して返す"],
+      "戻り値": { "stock": "建物と商品の組 → 在庫の数" }
+    }
+    */
+    fun exportStock(): Map<Pair<BuildingId, GoodCategory>, Long> = stock.toMap()
+
+    /*
+    {
+      "責務": { "exportTransit": "商品ごとの輸送中の数の写しを返す（保存用）" },
+      "処理": ["輸送中の数を複製して返す"],
+      "戻り値": { "transit": "商品 → 輸送中の数" }
+    }
+    */
+    fun exportTransit(): Map<GoodCategory, Long> = transit.toMap()
+
+    /*
+    {
+      "責務": { "restoreTransit": "保存から輸送中の数を戻す（復元専用。通常の輸送は startShipment を使う）" },
+      "処理": ["数量が0以上か確かめ、輸送中に入れる"],
+      "引数": { "good": "商品", "amount": "輸送中の数" },
+      "副作用": { "transit": "輸送中が増える" },
+      "エラー": { "IllegalArgumentException": "数量が負" }
+    }
+    */
+    fun restoreTransit(good: GoodCategory, amount: Long) {
+        require(amount >= 0L) { "輸送中の数は 0 以上である必要があります: $amount" }
+        transit[good] = (transit[good] ?: 0L) + amount
+    }
+
+    /*
+    {
       "責務": { "totalStock": "商品の在庫の合計を、建物を問わず返す（輸送中は含めない）" },
       "処理": ["その商品の建物ごとの在庫を足す"],
       "引数": { "good": "商品" },
