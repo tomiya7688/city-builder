@@ -30,6 +30,15 @@ final class BoundaryCrossingTest {
 
     /*
     {
+      "責務": { "occupiedLedger": "出発区間に与えた人数が既に居る容量台帳を作る（テストの準備。居る人は通行で出発区間を出る）" },
+      "引数": { "count": "出発区間に居る人数" },
+      "戻り値": { "ledger": "容量台帳" }
+    }
+    */
+    private fun occupiedLedger(count: Int): CapacityLedger = CapacityLedger(graph).also { it.occupyWithoutZone(sidewalk.id, count) }
+
+    /*
+    {
       "責務": { "waitingAt": "出発区間で境界の手前に待つ個体の所属を作る（テストの準備）" },
       "戻り値": { "placement": "待機中の所属" }
     }
@@ -39,20 +48,22 @@ final class BoundaryCrossingTest {
     // 空きがあれば承認された個体は待ち先へ移り、その分だけ容量が減ることを確認する
     @Test
     fun admittedEntitiesMoveToTargetAndUseCapacity() {
-        val ledger = CapacityLedger(graph)
+        val ledger = occupiedLedger(2)
         val queue = WaitingLedger(graph)
         val placements = mapOf(EntityId(1L) to waitingAt(), EntityId(2L) to waitingAt())
         val result = BoundaryCrossing().cross(requestOf(1L, 2L), placements, ledger, queue, true, 100L)
         assertEquals(EntityPlacement(crosswalk.id, MoveState.ON_SEGMENT, 1L), result.updates[EntityId(1L)])
         assertEquals(EntityPlacement(crosswalk.id, MoveState.ON_SEGMENT, 1L), result.updates[EntityId(2L)])
         assertEquals(1, ledger.freeSlots(crosswalk.id))
+        // 承認された二人は出発区間を出たので、出発区間の占有が解放される
+        assertEquals(50, ledger.freeSlots(sidewalk.id))
         assertEquals(0, queue.waitingCount(sidewalk.id))
     }
 
     // 容量が足りない分は列に入り、空いた後の判定では列の先頭から通ることを確認する
     @Test
     fun queueHeadPassesFirstWhenCapacityFrees() {
-        val ledger = CapacityLedger(graph)
+        val ledger = occupiedLedger(5)
         val queue = WaitingLedger(graph)
         val crossing = BoundaryCrossing()
         val first = (1L..5L).associate { EntityId(it) to waitingAt() }

@@ -41,12 +41,13 @@ final class BoundaryCrossing {
         "ledger": "容量台帳（承認数の確定に使う）",
         "queue": "待機列の台帳",
         "signalGreen": "進入側の信号が通行を許すか",
-        "nowMs": "判定の論理時刻"
+        "nowMs": "判定の論理時刻",
+        "enteredZones": "個体 → 出発区間に入った時の競合領域（無ければnull。出発区間の占有の解放に使う）"
       },
       "戻り値": {
         "result": "判定結果と、所属を変えた個体の新しい所属の写し"
       },
-      "副作用": { "ledger": "承認数の占有を増やす", "queue": "待機列を更新する" },
+      "副作用": { "ledger": "承認数の占有を増やし、承認された個体の出発区間の占有を解放する", "queue": "待機列を更新する" },
       "エラー": { "IllegalArgumentException": "容量の確定や待機列の反映で不整合が見つかった（判定の入力が不正）" }
     }
     */
@@ -57,10 +58,15 @@ final class BoundaryCrossing {
         queue: WaitingLedger,
         signalGreen: Boolean,
         nowMs: Long,
+        enteredZones: Map<EntityId, ConflictZoneId?> = emptyMap(),
     ): CrossingResult {
         val decision = resolver.decide(request, placements, ledger, signalGreen, queue)
         // 確定は失敗しうる検査を先に行う。ここで失敗すれば、容量も待機列も変わらない
         if (decision.allowed.isNotEmpty()) ledger.admit(request.boundary, decision.allowed.size)
+        // 承認された個体は出発区間を出るので、出発区間の占有を解放する（入った時の競合領域で）
+        for (id in decision.allowed.sortedBy { it.raw }) {
+            ledger.leave(request.boundary.from, enteredZones[id], 1)
+        }
         val admitted = sync.settle(request.boundary, decision, queue, nowMs)
         val moved = admitted.associateWith { id ->
             val before = placements.getValue(id)
@@ -70,7 +76,8 @@ final class BoundaryCrossing {
             val before = placements.getValue(id)
             EntityPlacement(before.segment, state, before.revision + 1)
         }
-        return CrossingResult(decision, moved + transitioned)
+        val entered = decision.allowed.associateWith { request.boundary.conflictZone }
+        return CrossingResult(decision, moved + transitioned, entered)
     }
 }
 
@@ -79,8 +86,13 @@ final class BoundaryCrossing {
   "責務": { "CrossingResult": "一回の境界の通行の結果（判定と、所属を変えた個体の新しい所属）" },
   "フィールド": {
     "decision": "境界の判定結果",
+    "entered": "承認された個体 → 待ち先に入った時の競合領域",
     "updates": "所属を変えた個体 → 新しい所属（承認された個体は待ち先の区間へ、状態が変わる個体は待機の状態へ）"
   }
 }
 */
-final data class CrossingResult(val decision: MoveDecision, val updates: Map<EntityId, EntityPlacement>)
+final data class CrossingResult(
+    val decision: MoveDecision,
+    val updates: Map<EntityId, EntityPlacement>,
+    val entered: Map<EntityId, ConflictZoneId?>,
+)

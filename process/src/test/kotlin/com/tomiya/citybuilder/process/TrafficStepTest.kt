@@ -18,6 +18,14 @@ final class TrafficStepTest {
 
     /*
     {
+      "責務": { "occupiedLedger": "出発区間 a に一人居る容量台帳を作る（テストの準備）" },
+      "戻り値": { "ledger": "容量台帳" }
+    }
+    */
+    private fun occupiedLedger(): CapacityLedger = CapacityLedger(graph).also { it.occupyWithoutZone(a.id, 2) }
+
+    /*
+    {
       "責務": { "request": "境界の移動要求を作る（テストの準備）" },
       "引数": { "boundary": "境界", "ids": "対象の個体ID", "revision": "期待する版" },
       "戻り値": { "request": "移動要求" }
@@ -33,7 +41,7 @@ final class TrafficStepTest {
     fun laterBoundaryUsesPlacementMovedByEarlierBoundary() {
         val placements = mapOf(EntityId(1L) to EntityPlacement(a.id, MoveState.WAITING_AT_BOUNDARY, 0L))
         val result = TrafficStep().run(
-            listOf(request(ab, 1L)), placements, CapacityLedger(graph), WaitingLedger(graph), { true }, 100L, 1_000L,
+            listOf(request(ab, 1L)), placements, occupiedLedger(), WaitingLedger(graph), { true }, 100L, 1_000L,
         )
         assertEquals(EntityPlacement(b.id, MoveState.ON_SEGMENT, 1L), result.updates[EntityId(1L)])
         assertTrue(result.gridlocks.isEmpty())
@@ -44,8 +52,8 @@ final class TrafficStepTest {
     fun requestsAreProcessedInBoundaryOrder() {
         val placements = mapOf(EntityId(1L) to EntityPlacement(a.id, MoveState.WAITING_AT_BOUNDARY, 0L))
         val step = TrafficStep()
-        val first = step.run(listOf(request(bc, 1L), request(ab, 1L)), placements, CapacityLedger(graph), WaitingLedger(graph), { true }, 100L, 1_000L)
-        val second = step.run(listOf(request(ab, 1L), request(bc, 1L)), placements, CapacityLedger(graph), WaitingLedger(graph), { true }, 100L, 1_000L)
+        val first = step.run(listOf(request(bc, 1L), request(ab, 1L)), placements, occupiedLedger(), WaitingLedger(graph), { true }, 100L, 1_000L)
+        val second = step.run(listOf(request(ab, 1L), request(bc, 1L)), placements, occupiedLedger(), WaitingLedger(graph), { true }, 100L, 1_000L)
         assertEquals(first, second)
     }
 

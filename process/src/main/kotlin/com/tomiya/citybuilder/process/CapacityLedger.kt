@@ -147,6 +147,23 @@ final class CapacityLedger(private val graph: TrafficGraph) {
 
     /*
     {
+      "責務": { "occupyWithoutZone": "競合領域を使わない占有を、初期配置などで計上する" },
+      "処理": ["区間の空きが足りるか検査する", "区間の占有数を増やす（競合領域は使わない）"],
+      "引数": { "segment": "占有する区間", "count": "占有する数（1以上）" },
+      "副作用": { "occupancy": "区間の占有数を増やす" },
+      "エラー": { "IllegalArgumentException": "空きの不足、countが1未満" }
+    }
+    */
+    fun occupyWithoutZone(segment: SegmentId, count: Int) {
+        require(count >= 1) { "占有数は 1 以上である必要があります: $count" }
+        require(freeSlots(segment) >= count) { "占有の空きが足りません: ${segment.raw}" }
+        occupancy[segment] = (occupancy[segment] ?: 0) + count
+        val key = segment to null
+        occupancyByZone[key] = (occupancyByZone[key] ?: 0) + count
+    }
+
+    /*
+    {
       "責務": { "leave": "区間から退出する数だけ占有を解放する" },
       "処理": [
         "進入時と同じ区間・競合領域の組で占有数が足りるか検査する",

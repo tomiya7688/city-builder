@@ -1,0 +1,95 @@
+package com.tomiya.citybuilder.process
+
+import com.tomiya.citybuilder.shared.EntityId
+
+/*
+{
+  "責務": { "TrafficWorld": "交通の状態（個体の所属・容量・待機列）をまとめ、時間の一歩ごとに更新する" },
+  "フィールド": {
+    "graph": "区間と境界の交通グラフ（参照のみ）",
+    "placements": "個体ID → 現在の所属（非公開）",
+    "enteredZones": "個体ID → 今の区間に入った時の競合領域（非公開）",
+    "ledger": "区間の容量台帳（非公開）",
+    "queue": "境界の待機列の台帳（非公開）",
+    "step": "時間の一歩を行う処理（状態を持たない）"
+  },
+  "処理": [
+    "個体の所属を登録する",
+    "時間の一歩の前に、世界から消えた個体を待機列から外し、所属を消す",
+    "時間の一歩を行い、結果の所属を反映する"
+  ],
+  "副作用": { "placements": "登録・消去・更新する", "ledger": "通行で占有が増える", "queue": "待機列を更新する" },
+  "補足": ["単一スレッドで使う前提。状態は時間の一歩ごとに決定的に変わる"]
+}
+*/
+final class TrafficWorld(private val graph: TrafficGraph) {
+    private val placements = HashMap<EntityId, EntityPlacement>()
+    private val ledger = CapacityLedger(graph)
+    private val queue = WaitingLedger(graph)
+    private val step = TrafficStep()
+    // 個体が今の区間に入った時の競合領域（占有の解放に使う）
+    private val enteredZones = HashMap<EntityId, ConflictZoneId?>()
+
+    /*
+    {
+      "責務": { "place": "個体の所属を登録する（既に登録済みなら拒否する）" },
+      "処理": ["登録済みでないか検査する", "所属を登録する"],
+      "引数": { "id": "個体ID", "placement": "初期の所属" },
+      "副作用": { "placements": "個体を登録する" },
+      "エラー": { "IllegalArgumentException": "既に登録済み、所属の区間がグラフに無い" }
+    }
+    */
+    fun place(id: EntityId, placement: EntityPlacement) {
+        require(!placements.containsKey(id)) { "既に登録済みの個体です: ${id.raw}" }
+        require(graph.segment(placement.segment) != null) { "未知の区間です: ${placement.segment.raw}" }
+        ledger.occupyWithoutZone(placement.segment, 1)
+        placements[id] = placement
+    }
+
+    /*
+    {
+      "責務": { "placementOf": "個体の現在の所属を返す（無ければnull）" },
+      "引数": { "id": "個体ID" },
+      "戻り値": { "placement": "所属（無ければnull）" }
+    }
+    */
+    fun placementOf(id: EntityId): EntityPlacement? = placements[id]
+
+    /*
+    {
+      "責務": { "tick": "世界から消えた個体を外してから、時間の一歩を行い、結果を反映する" },
+      "処理": [
+        "消えた個体を待機列から外し、所属を消し、占有を解放する（登録が無い個体は無視する）",
+        "時間の一歩を行う",
+        "一歩で変わった所属を反映する"
+      ],
+      "引数": {
+        "requests": "境界ごとの移動要求",
+        "vanished": "この一歩の前に世界から消えた個体",
+        "signalGreen": "境界ID → 信号が通行を許すか",
+        "nowMs": "一歩の論理時刻",
+        "thresholdMs": "循環とみなす停止の閾値（ミリ秒）"
+      },
+      "戻り値": { "result": "一歩の結果（所属の更新と循環）" },
+      "副作用": { "placements": "消去と更新を行う", "ledger": "通行で占有が増える", "queue": "待機列を更新する" },
+      "エラー": { "IllegalArgumentException": "時間の一歩の検査が失敗した（状態は一部変わりうるため、呼び出し側は失敗を扱う）" }
+    }
+    */
+    fun tick(
+        requests: List<MoveRequest>,
+        vanished: Set<EntityId>,
+        signalGreen: (BoundaryId) -> Boolean,
+        nowMs: Long,
+        thresholdMs: Long,
+    ): TrafficStepResult {
+        for (id in vanished.sortedBy { it.raw }) {
+            val before = placements.remove(id) ?: continue
+            queue.forget(id, nowMs)
+            ledger.leave(before.segment, enteredZones.remove(id), 1)
+        }
+        val result = step.run(requests, placements, ledger, queue, signalGreen, nowMs, thresholdMs, enteredZones)
+        placements.putAll(result.updates)
+        enteredZones.putAll(result.entered)
+        return result
+    }
+}

@@ -56,16 +56,21 @@ final class TrafficStep {
         signalGreen: (BoundaryId) -> Boolean,
         nowMs: Long,
         thresholdMs: Long,
+        enteredZones: Map<EntityId, ConflictZoneId?> = emptyMap(),
     ): TrafficStepResult {
         require(requests.map { it.boundary.id }.toSet().size == requests.size) { "同じ境界の要求が重複しています" }
         val working = HashMap(placements)
         val updates = HashMap<EntityId, EntityPlacement>()
+        val zones = HashMap(enteredZones)
+        val entered = HashMap<EntityId, ConflictZoneId?>()
         for (request in requests.sortedBy { it.boundary.id.raw }) {
-            val result = crossing.cross(request, working, ledger, queue, signalGreen(request.boundary.id), nowMs)
+            val result = crossing.cross(request, working, ledger, queue, signalGreen(request.boundary.id), nowMs, zones)
             working.putAll(result.updates)
             updates.putAll(result.updates)
+            zones.putAll(result.entered)
+            entered.putAll(result.entered)
         }
-        return TrafficStepResult(updates, queue.findGridlocks(nowMs, thresholdMs))
+        return TrafficStepResult(updates, queue.findGridlocks(nowMs, thresholdMs), entered)
     }
 }
 
@@ -78,4 +83,8 @@ final class TrafficStep {
   }
 }
 */
-final data class TrafficStepResult(val updates: Map<EntityId, EntityPlacement>, val gridlocks: List<Gridlock>)
+final data class TrafficStepResult(
+    val updates: Map<EntityId, EntityPlacement>,
+    val gridlocks: List<Gridlock>,
+    val entered: Map<EntityId, ConflictZoneId?>,
+)
