@@ -47,4 +47,24 @@ final class ResidentialDemandTest {
         assertEquals("住宅が不足しています", model.reason(demandWithVacancy(vacantSlots = 2)))
         assertEquals("空き住戸が多いです", model.reason(demandWithVacancy(vacantSlots = 6)))
     }
+
+    // 雇用の数が増えると流入希望が増え、住宅の不足が大きくなることを確認する（住宅の空きは0）
+    @Test
+    fun jobsRaiseTheShortageThroughInflow() {
+        val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        val zoning = ZoningMap()
+        zoning.setZone(PlotId(1L), ZoneUse.OFFICE)
+        val queue = EventQueue()
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.OFFICE, 0L, 10L, 0)
+        while (true) {
+            val event = queue.popNext() ?: break
+            lifecycle.handleEvent(event)
+        }
+        val demand = DemandReport(lifecycle, jobsPerBuilding = 10)
+        val model = ResidentialDemand(inflow = InflowTarget(baseArrivals = 0L, jobsPullPercent = 50), scale = 10L, attractivenessPercent = 100, affordabilityPercent = 100)
+        assertEquals(5L, model.shortage(demand))
+    }
 }
