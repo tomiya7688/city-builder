@@ -1,0 +1,147 @@
+package com.tomiya.citybuilder.process
+
+import com.tomiya.citybuilder.shared.EntityId
+
+/*
+{
+  "責務": { "WaitingLedger": "区間ごとの待機列を持ち、先頭が待つ先と停止の時刻を循環検出へ渡す" },
+  "フィールド": {
+    "graph": "区間の存在を検査する交通グラフ（参照のみ）",
+    "queues": "区間 → 待機列（先頭が最も早く進める。非公開）",
+    "headSince": "区間 → 現在の先頭が先頭になった時刻（非公開）",
+    "waiting": "待機中の個体 → 待機している区間（重複登録を防ぐ。非公開）"
+  },
+  "処理": [
+    "個体を区間の待機列の末尾に入れる",
+    "先頭を取り出し、次の先頭の停止時刻を更新する",
+    "先頭の待ちの辺と停止の時刻を循環検出の入力として写す",
+    "循環検出を実行する"
+  ],
+  "副作用": { "queues": "追加・取り出しで変わる", "headSince": "先頭が変わる時に更新する", "waiting": "追加・取り出しで変わる" },
+  "エラー": {
+    "IllegalArgumentException": "未知の区間・待ち先、同じ個体の二重待機、空の待機列からの取り出し、時刻の逆転"
+  },
+  "補足": [
+    "待機列の先頭だけが待ちの辺を持つ（列の後ろは見ない。TRAFFIC_VERTICAL_SLICE §6.1）",
+    "空きの有無は見ない。取り出すかどうかは移動の層が決める",
+    "単一スレッドで使う前提"
+  ]
+}
+*/
+final class WaitingLedger(private val graph: TrafficGraph) {
+    // 区間ごとの待機列
+    private val queues = HashMap<SegmentId, ArrayDeque<Waiter>>()
+    // 区間ごとの現在の先頭が先頭になった時刻
+    private val headSince = HashMap<SegmentId, Long>()
+    // 待機中の個体と、待機している区間
+    private val waiting = HashMap<EntityId, SegmentId>()
+
+    // 待機列の一人分。外部へは公開しない
+    private final data class Waiter(val id: EntityId, val target: SegmentId, val sinceMs: Long)
+
+    /*
+    {
+      "責務": { "enqueue": "個体を区間の待機列の末尾に入れ、空の列なら先頭の停止時刻を記録する" },
+      "処理": [
+        "区間と待ち先がグラフにあるか検査する",
+        "個体が既に待機していないか検査する",
+        "列の末尾に入れる",
+        "列が空だった場合は先頭の時刻を記録する"
+      ],
+      "引数": {
+        "segment": "待つ列の区間",
+        "id": "待つ個体",
+        "target": "個体が空きを待つ先の区間",
+        "atMs": "待ち始めた論理時刻"
+      },
+      "副作用": { "queues": "末尾に追加する", "headSince": "空の列への追加なら記録する", "waiting": "個体を登録する" },
+      "エラー": { "IllegalArgumentException": "未知の区間、個体の二重待機" }
+    }
+    */
+    fun enqueue(segment: SegmentId, id: EntityId, target: SegmentId, atMs: Long) {
+        require(graph.segment(segment) != null) { "未知の区間です: ${segment.raw}" }
+        require(graph.segment(target) != null) { "未知の待ち先です: ${target.raw}" }
+        require(!waiting.containsKey(id)) { "既に待機中の個体です: ${id.raw}" }
+        val queue = queues.getOrPut(segment) { ArrayDeque() }
+        if (queue.isEmpty()) headSince[segment] = atMs
+        queue.addLast(Waiter(id, target, atMs))
+        waiting[id] = segment
+    }
+
+    /*
+    {
+      "責務": { "popHead": "待機列の先頭を取り出し、次の先頭の停止時刻を記録する" },
+      "処理": [
+        "列が空でないか検査する",
+        "先頭を取り出す",
+        "次の先頭があれば、その時刻を停止の時刻として記録する。無ければ記録を消す"
+      ],
+      "引数": {
+        "segment": "取り出す列の区間",
+        "atMs": "先頭が進んだ論理時刻"
+      },
+      "戻り値": { "id": "取り出した個体" },
+      "副作用": { "queues": "先頭を取り除く", "headSince": "次の先頭の時刻を更新する", "waiting": "個体の登録を外す" },
+      "エラー": { "IllegalArgumentException": "空の待機列、時刻が次の先頭の待ち始めより前" }
+    }
+    */
+    fun popHead(segment: SegmentId, atMs: Long): EntityId {
+        val queue = queues[segment]
+        require(queue != null && queue.isNotEmpty()) { "待機列が空です: ${segment.raw}" }
+        val head = queue.removeFirst()
+        waiting.remove(head.id)
+        if (queue.isEmpty()) {
+            queues.remove(segment)
+            headSince.remove(segment)
+        } else {
+            val next = queue.first()
+            require(atMs >= next.sinceMs) { "時刻が次の先頭の待ち始めより前です: $atMs < ${next.sinceMs}" }
+            headSince[segment] = atMs
+        }
+        return head.id
+    }
+
+    /*
+    {
+      "責務": { "waitsFor": "待機列の先頭が待つ先の区間を、区間ごとに返す（循環検出の入力）" },
+      "処理": ["空でない列の先頭の待ち先を写す"],
+      "戻り値": { "waitsFor": "区間 → 先頭が待つ先の区間" }
+    }
+    */
+    fun waitsFor(): Map<SegmentId, SegmentId> = queues.mapValues { (_, queue) -> queue.first().target }
+
+    /*
+    {
+      "責務": { "stalledSince": "待機列の先頭が最後に進んだ時刻を、区間ごとに返す（循環検出の入力）" },
+      "処理": ["先頭の時刻の表を複製して返す"],
+      "戻り値": { "since": "区間 → 先頭が最後に進んだ時刻" }
+    }
+    */
+    fun stalledSince(): Map<SegmentId, Long> = headSince.toMap()
+
+    /*
+    {
+      "責務": { "waitingCount": "区間の待機列の人数を返す" },
+      "処理": ["列の長さを返す（列が無ければ0）"],
+      "引数": { "segment": "対象の区間" },
+      "戻り値": { "count": "待機の人数（0以上）" }
+    }
+    */
+    fun waitingCount(segment: SegmentId): Int = queues[segment]?.size ?: 0
+
+    /*
+    {
+      "責務": { "findGridlocks": "待機の辺と停止の時刻から、閾値以上止まった下流待ちの循環を報告する" },
+      "処理": ["区間の一覧を渡して循環検出器を作る", "待ちの辺と停止の時刻を渡して検出する"],
+      "引数": {
+        "nowMs": "現在の論理時刻",
+        "thresholdMs": "停止とみなす閾値（ミリ秒）"
+      },
+      "戻り値": { "gridlocks": "検出された循環の一覧" },
+      "副作用": { "なし": "状態は変えない" },
+      "エラー": { "IllegalArgumentException": "閾値が負、停止の時刻が現在時刻より後" }
+    }
+    */
+    fun findGridlocks(nowMs: Long, thresholdMs: Long): List<Gridlock> =
+        GridlockDetector(graph.segmentIds()).detect(waitsFor(), stalledSince(), nowMs, thresholdMs)
+}
