@@ -63,6 +63,10 @@ final data class WorldSnapshot(
     val abandonAfterMs: Long,
     val treasuryBalance: Long,
     val waiting: List<WaitRecord> = emptyList(),
+    val trafficPlacements: List<PlacementRecord> = emptyList(),
+    val trafficOccupancy: List<OccupancyRecord> = emptyList(),
+    val trafficFlows: List<ZoneFlowRecord> = emptyList(),
+    val trafficEntered: List<EnteredRecord> = emptyList(),
 )
 
 /*
@@ -250,3 +254,19 @@ final data class TransitRecord(val good: String, val amount: Long)
 }
 */
 final data class WaitRecord(val segment: Long, val entity: Long, val target: Long, val sinceMs: Long, val headSinceMs: Long)
+
+/*
+{
+  "責務": { "PlacementRecord": "交通の世界の個体の所属を保存用に表す" },
+  "フィールド": { "entity": "個体ID", "segment": "所属区間", "state": "移動の状態（MoveStateの序数）", "revision": "所属の版" }
+}
+*/
+final data class PlacementRecord(val entity: Long, val segment: Long, val state: Int, val revision: Long)
+
+/*
+{
+  "責務": { "EnteredRecord": "個体が今の区間に入った時の競合領域を保存用に表す" },
+  "フィールド": { "entity": "個体ID", "zone": "競合領域（無ければ-1）" }
+}
+*/
+final data class EnteredRecord(val entity: Long, val zone: Long)

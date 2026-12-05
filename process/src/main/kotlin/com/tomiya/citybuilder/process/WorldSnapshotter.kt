@@ -4,6 +4,8 @@ import com.tomiya.citybuilder.shared.ArrivalRecord
 import com.tomiya.citybuilder.shared.StockRecord
 import com.tomiya.citybuilder.shared.TransitRecord
 import com.tomiya.citybuilder.shared.WaitRecord
+import com.tomiya.citybuilder.shared.EnteredRecord
+import com.tomiya.citybuilder.shared.PlacementRecord
 import com.tomiya.citybuilder.shared.BuildingRecord
 import com.tomiya.citybuilder.shared.CellRecord
 import com.tomiya.citybuilder.shared.EntityId
@@ -46,7 +48,14 @@ final class WorldSnapshotter {
       "エラー": { "IllegalArgumentException": "保存できない内容のイベントがある" }
     }
     */
-    fun capture(parts: WorldParts, employment: EmploymentRegistry? = null, inventory: InventoryLedger? = null, waiting: WaitingLedger? = null): WorldSnapshot {
+    fun capture(
+        parts: WorldParts,
+        employment: EmploymentRegistry? = null,
+        inventory: InventoryLedger? = null,
+        waiting: WaitingLedger? = null,
+        traffic: TrafficWorld? = null,
+    ): WorldSnapshot {
+        val trafficState = traffic?.state()
         val state = parts.queue.exportState()
         val layout = parts.layout.exportLayout()
         val terrain = parts.layout.terrainGrid()
@@ -105,9 +114,17 @@ final class WorldSnapshotter {
                 .map { (good, amount) -> TransitRecord(good.name, amount) },
             abandonAfterMs = parts.lifecycle.abandonAfter(),
             treasuryBalance = parts.treasury.balance(),
-            waiting = (waiting?.exportWaiters() ?: emptyList()).map {
+            waiting = (trafficState?.waiters ?: waiting?.exportWaiters() ?: emptyList()).map {
                 WaitRecord(it.segment.raw, it.id.raw, it.target.raw, it.sinceMs, it.headSinceMs)
             },
+            trafficPlacements = (trafficState?.placements ?: emptyMap()).entries.sortedBy { it.key.raw }.map { (id, p) ->
+                PlacementRecord(id.raw, p.segment.raw, p.state.ordinal, p.revision)
+            },
+            trafficOccupancy = (trafficState?.occupancy ?: emptyMap()).entries
+                .sortedWith(compareBy({ it.key.first.raw }, { it.key.second?.raw ?: -1L }))
+                .map { (key, count) -> OccupancyRecord(key.first.raw, key.second?.raw ?: -1L, count) },
+            trafficFlows = (trafficState?.flows ?: emptyMap()).entries.sortedBy { it.key.raw }.map { ZoneFlowRecord(it.key.raw, it.value.raw) },
+            trafficEntered = (trafficState?.entered ?: emptyMap()).entries.sortedBy { it.key.raw }.map { EnteredRecord(it.key.raw, it.value?.raw ?: -1L) },
         )
     }
 
@@ -234,6 +251,29 @@ final class WorldSnapshotter {
             WaitingLedger.WaitingEntry(SegmentId(it.segment), EntityId(it.entity), SegmentId(it.target), it.sinceMs, it.headSinceMs)
         })
         return ledger
+    }
+
+    /*
+    {
+      "責務": { "restoreTraffic": "保存された交通の世界の状態から、交通の世界を作り直す" },
+      "処理": ["保存の行を交通の世界の状態に写す", "空の交通の世界へ戻す（検査は交通の世界が行う）"],
+      "引数": { "snapshot": "保存された状態", "graph": "区間の存在を検査する交通グラフ" },
+      "戻り値": { "traffic": "復元した交通の世界" },
+      "エラー": { "IllegalArgumentException": "保存の内容が交通の世界の検査に合わない" }
+    }
+    */
+    fun restoreTraffic(snapshot: WorldSnapshot, graph: TrafficGraph): TrafficWorld {
+        val placements = snapshot.trafficPlacements.associate { p ->
+            EntityId(p.entity) to EntityPlacement(SegmentId(p.segment), MoveState.entries.getOrNull(p.state) ?: throw IllegalArgumentException("未知の移動の状態です: ${p.state}"), p.revision)
+        }
+        val state = TrafficState(
+            placements = placements,
+            occupancy = snapshot.trafficOccupancy.associate { o -> (SegmentId(o.segment) to zoneOrNull(o.zone)) to o.count },
+            flows = snapshot.trafficFlows.associate { f -> ConflictZoneId(f.zone) to BoundaryId(f.boundary) },
+            waiters = snapshot.waiting.map { WaitingLedger.WaitingEntry(SegmentId(it.segment), EntityId(it.entity), SegmentId(it.target), it.sinceMs, it.headSinceMs) },
+            entered = snapshot.trafficEntered.associate { e -> EntityId(e.entity) to zoneOrNull(e.zone) },
+        )
+        return TrafficWorld(graph).also { it.load(state) }
     }
 
     private fun goodOf(name: String): GoodCategory =

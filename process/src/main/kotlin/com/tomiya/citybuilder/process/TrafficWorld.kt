@@ -92,4 +92,44 @@ final class TrafficWorld(private val graph: TrafficGraph) {
         enteredZones.putAll(result.entered)
         return result
     }
+
+    /*
+    {
+      "責務": { "state": "交通の世界の状態の写し（保存用）を返す" },
+      "処理": ["所属・入った競合領域は複製して返す", "占有・流れ・待機列は台帳から写す"],
+      "戻り値": { "state": "交通の世界の状態" }
+    }
+    */
+    fun state(): TrafficState = TrafficState(
+        placements = HashMap(placements),
+        occupancy = ledger.exportOccupancy(),
+        flows = ledger.exportZoneFlows(),
+        waiters = queue.exportWaiters(),
+        entered = HashMap(enteredZones),
+    )
+
+    /*
+    {
+      "責務": { "load": "保存された状態を、空の交通の世界へ戻す（失敗時は世界を作り直すこと）" },
+      "処理": [
+        "世界が空であることを確かめる",
+        "所属の区間と、入った競合領域の対象が所属にあることを確かめる",
+        "占有と流れを台帳へ戻す",
+        "待機列を戻す",
+        "所属と入った競合領域を登録する"
+      ],
+      "引数": { "state": "戻す交通の世界の状態" },
+      "副作用": { "placements": "登録する", "ledger": "占有と流れを戻す", "queue": "待機列を戻す", "enteredZones": "登録する" },
+      "エラー": { "IllegalArgumentException": "世界が空でない、所属の区間が無い、入った個体に所属が無い、台帳・待機列の検査が失敗した" }
+    }
+    */
+    fun load(state: TrafficState) {
+        require(placements.isEmpty() && enteredZones.isEmpty()) { "交通の世界が空ではありません" }
+        state.placements.values.forEach { require(graph.segment(it.segment) != null) { "未知の区間です: ${it.segment.raw}" } }
+        require(state.entered.keys.all { state.placements.containsKey(it) }) { "所属の無い個体が入った競合領域を持っています" }
+        ledger.restoreState(state.occupancy, state.flows)
+        queue.restoreWaiters(state.waiters)
+        placements.putAll(state.placements)
+        enteredZones.putAll(state.entered)
+    }
 }
