@@ -9,6 +9,7 @@ import com.tomiya.citybuilder.shared.ZoneFlowRecord
 import com.tomiya.citybuilder.shared.EnteredRecord
 import com.tomiya.citybuilder.shared.EnrolledRecord
 import com.tomiya.citybuilder.shared.EducationRecord
+import com.tomiya.citybuilder.shared.GrowthRecord
 import com.tomiya.citybuilder.shared.TransitRecord
 import com.tomiya.citybuilder.shared.BuildingRecord
 import com.tomiya.citybuilder.shared.CellRecord
@@ -67,6 +68,7 @@ object WorldSnapshotSamples {
         trafficEntered = listOf(EnteredRecord(9L, 4L)),
         enrolled = listOf(EnrolledRecord(11L, 500L, 1)),
         education = listOf(EducationRecord(12L, 2)),
+        growth = listOf(GrowthRecord(13L, 2, 1)),
         abandonAfterMs = 86_400_000L,
         treasuryBalance = 900L,
     )

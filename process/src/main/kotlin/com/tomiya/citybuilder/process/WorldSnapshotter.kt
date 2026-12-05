@@ -2,6 +2,7 @@ package com.tomiya.citybuilder.process
 
 import com.tomiya.citybuilder.shared.ArrivalRecord
 import com.tomiya.citybuilder.shared.EducationRecord
+import com.tomiya.citybuilder.shared.GrowthRecord
 import com.tomiya.citybuilder.shared.EnrolledRecord
 import com.tomiya.citybuilder.shared.StockRecord
 import com.tomiya.citybuilder.shared.TransitRecord
@@ -57,9 +58,11 @@ final class WorldSnapshotter {
         waiting: WaitingLedger? = null,
         traffic: TrafficWorld? = null,
         education: EducationLedger? = null,
+        growth: BuildingGrowth? = null,
     ): WorldSnapshot {
         val trafficState = traffic?.state()
         val educationState = education?.exportState()
+        val growthState = growth?.exportState()
         val state = parts.queue.exportState()
         val layout = parts.layout.exportLayout()
         val terrain = parts.layout.terrainGrid()
@@ -120,6 +123,7 @@ final class WorldSnapshotter {
             education = (educationState?.second ?: emptyMap()).entries.sortedBy { it.key.raw }.map { (citizen, level) ->
                 EducationRecord(citizen.raw, level.ordinal)
             },
+            growth = growthRecords(growthState),
             abandonAfterMs = parts.lifecycle.abandonAfter(),
             treasuryBalance = parts.treasury.balance(),
             waiting = (trafficState?.waiters ?: waiting?.exportWaiters() ?: emptyList()).map {
@@ -248,6 +252,38 @@ final class WorldSnapshotter {
         }
         ledger.restoreState(entries, levels)
         return ledger
+    }
+
+    /*
+    {
+      "責務": { "growthRecords": "建物の成長の写しを、保存の行（建物IDの昇順）に変える" },
+      "処理": ["レベルと回数の両方に現れる建物を集める", "建物IDの昇順に、レベル（無ければ1）と回数（無ければ0）を書く"],
+      "引数": { "state": "成長の写し（無ければ空）" },
+      "戻り値": { "records": "保存の行" },
+      "副作用": {}
+    }
+    */
+    private fun growthRecords(state: Pair<Map<BuildingId, Int>, Map<BuildingId, Int>>?): List<GrowthRecord> {
+        if (state == null) return emptyList()
+        val ids = (state.first.keys + state.second.keys).sortedBy { it.raw }
+        return ids.map { id -> GrowthRecord(id.raw, state.first[id] ?: 1, state.second[id] ?: 0) }
+    }
+
+    /*
+    {
+      "責務": { "restoreGrowth": "保存された建物の成長を、空の成長へ戻す" },
+      "処理": ["保存の行をレベルと回数の写しに分ける", "成長の台帳へ戻す（検査は台帳が行う）"],
+      "引数": { "snapshot": "保存された状態", "growth": "戻す先の空の成長" },
+      "戻り値": { "growth": "戻した成長" },
+      "エラー": { "IllegalArgumentException": "レベル・回数が範囲外、存在しない建物、成長が空でない" }
+    }
+    */
+    fun restoreGrowth(snapshot: WorldSnapshot, growth: BuildingGrowth): BuildingGrowth {
+        val levels = snapshot.growth.associate { BuildingId(it.building) to it.level }
+        val streaks = snapshot.growth.associate { BuildingId(it.building) to it.streak }
+        require(levels.size == snapshot.growth.size) { "成長の行が重複しています" }
+        growth.restoreState(levels, streaks)
+        return growth
     }
 
     /*

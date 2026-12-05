@@ -24,6 +24,7 @@ final class PurchasePlan(
     private val ledger: InventoryLedger,
     private val storeSlotUnits: Long,
     private val quantities: PurchaseQuantities,
+    private val growth: BuildingGrowth? = null,
 ) {
     init {
         require(storeSlotUnits >= 0L) { "店舗の枠は 0 以上である必要があります: $storeSlotUnits" }
@@ -51,7 +52,7 @@ final class PurchasePlan(
     fun supply(good: GoodCategory): Long =
         lifecycle.exportBuildings()
             .filter { it.use == ZoneUse.COMMERCIAL && it.state == BuildingState.OPERATING }
-            .sumOf { minOf(storeSlotUnits, ledger.stockAt(it.id, good)) }
+            .sumOf { minOf(growth?.scaled(it.id, storeSlotUnits) ?: storeSlotUnits, ledger.stockAt(it.id, good)) }
 
     /*
     {

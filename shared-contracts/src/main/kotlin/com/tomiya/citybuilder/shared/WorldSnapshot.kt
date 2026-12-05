@@ -69,6 +69,7 @@ final data class WorldSnapshot(
     val trafficEntered: List<EnteredRecord> = emptyList(),
     val enrolled: List<EnrolledRecord> = emptyList(),
     val education: List<EducationRecord> = emptyList(),
+    val growth: List<GrowthRecord> = emptyList(),
 )
 
 /*
@@ -295,3 +296,15 @@ final data class EnrolledRecord(val citizen: Long, val sinceMs: Long, val higher
 }
 */
 final data class EducationRecord(val citizen: Long, val level: Int)
+
+/*
+{
+  "責務": { "GrowthRecord": "建物の成長（レベルと条件の回数）を保存用に表す（版9）" },
+  "フィールド": {
+    "building": "建物ID",
+    "level": "レベル（1 以上）",
+    "streak": "条件が続けて満たされた回数（0 以上）"
+  }
+}
+*/
+final data class GrowthRecord(val building: Long, val level: Int, val streak: Int)
