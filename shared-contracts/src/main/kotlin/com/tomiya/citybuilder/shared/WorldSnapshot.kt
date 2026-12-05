@@ -67,6 +67,8 @@ final data class WorldSnapshot(
     val trafficOccupancy: List<OccupancyRecord> = emptyList(),
     val trafficFlows: List<ZoneFlowRecord> = emptyList(),
     val trafficEntered: List<EnteredRecord> = emptyList(),
+    val enrolled: List<EnrolledRecord> = emptyList(),
+    val education: List<EducationRecord> = emptyList(),
 )
 
 /*
@@ -270,3 +272,22 @@ final data class PlacementRecord(val entity: Long, val segment: Long, val state:
 }
 */
 final data class EnteredRecord(val entity: Long, val zone: Long)
+
+/*
+{
+  "責務": { "EnrolledRecord": "在学中の住民を保存用に表す（版7）" },
+  "フィールド": { "citizen": "住民ID" }
+}
+*/
+final data class EnrolledRecord(val citizen: Long)
+
+/*
+{
+  "責務": { "EducationRecord": "卒業した住民の教育の段階を保存用に表す（版7）" },
+  "フィールド": {
+    "citizen": "住民ID",
+    "level": "教育の段階の序数（0: 未就学、1: 基礎、2: 高等）"
+  }
+}
+*/
+final data class EducationRecord(val citizen: Long, val level: Int)

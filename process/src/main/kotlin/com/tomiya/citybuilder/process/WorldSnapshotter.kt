@@ -1,6 +1,8 @@
 package com.tomiya.citybuilder.process
 
 import com.tomiya.citybuilder.shared.ArrivalRecord
+import com.tomiya.citybuilder.shared.EducationRecord
+import com.tomiya.citybuilder.shared.EnrolledRecord
 import com.tomiya.citybuilder.shared.StockRecord
 import com.tomiya.citybuilder.shared.TransitRecord
 import com.tomiya.citybuilder.shared.WaitRecord
@@ -54,8 +56,10 @@ final class WorldSnapshotter {
         inventory: InventoryLedger? = null,
         waiting: WaitingLedger? = null,
         traffic: TrafficWorld? = null,
+        education: EducationLedger? = null,
     ): WorldSnapshot {
         val trafficState = traffic?.state()
+        val educationState = education?.exportState()
         val state = parts.queue.exportState()
         val layout = parts.layout.exportLayout()
         val terrain = parts.layout.terrainGrid()
@@ -112,6 +116,10 @@ final class WorldSnapshotter {
             transit = (inventory?.exportTransit() ?: emptyMap()).entries
                 .sortedBy { it.key.ordinal }
                 .map { (good, amount) -> TransitRecord(good.name, amount) },
+            enrolled = (educationState?.first ?: emptyList()).map { EnrolledRecord(it.raw) },
+            education = (educationState?.second ?: emptyMap()).entries.sortedBy { it.key.raw }.map { (citizen, level) ->
+                EducationRecord(citizen.raw, level.ordinal)
+            },
             abandonAfterMs = parts.lifecycle.abandonAfter(),
             treasuryBalance = parts.treasury.balance(),
             waiting = (trafficState?.waiters ?: waiting?.exportWaiters() ?: emptyList()).map {
@@ -227,6 +235,17 @@ final class WorldSnapshotter {
       "エラー": { "IllegalArgumentException": "勤務先が稼働中の非住宅でない、雇用の空きを超える、住民が二度現れる" }
     }
     */
+    fun restoreEducation(snapshot: WorldSnapshot, schoolSeats: Long): EducationLedger {
+        val ledger = EducationLedger(schoolSeats)
+        val levels = snapshot.education.associate { e ->
+            CitizenId(e.citizen) to (EducationLevel.entries.getOrNull(e.level)
+                ?: throw IllegalArgumentException("未知の教育の段階です: ${e.level}"))
+        }
+        require(levels.size == snapshot.education.size) { "教育の段階の行が重複しています" }
+        ledger.restoreState(snapshot.enrolled.map { CitizenId(it.citizen) }, levels)
+        return ledger
+    }
+
     fun restoreInventory(snapshot: WorldSnapshot): InventoryLedger {
         require(snapshot.stock.map { it.building to it.good }.toSet().size == snapshot.stock.size) { "在庫の組が重複しています" }
         require(snapshot.transit.map { it.good }.toSet().size == snapshot.transit.size) { "輸送中の商品が重複しています" }

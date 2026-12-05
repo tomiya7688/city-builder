@@ -79,6 +79,42 @@ final class EducationLedger(private val schoolSeats: Long) {
 
     /*
     {
+      "責務": { "exportState": "在学中の住民と、卒業した住民の段階を、保存用の写しとして返す" },
+      "処理": ["在学中の住民を ID の昇順に並べる", "段階の写しを作る"],
+      "戻り値": { "enrolled": "在学中の住民（昇順）", "levels": "卒業した住民の段階" },
+      "副作用": { "なし": "読み取りのみ" }
+    }
+    */
+    fun exportState(): Pair<List<CitizenId>, Map<CitizenId, EducationLevel>> =
+        Pair(enrolled.sortedBy { it.raw }, HashMap(levels))
+
+    /*
+    {
+      "責務": { "restoreState": "保存された在学と段階を、空の台帳へ戻す" },
+      "処理": [
+        "台帳が空か確かめる",
+        "在学が学校の枠以下か確かめる",
+        "在学と卒業済みが重なっていないか確かめる",
+        "段階は未就学（NONE）を含まないか確かめる",
+        "在学と段階を戻す"
+      ],
+      "引数": { "enrolled": "在学中の住民", "levels": "卒業した住民の段階" },
+      "副作用": { "enrolled": "戻す", "levels": "戻す" },
+      "エラー": { "IllegalArgumentException": "台帳が空でない、枠を超える在学、在学と卒業の重なり、未就学の段階" }
+    }
+    */
+    fun restoreState(enrolledList: List<CitizenId>, levelMap: Map<CitizenId, EducationLevel>) {
+        require(enrolled.isEmpty() && levels.isEmpty()) { "教育の台帳が空ではありません" }
+        require(enrolledList.size.toLong() <= schoolSeats) { "在学が学校の枠を超えています" }
+        require(enrolledList.toSet().size == enrolledList.size) { "在学の住民が重複しています" }
+        require(enrolledList.none { levelMap.containsKey(it) }) { "在学と卒業済みが重なっています" }
+        require(levelMap.values.none { it == EducationLevel.NONE }) { "卒業の段階に未就学は使えません" }
+        enrolled.addAll(enrolledList)
+        levels.putAll(levelMap)
+    }
+
+    /*
+    {
       "責務": { "enrolledCount": "在学中の住民の数を返す" },
       "戻り値": { "count": "在学中の住民の数" }
     }
