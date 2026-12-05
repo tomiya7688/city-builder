@@ -3,6 +3,8 @@ package com.tomiya.citybuilder.process
 import com.tomiya.citybuilder.shared.ArrivalRecord
 import com.tomiya.citybuilder.shared.EducationRecord
 import com.tomiya.citybuilder.shared.GrowthRecord
+import com.tomiya.citybuilder.shared.KnownWorkerRecord
+import com.tomiya.citybuilder.shared.SeekingRecord
 import com.tomiya.citybuilder.shared.EnrolledRecord
 import com.tomiya.citybuilder.shared.StockRecord
 import com.tomiya.citybuilder.shared.TransitRecord
@@ -59,8 +61,10 @@ final class WorldSnapshotter {
         traffic: TrafficWorld? = null,
         education: EducationLedger? = null,
         growth: BuildingGrowth? = null,
+        reassignment: WorkplaceReassignment? = null,
     ): WorldSnapshot {
         val trafficState = traffic?.state()
+        val reassignState = reassignment?.exportState()
         val educationState = education?.exportState()
         val growthState = growth?.exportState()
         val state = parts.queue.exportState()
@@ -124,6 +128,9 @@ final class WorldSnapshotter {
                 EducationRecord(citizen.raw, level.ordinal)
             },
             growth = growthRecords(growthState),
+            reassignKnown = (reassignState?.first ?: emptyMap()).entries.sortedBy { it.key.raw }
+                .map { (citizen, building) -> KnownWorkerRecord(citizen.raw, building.raw) },
+            seeking = (reassignState?.second ?: emptySet()).sortedBy { it.raw }.map { SeekingRecord(it.raw) },
             abandonAfterMs = parts.lifecycle.abandonAfter(),
             treasuryBalance = parts.treasury.balance(),
             waiting = (trafficState?.waiters ?: waiting?.exportWaiters() ?: emptyList()).map {
@@ -284,6 +291,35 @@ final class WorldSnapshotter {
         require(levels.size == snapshot.growth.size) { "成長の行が重複しています" }
         growth.restoreState(levels, streaks)
         return growth
+    }
+
+    /*
+    {
+      "責務": { "restoreReassignment": "保存された再配属の状態（前回の勤務者と求職中）を作り直す" },
+      "処理": ["行の住民IDが重複していないか確かめる", "空の再配属を作り、状態を戻す（検査は再配属が行う）"],
+      "引数": {
+        "snapshot": "保存された状態",
+        "employment": "復元済みの勤務先の登録（参照のみ）",
+        "lifecycle": "建物の状態（参照のみ）"
+      },
+      "戻り値": { "reassignment": "戻した再配属" },
+      "副作用": {},
+      "エラー": { "IllegalArgumentException": "住民IDが重複、または求職中の住民が前回の勤務者にもいる" }
+    }
+    */
+    fun restoreReassignment(
+        snapshot: WorldSnapshot,
+        employment: EmploymentRegistry,
+        lifecycle: BuildingLifecycle,
+    ): WorkplaceReassignment {
+        require(snapshot.reassignKnown.map { it.citizen }.toSet().size == snapshot.reassignKnown.size) { "前回の勤務者が重複しています" }
+        require(snapshot.seeking.map { it.citizen }.toSet().size == snapshot.seeking.size) { "求職中の住民が重複しています" }
+        val reassignment = WorkplaceReassignment(employment, lifecycle)
+        reassignment.restoreState(
+            snapshot.reassignKnown.associate { CitizenId(it.citizen) to BuildingId(it.building) },
+            snapshot.seeking.map { CitizenId(it.citizen) }.toSet(),
+        )
+        return reassignment
     }
 
     /*

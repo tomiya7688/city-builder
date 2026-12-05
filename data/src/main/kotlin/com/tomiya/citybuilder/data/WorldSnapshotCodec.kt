@@ -3,6 +3,8 @@ package com.tomiya.citybuilder.data
 import com.tomiya.citybuilder.shared.EnrolledRecord
 import com.tomiya.citybuilder.shared.EducationRecord
 import com.tomiya.citybuilder.shared.GrowthRecord
+import com.tomiya.citybuilder.shared.KnownWorkerRecord
+import com.tomiya.citybuilder.shared.SeekingRecord
 import com.tomiya.citybuilder.shared.ArrivalRecord
 import com.tomiya.citybuilder.shared.StockRecord
 import com.tomiya.citybuilder.shared.TransitRecord
@@ -85,6 +87,8 @@ final class WorldSnapshotCodec {
         snapshot.enrolled.forEach { out.append("ENROLLED ${it.citizen} ${it.sinceMs} ${it.higher}\n") }
         snapshot.education.forEach { out.append("EDUCATED ${it.citizen} ${it.level}\n") }
         snapshot.growth.forEach { out.append("GROWTH ${it.building} ${it.level} ${it.streak}\n") }
+        snapshot.reassignKnown.forEach { out.append("KNOWN ${it.citizen} ${it.building}\n") }
+        snapshot.seeking.forEach { out.append("SEEKING ${it.citizen}\n") }
         out.append("ABANDON_AFTER ${snapshot.abandonAfterMs}\n")
         out.append("TREASURY ${snapshot.treasuryBalance}\n")
         out.append("END\n")
@@ -220,6 +224,8 @@ final class WorldSnapshotCodec {
         private val enrolled = mutableListOf<EnrolledRecord>()
         private val education = mutableListOf<EducationRecord>()
         private val growth = mutableListOf<GrowthRecord>()
+        private val reassignKnown = mutableListOf<KnownWorkerRecord>()
+        private val seeking = mutableListOf<SeekingRecord>()
         private var abandonAfter: Long? = null
         private var treasury: Long? = null
 
@@ -269,6 +275,8 @@ final class WorldSnapshotCodec {
                 enrolled = enrolled,
                 education = education,
                 growth = growth,
+                reassignKnown = reassignKnown,
+                seeking = seeking,
                 abandonAfterMs = abandonAfter!!,
                 treasuryBalance = treasury!!,
             )
@@ -334,6 +342,8 @@ final class WorldSnapshotCodec {
                 "ENROLLED" -> enrolled.add(EnrolledRecord(p[1].toLong(), p[2].toLong(), p[3].toInt()))
                 "EDUCATED" -> education.add(EducationRecord(p[1].toLong(), p[2].toInt()))
                 "GROWTH" -> growth.add(GrowthRecord(p[1].toLong(), p[2].toInt(), p[3].toInt()))
+                "KNOWN" -> reassignKnown.add(KnownWorkerRecord(p[1].toLong(), p[2].toLong()))
+                "SEEKING" -> seeking.add(SeekingRecord(p[1].toLong()))
                 "WAIT" -> waiting.add(WaitRecord(p[1].toLong(), p[2].toLong(), p[3].toLong(), p[4].toLong(), p[5].toLong()))
                 else -> throw IllegalArgumentException("未知の行です: ${p[0]}")
             }
@@ -353,7 +363,7 @@ final class WorldSnapshotCodec {
 
     companion object {
         // この形式の版番号。形式を変えたら上げる
-        const val FORMAT_VERSION = 9
+        const val FORMAT_VERSION = 10
         // ファイル先頭の識別語
         const val MAGIC = "CBSAVE"
 
@@ -361,7 +371,7 @@ final class WorldSnapshotCodec {
         private val FIELDS = mapOf(
             "TICK" to 2, "NEXT" to 2, "INSTANT" to 2, "TERRAIN" to 3, "ENTITY" to 5, "WATER" to 3,
             "ROAD_H" to 3, "ROAD_V" to 3, "PLOT" to 6, "ZONE" to 3, "BUILDING" to 9, "ABANDON_AFTER" to 2, "TREASURY" to 2, "USED" to 2,
-            "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "WORKPLACE" to 3, "STOCK" to 4, "TRANSIT" to 3, "WAIT" to 6, "TPLACE" to 5, "TOCC" to 4, "TFLOW" to 3, "TENTER" to 3, "ENROLLED" to 4, "EDUCATED" to 3, "GROWTH" to 4, "END" to 1,
+            "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "WORKPLACE" to 3, "STOCK" to 4, "TRANSIT" to 3, "WAIT" to 6, "TPLACE" to 5, "TOCC" to 4, "TFLOW" to 3, "TENTER" to 3, "ENROLLED" to 4, "EDUCATED" to 3, "GROWTH" to 4, "KNOWN" to 3, "SEEKING" to 2, "END" to 1,
         )
 
         /*

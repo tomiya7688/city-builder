@@ -70,6 +70,8 @@ final data class WorldSnapshot(
     val enrolled: List<EnrolledRecord> = emptyList(),
     val education: List<EducationRecord> = emptyList(),
     val growth: List<GrowthRecord> = emptyList(),
+    val reassignKnown: List<KnownWorkerRecord> = emptyList(),
+    val seeking: List<SeekingRecord> = emptyList(),
 )
 
 /*
@@ -308,3 +310,24 @@ final data class EducationRecord(val citizen: Long, val level: Int)
 }
 */
 final data class GrowthRecord(val building: Long, val level: Int, val streak: Int)
+
+/*
+{
+  "責務": { "KnownWorkerRecord": "再配属の前回の同期時点の勤務者を保存の一行にする（失職の差分の基準）" },
+  "フィールド": {
+    "citizen": "住民ID",
+    "building": "前回の同期時点の勤務先の建物ID"
+  },
+  "補足": ["保存の行は住民IDの昇順"]
+}
+*/
+final data class KnownWorkerRecord(val citizen: Long, val building: Long)
+
+/*
+{
+  "責務": { "SeekingRecord": "勤務先を失い求職中の住民を保存の一行にする" },
+  "フィールド": { "citizen": "住民ID" },
+  "補足": ["保存の行は住民IDの昇順"]
+}
+*/
+final data class SeekingRecord(val citizen: Long)

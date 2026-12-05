@@ -68,6 +68,37 @@ final class WorkplaceReassignment(
 
     /*
     {
+      "責務": { "exportState": "前回の同期時点の勤務者と、求職中の住民の写しを返す（保存用）" },
+      "処理": ["前回の勤務者の写しと、求職中の住民の集合の写しを返す（元の値は変えない）"],
+      "戻り値": { "known": "住民 → 前回の勤務先", "seeking": "求職中の住民" },
+      "副作用": {}
+    }
+    */
+    fun exportState(): Pair<Map<CitizenId, BuildingId>, Set<CitizenId>> =
+        Pair(knownWorkers.toMap(), seekingWork.toSet())
+
+    /*
+    {
+      "責務": { "restoreState": "保存された前回の勤務者と求職中の住民を、空の状態へ戻す" },
+      "処理": [
+        "空であることを確かめる",
+        "求職中の住民が前回の勤務者に含まれないことを確かめる",
+        "前回の勤務者と求職中の住民を写す"
+      ],
+      "引数": { "known": "住民 → 前回の勤務先", "seeking": "求職中の住民" },
+      "副作用": { "knownWorkers": "写す", "seekingWork": "写す" },
+      "エラー": { "IllegalArgumentException": "空でない、求職中の住民が前回の勤務者にもいる" }
+    }
+    */
+    fun restoreState(known: Map<CitizenId, BuildingId>, seeking: Set<CitizenId>) {
+        require(knownWorkers.isEmpty() && seekingWork.isEmpty()) { "再配属の状態が空ではありません" }
+        require(seeking.none { it in known }) { "求職中の住民が前回の勤務者にもいます" }
+        knownWorkers.putAll(known)
+        seekingWork.addAll(seeking)
+    }
+
+    /*
+    {
       "責務": { "openWorkplace": "雇用の空きがある稼働中の非住宅を、建物ID順の先頭から選ぶ" },
       "処理": ["稼働中の非住宅を建物ID順に並べ、空きが 1 以上の最初の建物を返す"],
       "戻り値": { "building": "選んだ建物ID。空きが無ければnull" },
