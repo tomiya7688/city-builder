@@ -7,7 +7,8 @@ package com.tomiya.citybuilder.process
   "補足": [
     "SIGNAL_RED: 信号が進入を許さない",
     "CAPACITY_FULL: 入場容量や滞在容量の空きが足りない",
-    "CONFLICT_ZONE_BUSY: 競合領域が他の通行者に占有されている"
+    "CONFLICT_ZONE_BUSY: 競合領域が他の通行者に占有されている",
+    "QUEUE_BEHIND: 待機列の先頭ではないため、列の後ろで待つ"
   ]
 }
 */

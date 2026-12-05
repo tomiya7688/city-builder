@@ -94,4 +94,42 @@ final class WaitingLedgerTest {
         )
         assertThrows(IllegalArgumentException::class.java) { WaitingLedger(graphOf()).restoreWaiters(broken) }
     }
+
+    // 時刻が列の末尾より前の追加を拒否し、列を変えないことを確認する
+    @Test
+    fun enqueueEarlierThanTailIsRejectedWithoutChange() {
+        ledger.enqueue(s1, EntityId(10L), s2, 100L)
+        assertThrows(IllegalArgumentException::class.java) { ledger.enqueue(s1, EntityId(11L), s3, 50L) }
+        assertEquals(1, ledger.waitingCount(s1))
+    }
+
+    // 次の先頭の待ち始めより前の取り出しを拒否し、先頭も停止の時刻も変えないことを確認する
+    @Test
+    fun popHeadWithBadTimeLeavesStateUnchanged() {
+        ledger.enqueue(s1, EntityId(10L), s2, 0L)
+        ledger.enqueue(s1, EntityId(11L), s3, 5L)
+        assertThrows(IllegalArgumentException::class.java) { ledger.popHead(s1, atMs = 3L) }
+        assertEquals(EntityId(10L), ledger.headOf(s1))
+        assertEquals(mapOf(s1 to 0L), ledger.stalledSince())
+        assertEquals(2, ledger.waitingCount(s1))
+    }
+
+    // 途中の行が不正なら、どの行も台帳に入らず、正しい入力で改めて戻せることを確認する
+    @Test
+    fun restoreIsAtomicAndRetryable() {
+        val good = WaitingLedger.WaitingEntry(s1, EntityId(10L), s2, 0L, 0L)
+        val bad = WaitingLedger.WaitingEntry(SegmentId(999L), EntityId(11L), s2, 0L, 0L)
+        val target = WaitingLedger(graphOf())
+        assertThrows(IllegalArgumentException::class.java) { target.restoreWaiters(listOf(good, bad)) }
+        assertEquals(0, target.waitingCount(s1))
+        target.restoreWaiters(listOf(good))
+        assertEquals(EntityId(10L), target.headOf(s1))
+    }
+
+    // 先頭の停止時刻が先頭の待ち始めより前の行を拒否することを確認する
+    @Test
+    fun restoreRejectsStallBeforeHeadArrival() {
+        val reversed = listOf(WaitingLedger.WaitingEntry(s1, EntityId(10L), s2, 100L, 50L))
+        assertThrows(IllegalArgumentException::class.java) { WaitingLedger(graphOf()).restoreWaiters(reversed) }
+    }
 }

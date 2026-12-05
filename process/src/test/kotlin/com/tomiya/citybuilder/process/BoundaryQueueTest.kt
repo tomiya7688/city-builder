@@ -77,8 +77,23 @@ final class BoundaryQueueTest {
         val queue = WaitingLedger(graph)
         queue.enqueue(sidewalk.id, EntityId(1L), crosswalk.id, 0L)
         queue.enqueue(sidewalk.id, EntityId(2L), crosswalk.id, 10L)
-        val forged = MoveDecision(setOf(EntityId(2L)), setOf(EntityId(2L)), emptyMap(), emptyMap(), emptyMap())
+        val forged = MoveDecision(
+            setOf(EntityId(2L), EntityId(3L)), setOf(EntityId(2L)), emptyMap(),
+            mapOf(EntityId(3L) to WaitReason.CAPACITY_FULL), emptyMap(),
+        )
         assertThrows(IllegalArgumentException::class.java) { BoundaryQueueSync().settle(entry, forged, queue, 200L) }
         assertEquals(EntityId(1L), queue.headOf(sidewalk.id))
+        assertEquals(2, queue.waitingCount(sidewalk.id))
+    }
+
+    // 先頭が世界から無効になった判定では、先頭を列から外し、後ろの個体が先頭になることを確認する
+    @Test
+    fun invalidHeadLeavesQueueSoOthersAreNotStuck() {
+        val queue = WaitingLedger(graph)
+        queue.enqueue(sidewalk.id, EntityId(1L), crosswalk.id, 0L)
+        queue.enqueue(sidewalk.id, EntityId(2L), crosswalk.id, 10L)
+        val decision = MoveDecision(setOf(EntityId(1L)), emptySet(), emptyMap(), emptyMap(), mapOf(EntityId(1L) to "存在しないID"))
+        BoundaryQueueSync().settle(entry, decision, queue, 200L)
+        assertEquals(EntityId(2L), queue.headOf(sidewalk.id))
     }
 }

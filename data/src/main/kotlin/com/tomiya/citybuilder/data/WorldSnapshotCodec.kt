@@ -20,7 +20,7 @@ import java.util.zip.CRC32
 
 /*
 {
-  "責務": { "WorldSnapshotCodec": "都市の保存値をテキストの保存形式（版4）へ変換し、読み戻して形式を検査する" },
+  "責務": { "WorldSnapshotCodec": "都市の保存値をテキストの保存形式（版5）へ変換し、読み戻して形式を検査する" },
   "フィールド": {
     "FORMAT_VERSION": "この形式の版番号（5）",
     "MAGIC": "ファイル先頭の識別語"
@@ -204,6 +204,14 @@ final class WorldSnapshotCodec {
         private var abandonAfter: Long? = null
         private var treasury: Long? = null
 
+        /*
+        {
+          "責務": { "read": "テキストの行を順に読み、保存の値に戻す（版・CRCと項目の重複を検査する）" },
+          "処理": ["行を項目の種類で振り分ける", "終わりの行とCRCを確かめる", "保存の値に組み立てる"],
+          "戻り値": { "snapshot": "読み戻した保存の値" },
+          "エラー": { "IllegalArgumentException": "版違い、CRC不一致、項目の重複、形式違反" }
+        }
+        */
         fun read(): WorldSnapshot {
             lines.forEach { line -> readLine(line.split(" ")) }
             require(lines.isNotEmpty() && ended && lines.last() == "END") { "終端がありません" }
@@ -263,7 +271,14 @@ final class WorldSnapshotCodec {
             last = if (p[1] == "NONE") null else eventOf(p.drop(1))
         }
 
-        // 複数の行になる項目を読む
+        /*
+        {
+          "責務": { "readRecord": "複数の行になる項目を一行ずつ保存の値へ加える" },
+          "処理": ["項目の種類に応じた行の形式を検査する", "保存の値の列へ加える"],
+          "引数": { "p": "分解済みの行の項目" },
+          "エラー": { "IllegalArgumentException": "項目数が違う、数値が不正、未知の行" }
+        }
+        */
         private fun readRecord(p: List<String>) {
             when (p[0]) {
                 "ENTITY" -> entities.add(EntityRecord(p[1].toLong(), p[2].toLong(), p[3].toLong(), p[4].toLong()))

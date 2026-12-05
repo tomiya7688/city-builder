@@ -76,6 +76,8 @@ final class WaitingLedger(private val graph: TrafficGraph) {
         require(graph.segment(segment) != null) { "未知の区間です: ${segment.raw}" }
         require(graph.segment(target) != null) { "未知の待ち先です: ${target.raw}" }
         require(!waiting.containsKey(id)) { "既に待機中の個体です: ${id.raw}" }
+        val last = queues[segment]?.lastOrNull()
+        require(last == null || atMs >= last.sinceMs) { "待ち始めが列の末尾より前です: $atMs < ${last?.sinceMs}" }
         val queue = queues.getOrPut(segment) { ArrayDeque() }
         if (queue.isEmpty()) headSince[segment] = atMs
         queue.addLast(Waiter(id, target, atMs))
@@ -102,14 +104,14 @@ final class WaitingLedger(private val graph: TrafficGraph) {
     fun popHead(segment: SegmentId, atMs: Long): EntityId {
         val queue = queues[segment]
         require(queue != null && queue.isNotEmpty()) { "待機列が空です: ${segment.raw}" }
+        val next = queue.elementAtOrNull(1)
+        require(next == null || atMs >= next.sinceMs) { "時刻が次の先頭の待ち始めより前です: $atMs < ${next?.sinceMs}" }
         val head = queue.removeFirst()
         waiting.remove(head.id)
-        if (queue.isEmpty()) {
+        if (next == null) {
             queues.remove(segment)
             headSince.remove(segment)
         } else {
-            val next = queue.first()
-            require(atMs >= next.sinceMs) { "時刻が次の先頭の待ち始めより前です: $atMs < ${next.sinceMs}" }
             headSince[segment] = atMs
         }
         return head.id
@@ -164,15 +166,41 @@ final class WaitingLedger(private val graph: TrafficGraph) {
     */
     fun restoreWaiters(entries: List<WaitingEntry>) {
         require(queues.isEmpty() && waiting.isEmpty()) { "待機列の台帳が空ではありません" }
+        checkEntries(entries)
         for (entry in entries) {
-            require(graph.segment(entry.segment) != null) { "未知の区間です: ${entry.segment.raw}" }
-            require(graph.segment(entry.target) != null) { "未知の待ち先です: ${entry.target.raw}" }
-            require(!waiting.containsKey(entry.id)) { "既に待機中の個体です: ${entry.id.raw}" }
-            val previous = headSince[entry.segment]
-            require(previous == null || previous == entry.headSinceMs) { "先頭の停止時刻が列の中で揃っていません: ${entry.segment.raw}" }
             queues.getOrPut(entry.segment) { ArrayDeque() }.addLast(Waiter(entry.id, entry.target, entry.sinceMs))
             headSince[entry.segment] = entry.headSinceMs
             waiting[entry.id] = entry.segment
+        }
+    }
+
+    /*
+    {
+      "責務": { "checkEntries": "保存された待機の行を全て検査する（台帳を変えない。途中で失敗しても台帳が中途半端にならないよう、先に全行を見る）" },
+      "処理": [
+        "区間と待ち先がグラフにあるか検査する",
+        "個体が重複していないか検査する",
+        "同じ区間の行では先頭の停止時刻が揃い、待ち始めが列の順に並んでいるか検査する",
+        "先頭の停止時刻が先頭の待ち始め以降か検査する"
+      ],
+      "引数": { "entries": "保存された行の列（列の順）" },
+      "エラー": { "IllegalArgumentException": "未知の区間・待ち先、個体の重複、停止時刻の不一致、時刻の逆転" }
+    }
+    */
+    private fun checkEntries(entries: List<WaitingEntry>) {
+        val ids = HashSet<EntityId>()
+        val stall = HashMap<SegmentId, Long>()
+        val lastSince = HashMap<SegmentId, Long>()
+        for (entry in entries) {
+            require(graph.segment(entry.segment) != null) { "未知の区間です: ${entry.segment.raw}" }
+            require(graph.segment(entry.target) != null) { "未知の待ち先です: ${entry.target.raw}" }
+            require(ids.add(entry.id)) { "既に待機中の個体です: ${entry.id.raw}" }
+            val previousStall = stall.putIfAbsent(entry.segment, entry.headSinceMs)
+            require(previousStall == null || previousStall == entry.headSinceMs) { "先頭の停止時刻が列の中で揃っていません: ${entry.segment.raw}" }
+            val previousSince = lastSince[entry.segment]
+            require(previousSince == null || entry.sinceMs >= previousSince) { "待ち始めが列の順に並んでいません: ${entry.segment.raw}" }
+            if (previousSince == null) require(entry.headSinceMs >= entry.sinceMs) { "停止時刻が先頭の待ち始めより前です: ${entry.segment.raw}" }
+            lastSince[entry.segment] = entry.sinceMs
         }
     }
 
