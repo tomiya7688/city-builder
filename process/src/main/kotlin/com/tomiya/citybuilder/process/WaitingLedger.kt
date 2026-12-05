@@ -247,4 +247,41 @@ final class WaitingLedger(private val graph: TrafficGraph) {
     */
     fun findGridlocks(nowMs: Long, thresholdMs: Long): List<Gridlock> =
         GridlockDetector(graph.segmentIds()).detect(waitsFor(), stalledSince(), nowMs, thresholdMs)
+
+    /*
+    {
+      "責務": { "forget": "世界から消えた待機中の個体を、どの位置からでも列から外す" },
+      "処理": [
+        "個体が待機中か確かめる（待機中でなければ何もしない）",
+        "先頭を外す場合は、次の先頭の待ち始めより前の時刻でないか検査する",
+        "列から外し、先頭を外したなら次の先頭の停止時刻を更新する。空になれば記録を消す"
+      ],
+      "引数": {
+        "id": "消えた個体",
+        "atMs": "消えた論理時刻"
+      },
+      "戻り値": { "removed": "列から外したならtrue、待機中でなければfalse" },
+      "副作用": { "queues": "個体を外す", "headSince": "先頭を外した時は次の先頭の時刻を更新する", "waiting": "個体の登録を外す" },
+      "エラー": { "IllegalArgumentException": "先頭を外す時刻が次の先頭の待ち始めより前" }
+    }
+    */
+    fun forget(id: EntityId, atMs: Long): Boolean {
+        val segment = waiting[id] ?: return false
+        val queue = queues.getValue(segment)
+        val index = queue.indexOfFirst { it.id == id }
+        val next = queue.elementAtOrNull(index + 1)
+        if (index == 0 && next != null) {
+            require(atMs >= next.sinceMs) { "時刻が次の先頭の待ち始めより前です: $atMs < ${next.sinceMs}" }
+        }
+        queue.removeAt(index)
+        waiting.remove(id)
+        when {
+            queue.isEmpty() -> {
+                queues.remove(segment)
+                headSince.remove(segment)
+            }
+            index == 0 -> headSince[segment] = atMs
+        }
+        return true
+    }
 }
