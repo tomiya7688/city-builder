@@ -48,6 +48,16 @@ final class TrafficWorld(private val graph: TrafficGraph) {
 
     /*
     {
+      "責務": { "trackedIds": "世界に登録されている個体のIDを返す（消えた個体の検出に使う）" },
+      "処理": ["登録済みの個体IDの写しを返す"],
+      "戻り値": { "ids": "登録済みの個体ID（写し）" },
+      "副作用": { "なし": "読み取りのみ" }
+    }
+    */
+    fun trackedIds(): Set<EntityId> = HashSet(placements.keys)
+
+    /*
+    {
       "責務": { "placementOf": "個体の現在の所属を返す（無ければnull）" },
       "引数": { "id": "個体ID" },
       "戻り値": { "placement": "所属（無ければnull）" }
