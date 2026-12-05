@@ -70,6 +70,29 @@ final class TrafficRunnerTest {
         assertThrows(IllegalArgumentException::class.java) { near.advance() }
     }
 
+    // 循環ができて閾値以上止まると、方針が選んだ個体が列から外れ、所属は変わらないことを確認する
+    @Test
+    fun gridlockIsResolvedByReleasingOneVictimFromQueue() {
+        val x = Segment(SegmentId(4L), 10_000L, capacity = 1)
+        val y = Segment(SegmentId(5L), 10_000L, capacity = 1)
+        val xy = Boundary(BoundaryId(20L), x.id, y.id, conflictZone = null)
+        val yx = Boundary(BoundaryId(21L), y.id, x.id, conflictZone = null)
+        val cyc = TrafficGraph.create(listOf(x, y), listOf(xy, yx), emptySet())
+        val world = TrafficWorld(cyc)
+        val runner = TrafficRunner(world, TrafficClock(100L), thresholdMs = 50L)
+        world.place(EntityId(1L), EntityPlacement(x.id, MoveState.WAITING_AT_BOUNDARY, 0L))
+        world.place(EntityId(2L), EntityPlacement(y.id, MoveState.WAITING_AT_BOUNDARY, 0L))
+        val requests = listOf(
+            MoveRequest(1L, setOf(EntityId(1L)), xy, 0L, 0L),
+            MoveRequest(2L, setOf(EntityId(2L)), yx, 0L, 0L),
+        )
+        val first = runner.stepOnce(requests, idsOf(1L, 2L), { true })
+        assertEquals(emptySet<EntityId>(), first.released)
+        val second = runner.stepOnce(requests, idsOf(1L, 2L), { true })
+        assertEquals(setOf(EntityId(1L)), second.released)
+        assertEquals(x.id, world.placementOf(EntityId(1L))!!.segment)
+    }
+
     // 閾値が正でないと拒否されることを確認する
     @Test
     fun nonPositiveThresholdIsRejected() {

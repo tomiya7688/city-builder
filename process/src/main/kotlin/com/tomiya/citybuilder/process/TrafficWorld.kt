@@ -105,6 +105,34 @@ final class TrafficWorld(private val graph: TrafficGraph) {
 
     /*
     {
+      "責務": { "releaseFromQueue": "待機列から個体を外す（所属は変えない。循環を解く時に使う）" },
+      "処理": ["登録済みで待機列にいる個体だけ、列から外す"],
+      "引数": { "ids": "列から外す個体", "nowMs": "論理時刻" },
+      "戻り値": { "released": "実際に列から外した個体" },
+      "副作用": { "queue": "列から外す" },
+      "エラー": { "IllegalArgumentException": "論理時刻が列の時刻より前" }
+    }
+    */
+    fun releaseFromQueue(ids: Set<EntityId>, nowMs: Long): Set<EntityId> {
+        val released = HashSet<EntityId>()
+        for (id in ids.sortedBy { it.raw }) {
+            if (queue.forget(id, nowMs)) released.add(id)
+        }
+        return released
+    }
+
+    /*
+    {
+      "責務": { "waitingEntries": "待機列の全個体を返す（循環の解消の方針に使う）" },
+      "処理": ["待機列の台帳の写しを返す"],
+      "戻り値": { "entries": "待機列の全個体" },
+      "副作用": { "なし": "読み取りのみ" }
+    }
+    */
+    fun waitingEntries(): List<WaitingLedger.WaitingEntry> = queue.exportWaiters()
+
+    /*
+    {
       "責務": { "state": "交通の世界の状態の写し（保存用）を返す" },
       "処理": ["所属・入った競合領域は複製して返す", "占有・流れ・待機列は台帳から写す"],
       "戻り値": { "state": "交通の世界の状態" }

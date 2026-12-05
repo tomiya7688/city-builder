@@ -49,6 +49,23 @@ final class InventoryLedger {
 
     /*
     {
+      "責務": { "consume": "建物の在庫から商品を使う（加工の原料に使う。輸送はしない）" },
+      "処理": ["数量が1以上で、在庫が足りるか確かめる", "在庫から引く"],
+      "引数": { "building": "建物ID", "good": "商品", "amount": "数量" },
+      "副作用": { "stock": "在庫が減る" },
+      "エラー": { "IllegalArgumentException": "数量が1未満、または在庫が足りない" }
+    }
+    */
+    fun consume(building: BuildingId, good: GoodCategory, amount: Long) {
+        require(amount >= 1L) { "数量は 1 以上である必要があります: $amount" }
+        val key = Pair(building, good)
+        val have = stock[key] ?: 0L
+        require(have >= amount) { "在庫が足りません: 持つ $have、使う $amount" }
+        stock[key] = have - amount
+    }
+
+    /*
+    {
       "責務": { "startShipment": "出発元の在庫から商品を引き、輸送中に置く" },
       "処理": ["数量が1以上で、在庫が足りるか確かめる", "在庫から引く", "輸送中に足す"],
       "引数": { "from": "出発元の建物ID", "good": "商品", "amount": "数量" },
