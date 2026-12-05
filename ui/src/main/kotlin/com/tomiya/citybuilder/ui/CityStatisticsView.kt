@@ -3,7 +3,9 @@ package com.tomiya.citybuilder.ui
 import com.tomiya.citybuilder.process.Building
 import com.tomiya.citybuilder.process.BuildingState
 import com.tomiya.citybuilder.process.BuildingLifecycle
+import com.tomiya.citybuilder.process.CommercialDemand
 import com.tomiya.citybuilder.process.DemandReport
+import com.tomiya.citybuilder.process.GoodCategory
 import com.tomiya.citybuilder.process.ResidentialDemand
 import com.tomiya.citybuilder.process.HouseholdRegistry
 import com.tomiya.citybuilder.process.Treasury
@@ -17,7 +19,8 @@ import com.tomiya.citybuilder.process.ZoneUse
     "households": "世帯の構成（参照のみ）",
     "demand": "住宅の空きと雇用の指標（参照のみ）",
     "treasury": "資金（参照のみ）",
-    "residential": "住宅の需要（参照のみ。無ければ需要の行は出さない）"
+    "residential": "住宅の需要（参照のみ。無ければ需要の行は出さない）",
+    "commercial": "商業の需要（参照のみ。無ければ商業の需要の行は出さない）"
   },
   "処理": ["用途ごとに状態別の建物数を集計する", "住民・世帯・住宅の空き・雇用・資金を集計する", "集計の結果を行の文字列に整える"],
   "副作用": {},
@@ -30,6 +33,7 @@ final class CityStatisticsView(
     private val demand: DemandReport,
     private val treasury: Treasury,
     private val residential: ResidentialDemand? = null,
+    private val commercial: CommercialDemand? = null,
 ) {
 
     /*
@@ -43,7 +47,8 @@ final class CityStatisticsView(
         val buildings = lifecycle.exportBuildings()
         val useLines = ZoneUse.entries.map { formatUse(countUse(it, buildings)) }
         val demandLines = residential?.let { listOf(formatResidentialDemand(it)) } ?: emptyList()
-        return (useLines + formatTotals(countTotals(buildings)) + demandLines).joinToString("\n")
+        val commercialLines = commercial?.let { model -> GoodCategory.entries.map { formatCommercialDemand(model, it) } } ?: emptyList()
+        return (useLines + formatTotals(countTotals(buildings)) + demandLines + commercialLines).joinToString("\n")
     }
 
     /*
@@ -121,6 +126,23 @@ final class CityStatisticsView(
     */
     private fun formatResidentialDemand(model: ResidentialDemand): String =
         "住宅の需要: ${model.bar(demand)} / 100（${model.reason(demand)}）"
+
+    /*
+    {
+      "責務": { "formatCommercialDemand": "商品の商業の需要バーと理由を一行の文字列にする（整形のみ）" },
+      "処理": ["商品の需要バーと理由を求め、一行にする"],
+      "引数": { "model": "商業の需要の計算", "good": "商品" },
+      "戻り値": { "line": "商業の需要の行" }
+    }
+    */
+    private fun formatCommercialDemand(model: CommercialDemand, good: GoodCategory): String =
+        "商業の需要（${goodLabel(good)}）: ${model.bar(good)} / 100（${model.reason(good)}）"
+
+    // 商品の表示名
+    private fun goodLabel(good: GoodCategory): String = when (good) {
+        GoodCategory.FOOD -> "食料"
+        GoodCategory.DAILY_GOODS -> "日用品"
+    }
 
     // 用途の表示名
     private fun useLabel(use: ZoneUse): String = when (use) {

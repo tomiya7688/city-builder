@@ -5,6 +5,9 @@ import com.tomiya.citybuilder.process.BuildingLifecycle
 import com.tomiya.citybuilder.process.CellPos
 import com.tomiya.citybuilder.process.CitizenId
 import com.tomiya.citybuilder.process.CityLayout
+import com.tomiya.citybuilder.process.CommercialDemand
+import com.tomiya.citybuilder.process.GoodCategory
+import com.tomiya.citybuilder.process.InventoryLedger
 import com.tomiya.citybuilder.process.EventQueue
 import com.tomiya.citybuilder.process.HouseholdId
 import com.tomiya.citybuilder.process.HouseholdRegistry
@@ -79,5 +82,19 @@ final class CityStatisticsViewTest {
             "住宅の需要: ${model.bar(demand)} / 100（住宅が不足しています）",
             text.lines().last(),
         )
+    }
+
+    // 商業の需要を渡すと、食料と日用品の行が出ることを確認する（住民0人で需要0、店舗が多い）
+    @Test
+    fun showsCommercialDemandLinesWhenGiven() {
+        val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        val queue = EventQueue()
+        val lifecycle = BuildingLifecycle(queue, layout, ZoningMap(), SimulationClock(), 1_000L)
+        val demand = com.tomiya.citybuilder.process.DemandReport(lifecycle, jobsPerBuilding = 5)
+        val commercial = CommercialDemand(lifecycle, InventoryLedger(), storeSlotUnits = 2L, perResidentPurchase = 0L, scale = 10L, attractivenessPercent = 100, affordabilityPercent = 100)
+        val lines = CityStatisticsView(lifecycle, HouseholdRegistry(), demand, com.tomiya.citybuilder.process.Treasury(0L), commercial = commercial).render().lines()
+        assertEquals("商業の需要（食料）: 0 / 100（店舗が多いです）", lines[lines.size - 2])
+        assertEquals("商業の需要（日用品）: 0 / 100（店舗が多いです）", lines.last())
     }
 }
