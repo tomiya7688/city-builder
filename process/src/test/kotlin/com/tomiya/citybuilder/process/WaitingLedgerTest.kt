@@ -71,4 +71,27 @@ final class WaitingLedgerTest {
         assertThrows(IllegalArgumentException::class.java) { ledger.enqueue(s2, EntityId(11L), SegmentId(99L), 0L) }
         assertThrows(IllegalArgumentException::class.java) { ledger.popHead(s3, atMs = 0L) }
     }
+
+    // 保存の行から戻すと、列の順・先頭の停止時刻・待ち先が元と一致することを確認する
+    @Test
+    fun exportAndRestoreKeepsOrderAndStallTime() {
+        ledger.enqueue(s1, EntityId(10L), s2, 0L)
+        ledger.enqueue(s1, EntityId(11L), s3, 50L)
+        ledger.popHead(s1, atMs = 70L)
+        val restored = WaitingLedger(graphOf())
+        restored.restoreWaiters(ledger.exportWaiters())
+        assertEquals(EntityId(11L), restored.headOf(s1))
+        assertEquals(mapOf(s1 to s3), restored.waitsFor())
+        assertEquals(mapOf(s1 to 70L), restored.stalledSince())
+    }
+
+    // 同じ区間の行で先頭の停止時刻が揃わなければ拒否することを確認する
+    @Test
+    fun restoreRejectsMisalignedStallTime() {
+        val broken = listOf(
+            WaitingLedger.WaitingEntry(s1, EntityId(10L), s2, 0L, 0L),
+            WaitingLedger.WaitingEntry(s1, EntityId(11L), s3, 0L, 5L),
+        )
+        assertThrows(IllegalArgumentException::class.java) { WaitingLedger(graphOf()).restoreWaiters(broken) }
+    }
 }

@@ -29,7 +29,7 @@ final class WorldSnapshotCodecTest {
     @Test
     fun rejectsUnknownFormatVersion() {
         val codec = WorldSnapshotCodec()
-        val body = codec.encode(WorldSnapshotSamples.full(), "world-01").substringBeforeLast("CRC ").replaceFirst("CBSAVE 4 ", "CBSAVE 9 ")
+        val body = codec.encode(WorldSnapshotSamples.full(), "world-01").substringBeforeLast("CRC ").replaceFirst("CBSAVE ${WorldSnapshotCodec.FORMAT_VERSION} ", "CBSAVE 9 ")
         val text = body + "CRC " + CRC32().apply { update(body.toByteArray()) }.value + "\n"
         assertThrows(IllegalArgumentException::class.java) { codec.decode(text) }
     }

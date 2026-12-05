@@ -41,6 +41,20 @@ final class WaitingLedger(private val graph: TrafficGraph) {
 
     /*
     {
+      "責務": { "WaitingEntry": "待機列の一人分を保存用に表す（区間・個体・待ち先・待ち始め・先頭の停止時刻）" },
+      "フィールド": {
+        "segment": "待つ列の区間",
+        "id": "待つ個体",
+        "target": "待ち先の区間",
+        "sinceMs": "待ち始めた時刻",
+        "headSinceMs": "列の先頭が最後に進んだ時刻"
+      }
+    }
+    */
+    final data class WaitingEntry(val segment: SegmentId, val id: EntityId, val target: SegmentId, val sinceMs: Long, val headSinceMs: Long)
+
+    /*
+    {
       "責務": { "enqueue": "個体を区間の待機列の末尾に入れ、空の列なら先頭の停止時刻を記録する" },
       "処理": [
         "区間と待ち先がグラフにあるか検査する",
@@ -99,6 +113,67 @@ final class WaitingLedger(private val graph: TrafficGraph) {
             headSince[segment] = atMs
         }
         return head.id
+    }
+
+    /*
+    {
+      "責務": { "headOf": "区間の待機列の先頭の個体を返す（列が空なら無し）" },
+      "処理": ["列の先頭の個体を返す"],
+      "引数": { "segment": "対象の区間" },
+      "戻り値": { "id": "先頭の個体（無ければnull）" }
+    }
+    */
+    fun headOf(segment: SegmentId): EntityId? = queues[segment]?.firstOrNull()?.id
+
+    /*
+    {
+      "責務": { "contains": "個体がどこかの待機列に入っているかを返す" },
+      "処理": ["待機中の表に個体があるかを返す"],
+      "引数": { "id": "対象の個体" },
+      "戻り値": { "contains": "待機中ならtrue" }
+    }
+    */
+    fun contains(id: EntityId): Boolean = waiting.containsKey(id)
+
+    /*
+    {
+      "責務": { "exportWaiters": "全ての待機列を、区間の昇順と列の順のまま写す（保存用）" },
+      "処理": ["区間の昇順に、列の先頭から順に一人ずつ写す", "各行に、その区間の先頭が最後に進んだ時刻を入れる"],
+      "戻り値": { "entries": "待機の行の列" }
+    }
+    */
+    fun exportWaiters(): List<WaitingEntry> =
+        queues.keys.sortedBy { it.raw }.flatMap { segment ->
+            val head = headSince.getValue(segment)
+            queues.getValue(segment).map { WaitingEntry(segment, it.id, it.target, it.sinceMs, head) }
+        }
+
+    /*
+    {
+      "責務": { "restoreWaiters": "保存された待機列を、空の台帳へ列の順のまま戻す（区間・待ち先・時刻を検査する）" },
+      "処理": [
+        "台帳が空であることを確かめる",
+        "区間と待ち先がグラフにあり、個体が二重でないことを確かめる",
+        "同じ区間の行では先頭の停止時刻が揃っていることを確かめる",
+        "列の順に戻す"
+      ],
+      "引数": { "entries": "exportWaiters が書いた行の列（列の順）" },
+      "副作用": { "queues": "列を作る", "headSince": "先頭の停止時刻を戻す", "waiting": "個体を登録する" },
+      "エラー": { "IllegalArgumentException": "台帳が空でない、未知の区間・待ち先、個体の二重、停止時刻の不一致" }
+    }
+    */
+    fun restoreWaiters(entries: List<WaitingEntry>) {
+        require(queues.isEmpty() && waiting.isEmpty()) { "待機列の台帳が空ではありません" }
+        for (entry in entries) {
+            require(graph.segment(entry.segment) != null) { "未知の区間です: ${entry.segment.raw}" }
+            require(graph.segment(entry.target) != null) { "未知の待ち先です: ${entry.target.raw}" }
+            require(!waiting.containsKey(entry.id)) { "既に待機中の個体です: ${entry.id.raw}" }
+            val previous = headSince[entry.segment]
+            require(previous == null || previous == entry.headSinceMs) { "先頭の停止時刻が列の中で揃っていません: ${entry.segment.raw}" }
+            queues.getOrPut(entry.segment) { ArrayDeque() }.addLast(Waiter(entry.id, entry.target, entry.sinceMs))
+            headSince[entry.segment] = entry.headSinceMs
+            waiting[entry.id] = entry.segment
+        }
     }
 
     /*

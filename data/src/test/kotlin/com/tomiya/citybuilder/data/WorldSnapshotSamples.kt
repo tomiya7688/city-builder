@@ -2,6 +2,7 @@ package com.tomiya.citybuilder.data
 
 import com.tomiya.citybuilder.shared.ArrivalRecord
 import com.tomiya.citybuilder.shared.StockRecord
+import com.tomiya.citybuilder.shared.WaitRecord
 import com.tomiya.citybuilder.shared.TransitRecord
 import com.tomiya.citybuilder.shared.BuildingRecord
 import com.tomiya.citybuilder.shared.CellRecord
@@ -55,6 +56,7 @@ object WorldSnapshotSamples {
         workplaces = listOf(WorkplaceRecord(7L, 1L)),
         stock = listOf(StockRecord(1L, "FOOD", 4L)),
         transit = listOf(TransitRecord("DAILY_GOODS", 2L)),
+        waiting = listOf(WaitRecord(1L, 7L, 2L, 100L, 100L), WaitRecord(1L, 8L, 2L, 150L, 100L)),
         abandonAfterMs = 86_400_000L,
         treasuryBalance = 900L,
     )

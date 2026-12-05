@@ -3,6 +3,7 @@ package com.tomiya.citybuilder.process
 import com.tomiya.citybuilder.shared.ArrivalRecord
 import com.tomiya.citybuilder.shared.StockRecord
 import com.tomiya.citybuilder.shared.TransitRecord
+import com.tomiya.citybuilder.shared.WaitRecord
 import com.tomiya.citybuilder.shared.BuildingRecord
 import com.tomiya.citybuilder.shared.CellRecord
 import com.tomiya.citybuilder.shared.EntityId
@@ -45,7 +46,7 @@ final class WorldSnapshotter {
       "エラー": { "IllegalArgumentException": "保存できない内容のイベントがある" }
     }
     */
-    fun capture(parts: WorldParts, employment: EmploymentRegistry? = null, inventory: InventoryLedger? = null): WorldSnapshot {
+    fun capture(parts: WorldParts, employment: EmploymentRegistry? = null, inventory: InventoryLedger? = null, waiting: WaitingLedger? = null): WorldSnapshot {
         val state = parts.queue.exportState()
         val layout = parts.layout.exportLayout()
         val terrain = parts.layout.terrainGrid()
@@ -104,6 +105,9 @@ final class WorldSnapshotter {
                 .map { (good, amount) -> TransitRecord(good.name, amount) },
             abandonAfterMs = parts.lifecycle.abandonAfter(),
             treasuryBalance = parts.treasury.balance(),
+            waiting = (waiting?.exportWaiters() ?: emptyList()).map {
+                WaitRecord(it.segment.raw, it.id.raw, it.target.raw, it.sinceMs, it.headSinceMs)
+            },
         )
     }
 
@@ -212,6 +216,23 @@ final class WorldSnapshotter {
         val ledger = InventoryLedger()
         snapshot.stock.forEach { ledger.deposit(BuildingId(it.building), goodOf(it.good), it.amount) }
         snapshot.transit.forEach { ledger.restoreTransit(goodOf(it.good), it.amount) }
+        return ledger
+    }
+
+    /*
+    {
+      "責務": { "restoreWaiting": "保存された待機列を、空の待機台帳へ戻す" },
+      "処理": ["保存の行を待機列の行に写す", "台帳へ列の順に戻す（検査は台帳が行う）"],
+      "引数": { "snapshot": "保存された状態", "graph": "区間の存在を検査する交通グラフ" },
+      "戻り値": { "waiting": "復元した待機列の台帳" },
+      "エラー": { "IllegalArgumentException": "未知の区間・待ち先、個体の二重、停止時刻の不一致" }
+    }
+    */
+    fun restoreWaiting(snapshot: WorldSnapshot, graph: TrafficGraph): WaitingLedger {
+        val ledger = WaitingLedger(graph)
+        ledger.restoreWaiters(snapshot.waiting.map {
+            WaitingLedger.WaitingEntry(SegmentId(it.segment), EntityId(it.entity), SegmentId(it.target), it.sinceMs, it.headSinceMs)
+        })
         return ledger
     }
 

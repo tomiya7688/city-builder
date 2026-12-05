@@ -140,12 +140,12 @@ Chunks
 4. 派生索引・CityView・描画proxyは保存必須でない。保存する場合はロード時に正規データと版を照合し、不一致なら再構築。
 5. 未来のイベントと待機購読は、**再構築に必要な情報**を失わない。単に現在時刻・現在の数値だけを保存すると、横断待機や列車到着が再開しない。
 
-### 6.5.1 保存形式の実装（#59、版4）
+### 6.5.1 保存形式の実装（#59、版5）
 
 - **保存値（shared）:** `WorldSnapshot` が、時計・個体・イベントキュー（内容は整数・個体ID・建物ID）・地形（水域）・道路・敷地・用途・建物（住民を含む）・到達予約・経路・閉鎖・容量の占有・流れを持つ。
 - **書き出しと復元（Process）:** `WorldSnapshotter.capture(WorldParts)` が全部品を書き出し、`restore(snapshot, graph)` が検査しながら作り直す。網（交通の境界の定義、`TrafficGraph`）は保存しない。復元では同じ網を渡す。
 - **復元の検査:** 予約の時刻が現在時刻以降であること。建設中の建物に完成予定のイベントがあること。到達予約がイベントの時刻と一致すること。網に無い境界を経路が持たないこと。敷地・用途・定員・住民の二重入居・占有と容量・流れの整合。いずれかに失敗すれば何も残さず拒否する。
-- **形式（Data）:** `WorldSnapshotCodec` が版4のテキストを書く。`CBSAVE 4 <ワールドID>` の後に項目ごとの行（`TICK`、`NEXT`、`INSTANT`、`LAST`、`TERRAIN`、`ENTITY`、`EVENT`、`WATER`、`ROAD_H`、`ROAD_V`、`PLOT`、`ZONE`、`BUILDING`、`USED`、`ARRIVAL`、`ROUTE`、`CLOSED`、`OCC`、`FLOW`、`HOUSEHOLD`、`WORKPLACE`、`STOCK`、`TRANSIT`）、`END`、末尾に `CRC`。在庫は `STOCK <建物ID> <商品名> <数量>`、輸送中は `TRANSIT <商品名> <数量>` の行で、保存は `WorldSnapshotter.capture` に在庫の台帳を渡したときだけ含まれ、復元は `restoreInventory` で作り直す（同じ建物と商品の組、同じ商品の輸送中の行の重複は拒否する）。勤務者は `WORKPLACE <住民ID> <建物ID>` の行で、保存は `WorldSnapshotter.capture` に勤務先の登録を渡したときだけ含まれ、復元は `restoreEmployment` で雇用数を与えて作り直す（撤去中・稼働中でない勤務先の記録は保存しない）。版2・版3の保存は版4として読めない（版が違えば拒否する）。空の列は `-`、経路なしは `~`。版が違う、CRCが合わない、単独の項目が重複する、形式が壊れている場合は拒否する。
+- **形式（Data）:** `WorldSnapshotCodec` が版5のテキストを書く。`CBSAVE 5 <ワールドID>` の後に項目ごとの行（`TICK`、`NEXT`、`INSTANT`、`LAST`、`TERRAIN`、`ENTITY`、`EVENT`、`WATER`、`ROAD_H`、`ROAD_V`、`PLOT`、`ZONE`、`BUILDING`、`USED`、`ARRIVAL`、`ROUTE`、`CLOSED`、`OCC`、`FLOW`、`HOUSEHOLD`、`WORKPLACE`、`STOCK`、`TRANSIT`、`WAIT`）、`END`、末尾に `CRC`。待機列は `WAIT <区間ID> <個体ID> <待ち先の区間ID> <待ち始め時刻> <先頭の停止時刻>` の行で、列の順に並ぶ（`WaitingLedger.exportWaiters` と `restoreWaiting` で往復する。§6.3）。在庫は `STOCK <建物ID> <商品名> <数量>`、輸送中は `TRANSIT <商品名> <数量>` の行で、保存は `WorldSnapshotter.capture` に在庫の台帳を渡したときだけ含まれ、復元は `restoreInventory` で作り直す（同じ建物と商品の組、同じ商品の輸送中の行の重複は拒否する）。勤務者は `WORKPLACE <住民ID> <建物ID>` の行で、保存は `WorldSnapshotter.capture` に勤務先の登録を渡したときだけ含まれ、復元は `restoreEmployment` で雇用数を与えて作り直す（撤去中・稼働中でない勤務先の記録は保存しない）。版4以前の保存は版5として読めない（版が違えば拒否する）。空の列は `-`、経路なしは `~`。版が違う、CRCが合わない、単独の項目が重複する、形式が壊れている場合は拒否する。
 - **ファイル（Data）:** `SaveFileStore` が一時ファイルへ書き、fsync し、読み戻して検証し、旧い本体をバックアップへ複製し、原子的な置換で移す。原子的な置換が使えない環境では保存を中止する。
 - **世帯:** 世帯（`HOUSEHOLD` 行）も保存する。
 - **復元の追加の検査（独立レビュー3回目の対応）:** 同じIDの重複、直前の取り出しと同時刻の件数の整合、完成予定と建設中の建物の一対一、到達イベントと到達予約の一対一、流れの境界と競合領域の一致、撤去中の建物に住民がいないこと、形式の項目数・END の位置・CRC の後ろの余分な文字。

@@ -33,7 +33,8 @@ final class BoundaryResolver {
         "request": "判定する要求",
         "placements": "対象IDの現在の所属・State・版の読み取り用の写し",
         "ledger": "容量と競合の現在値を問い合わせる台帳",
-        "signalGreen": "進入側の信号が通行を許すか"
+        "signalGreen": "進入側の信号が通行を許すか",
+        "queue": "出発区間の待機列（無ければnull。先頭以外は通さない）"
       },
       "戻り値": { "decision": "相互排他な四つの集合を持つ判定結果" },
       "補足": ["同一の入力では常に同一の結果になる", "台帳は読み取りだけに使う"]
@@ -44,6 +45,7 @@ final class BoundaryResolver {
         placements: Map<EntityId, EntityPlacement>,
         ledger: CapacityLedger,
         signalGreen: Boolean,
+        queue: WaitingLedger? = null,
     ): MoveDecision {
         val boundary = request.boundary
         val allowed = HashSet<EntityId>()
@@ -62,6 +64,7 @@ final class BoundaryResolver {
                 placement.state == MoveState.ON_SEGMENT -> transition[id] = MoveState.WAITING_AT_BOUNDARY
                 !signalGreen -> waiting[id] = WaitReason.SIGNAL_RED
                 !ledger.isZoneOpenFor(boundary) -> waiting[id] = WaitReason.CONFLICT_ZONE_BUSY
+                blockedByQueue(queue, boundary.from, id) -> waiting[id] = WaitReason.QUEUE_BEHIND
                 quota <= 0 -> waiting[id] = WaitReason.CAPACITY_FULL
                 else -> {
                     allowed.add(id)
@@ -70,5 +73,23 @@ final class BoundaryResolver {
             }
         }
         return MoveDecision(request.entityIds, allowed, transition, waiting, invalid)
+    }
+
+    /*
+    {
+      "責務": { "blockedByQueue": "待機列があり、その先頭でない個体は通さないことを返す" },
+      "処理": ["列が無ければ通す", "列の先頭が無ければ通す", "先頭と同じ個体なら通す", "それ以外は通さない"],
+      "引数": {
+        "queue": "出発区間の待機列（無ければnull）",
+        "segment": "出発区間",
+        "id": "判定する個体"
+      },
+      "戻り値": { "blocked": "列の後ろで待つべきならtrue" }
+    }
+    */
+    private fun blockedByQueue(queue: WaitingLedger?, segment: SegmentId, id: EntityId): Boolean {
+        if (queue == null) return false
+        val head = queue.headOf(segment) ?: return false
+        return head != id
     }
 }

@@ -15,4 +15,6 @@ enum class WaitReason {
     SIGNAL_RED,
     CAPACITY_FULL,
     CONFLICT_ZONE_BUSY,
+    // 待機列の先頭ではないため、列の後ろで待つ
+    QUEUE_BEHIND,
 }

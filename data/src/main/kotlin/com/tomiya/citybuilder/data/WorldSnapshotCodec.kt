@@ -3,6 +3,7 @@ package com.tomiya.citybuilder.data
 import com.tomiya.citybuilder.shared.ArrivalRecord
 import com.tomiya.citybuilder.shared.StockRecord
 import com.tomiya.citybuilder.shared.TransitRecord
+import com.tomiya.citybuilder.shared.WaitRecord
 import com.tomiya.citybuilder.shared.BuildingRecord
 import com.tomiya.citybuilder.shared.CellRecord
 import com.tomiya.citybuilder.shared.EntityRecord
@@ -21,7 +22,7 @@ import java.util.zip.CRC32
 {
   "責務": { "WorldSnapshotCodec": "都市の保存値をテキストの保存形式（版4）へ変換し、読み戻して形式を検査する" },
   "フィールド": {
-    "FORMAT_VERSION": "この形式の版番号（4）",
+    "FORMAT_VERSION": "この形式の版番号（5）",
     "MAGIC": "ファイル先頭の識別語"
   },
   "処理": [
@@ -71,6 +72,7 @@ final class WorldSnapshotCodec {
         snapshot.workplaces.forEach { out.append("WORKPLACE ${it.citizen} ${it.building}\n") }
         snapshot.stock.forEach { out.append("STOCK ${it.building} ${it.good} ${it.amount}\n") }
         snapshot.transit.forEach { out.append("TRANSIT ${it.good} ${it.amount}\n") }
+        snapshot.waiting.forEach { out.append("WAIT ${it.segment} ${it.entity} ${it.target} ${it.sinceMs} ${it.headSinceMs}\n") }
         out.append("ABANDON_AFTER ${snapshot.abandonAfterMs}\n")
         out.append("TREASURY ${snapshot.treasuryBalance}\n")
         out.append("END\n")
@@ -198,6 +200,7 @@ final class WorldSnapshotCodec {
         private val workplaces = mutableListOf<WorkplaceRecord>()
         private val stock = mutableListOf<StockRecord>()
         private val transit = mutableListOf<TransitRecord>()
+        private val waiting = mutableListOf<WaitRecord>()
         private var abandonAfter: Long? = null
         private var treasury: Long? = null
 
@@ -231,6 +234,7 @@ final class WorldSnapshotCodec {
                 workplaces = workplaces,
                 stock = stock,
                 transit = transit,
+                waiting = waiting,
                 abandonAfterMs = abandonAfter!!,
                 treasuryBalance = treasury!!,
             )
@@ -282,6 +286,7 @@ final class WorldSnapshotCodec {
                 "WORKPLACE" -> workplaces.add(WorkplaceRecord(p[1].toLong(), p[2].toLong()))
                 "STOCK" -> stock.add(StockRecord(p[1].toLong(), p[2], p[3].toLong()))
                 "TRANSIT" -> transit.add(TransitRecord(p[1], p[2].toLong()))
+                "WAIT" -> waiting.add(WaitRecord(p[1].toLong(), p[2].toLong(), p[3].toLong(), p[4].toLong(), p[5].toLong()))
                 else -> throw IllegalArgumentException("未知の行です: ${p[0]}")
             }
         }
@@ -300,7 +305,7 @@ final class WorldSnapshotCodec {
 
     companion object {
         // この形式の版番号。形式を変えたら上げる
-        const val FORMAT_VERSION = 4
+        const val FORMAT_VERSION = 5
         // ファイル先頭の識別語
         const val MAGIC = "CBSAVE"
 
@@ -308,7 +313,7 @@ final class WorldSnapshotCodec {
         private val FIELDS = mapOf(
             "TICK" to 2, "NEXT" to 2, "INSTANT" to 2, "TERRAIN" to 3, "ENTITY" to 5, "WATER" to 3,
             "ROAD_H" to 3, "ROAD_V" to 3, "PLOT" to 6, "ZONE" to 3, "BUILDING" to 9, "ABANDON_AFTER" to 2, "TREASURY" to 2, "USED" to 2,
-            "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "WORKPLACE" to 3, "STOCK" to 4, "TRANSIT" to 3, "END" to 1,
+            "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "WORKPLACE" to 3, "STOCK" to 4, "TRANSIT" to 3, "WAIT" to 6, "END" to 1,
         )
 
         /*

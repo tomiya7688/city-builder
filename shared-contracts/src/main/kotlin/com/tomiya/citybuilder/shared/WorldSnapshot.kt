@@ -62,6 +62,7 @@ final data class WorldSnapshot(
     val transit: List<TransitRecord>,
     val abandonAfterMs: Long,
     val treasuryBalance: Long,
+    val waiting: List<WaitRecord> = emptyList(),
 )
 
 /*
@@ -235,3 +236,17 @@ final data class StockRecord(val building: Long, val good: String, val amount: L
 }
 */
 final data class TransitRecord(val good: String, val amount: Long)
+
+/*
+{
+  "責務": { "WaitRecord": "待機列の一人分を保存用に表す" },
+  "フィールド": {
+    "segment": "待つ列の区間ID",
+    "entity": "待つ個体ID",
+    "target": "待ち先の区間ID",
+    "sinceMs": "待ち始めた論理時刻",
+    "headSinceMs": "列の先頭が最後に進んだ論理時刻"
+  }
+}
+*/
+final data class WaitRecord(val segment: Long, val entity: Long, val target: Long, val sinceMs: Long, val headSinceMs: Long)
