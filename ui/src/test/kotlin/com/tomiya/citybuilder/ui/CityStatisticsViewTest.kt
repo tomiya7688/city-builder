@@ -84,7 +84,7 @@ final class CityStatisticsViewTest {
         )
     }
 
-    // 商業の需要を渡すと、食料と日用品の行が出ることを確認する（住民0人で需要0、店舗が多い）
+    // 商業の需要を渡すと、商品ごとの行が出ることを確認する（住民0人で需要0、店舗が多い）
     @Test
     fun showsCommercialDemandLinesWhenGiven() {
         val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
@@ -94,7 +94,9 @@ final class CityStatisticsViewTest {
         val demand = com.tomiya.citybuilder.process.DemandReport(lifecycle, jobsPerBuilding = 5)
         val commercial = CommercialDemand(lifecycle, InventoryLedger(), storeSlotUnits = 2L, perResidentPurchase = 0L, scale = 10L, attractivenessPercent = 100, affordabilityPercent = 100)
         val lines = CityStatisticsView(lifecycle, HouseholdRegistry(), demand, com.tomiya.citybuilder.process.Treasury(0L), commercial = commercial).render().lines()
-        assertEquals("商業の需要（食料）: 0 / 100（店舗が多いです）", lines[lines.size - 2])
-        assertEquals("商業の需要（日用品）: 0 / 100（店舗が多いです）", lines.last())
+        // 商品は五つ（食料・日用品・建材・燃料・工業素材）の順に、最後の五行に並ぶ
+        assertEquals("商業の需要（食料）: 0 / 100（店舗が多いです）", lines[lines.size - 5])
+        assertEquals("商業の需要（日用品）: 0 / 100（店舗が多いです）", lines[lines.size - 4])
+        assertEquals("商業の需要（工業素材）: 0 / 100（店舗が多いです）", lines.last())
     }
 }
