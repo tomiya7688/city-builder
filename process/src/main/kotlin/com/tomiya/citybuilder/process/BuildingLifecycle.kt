@@ -213,6 +213,16 @@ final class BuildingLifecycle(
 
     /*
     {
+      "責務": { "residenceOf": "住民が住んでいる建物のIDを返す" },
+      "処理": ["住民の入居の記録を引く"],
+      "引数": { "citizen": "住民ID" },
+      "戻り値": { "building": "住んでいる建物のID。住んでいなければnull" }
+    }
+    */
+    fun residenceOf(citizen: CitizenId): BuildingId? = residence[citizen]
+
+    /*
+    {
       "責務": { "countOperating": "稼働中の建物の数を用途ごとに返す（建設中は含めない）" },
       "処理": ["稼働中で用途が一致する建物を数える"],
       "引数": { "use": "用途" },

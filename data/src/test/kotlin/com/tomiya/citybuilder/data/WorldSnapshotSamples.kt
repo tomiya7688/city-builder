@@ -11,6 +11,7 @@ import com.tomiya.citybuilder.shared.PlotRecord
 import com.tomiya.citybuilder.shared.RouteRecord
 import com.tomiya.citybuilder.shared.WorldSnapshot
 import com.tomiya.citybuilder.shared.ZoneFlowRecord
+import com.tomiya.citybuilder.shared.WorkplaceRecord
 import com.tomiya.citybuilder.shared.ZoneRecord
 
 // テスト用の保存値の見本（すべての項目に値を入れ、空の列・経路なしも含める）
@@ -49,6 +50,7 @@ object WorldSnapshotSamples {
         occupancy = listOf(OccupancyRecord(2L, 1L, 2), OccupancyRecord(3L, -1L, 1)),
         zoneFlows = listOf(ZoneFlowRecord(1L, 1L)),
         households = listOf(HouseholdRecord(1L, listOf(7L, 8L)), HouseholdRecord(2L, emptyList())),
+        workplaces = listOf(WorkplaceRecord(7L, 1L)),
         abandonAfterMs = 86_400_000L,
         treasuryBalance = 900L,
     )

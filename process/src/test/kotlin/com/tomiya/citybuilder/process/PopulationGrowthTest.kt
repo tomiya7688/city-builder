@@ -31,4 +31,34 @@ final class PopulationGrowthTest {
         assertEquals(BuildingId(2L), employment.workplaceOf(CitizenId(1L)))
         assertEquals(setOf(CitizenId(1L)), lifecycle.buildingOf(BuildingId(1L))?.residents)
     }
+
+    // 空室になった住宅の空きも住宅の空きとして数え、そこへ入居させられることを確認する
+    @Test
+    fun admitsIntoVacantHousing() {
+        val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        layout.placePlot(PlotId(2L), PlotRect(CellPos(7, 6), 2, 2))
+        val zoning = ZoningMap()
+        zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
+        zoning.setZone(PlotId(2L), ZoneUse.OFFICE)
+        val queue = EventQueue()
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 10L, 1)
+        lifecycle.start(BuildingId(2L), PlotId(2L), ZoneUse.OFFICE, 0L, 10L, 0)
+        while (true) {
+            val event = queue.popNext() ?: break
+            lifecycle.handleEvent(event)
+        }
+        // 一人入って出た住宅は空室になる（定員1の空きが一つある）
+        lifecycle.assignResident(BuildingId(1L), CitizenId(9L))
+        lifecycle.removeResident(BuildingId(1L), CitizenId(9L))
+        assertEquals(BuildingState.VACANT, lifecycle.buildingOf(BuildingId(1L))?.state)
+        val employment = EmploymentRegistry(lifecycle, jobsPerBuilding = 1)
+        val demand = DemandReport(lifecycle, jobsPerBuilding = 1)
+        assertEquals(1, PopulationGrowth(lifecycle, employment).admit(listOf(CitizenId(1L), CitizenId(2L)), demand))
+        assertEquals(BuildingState.OPERATING, lifecycle.buildingOf(BuildingId(1L))?.state)
+        assertEquals(setOf(CitizenId(1L)), lifecycle.buildingOf(BuildingId(1L))?.residents)
+        assertEquals(BuildingId(2L), employment.workplaceOf(CitizenId(1L)))
+    }
 }

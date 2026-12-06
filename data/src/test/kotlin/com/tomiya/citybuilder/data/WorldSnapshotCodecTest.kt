@@ -29,7 +29,7 @@ final class WorldSnapshotCodecTest {
     @Test
     fun rejectsUnknownFormatVersion() {
         val codec = WorldSnapshotCodec()
-        val body = codec.encode(WorldSnapshotSamples.full(), "world-01").substringBeforeLast("CRC ").replaceFirst("CBSAVE 2 ", "CBSAVE 9 ")
+        val body = codec.encode(WorldSnapshotSamples.full(), "world-01").substringBeforeLast("CRC ").replaceFirst("CBSAVE 3 ", "CBSAVE 9 ")
         val text = body + "CRC " + CRC32().apply { update(body.toByteArray()) }.value + "\n"
         assertThrows(IllegalArgumentException::class.java) { codec.decode(text) }
     }
@@ -59,7 +59,7 @@ final class WorldSnapshotCodecTest {
             roadsHorizontal = emptyList(), roadsVertical = emptyList(), plots = emptyList(), zones = emptyList(),
             buildings = emptyList(), usedBuildingIds = emptyList(), arrivals = emptyList(),
             routes = listOf(RouteRecord(1L, 2L, 0L, null)), closedBoundaries = emptyList(),
-            occupancy = emptyList(), zoneFlows = emptyList(), households = emptyList(), abandonAfterMs = 1L, treasuryBalance = 0L,
+            occupancy = emptyList(), zoneFlows = emptyList(), households = emptyList(), workplaces = emptyList(), abandonAfterMs = 1L, treasuryBalance = 0L,
         )
         assertEquals(empty, codec.decode(codec.encode(empty, "world-01")))
     }

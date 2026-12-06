@@ -12,6 +12,7 @@ import com.tomiya.citybuilder.shared.PlotRecord
 import com.tomiya.citybuilder.shared.RouteRecord
 import com.tomiya.citybuilder.shared.WorldSnapshot
 import com.tomiya.citybuilder.shared.ZoneFlowRecord
+import com.tomiya.citybuilder.shared.WorkplaceRecord
 import com.tomiya.citybuilder.shared.ZoneRecord
 
 /*
@@ -37,12 +38,12 @@ final class WorldSnapshotter {
     {
       "責務": { "capture": "都市の正規状態を保存用の値へ書き出す。状態は変えない" },
       "処理": ["個体・イベント・地形・配置・用途・建物・到達予約・経路・占有を書き出す"],
-      "引数": { "parts": "都市の部品" },
+      "引数": { "parts": "都市の部品", "employment": "勤務先の登録（無ければ勤務者は保存しない）" },
       "戻り値": { "snapshot": "保存用の値" },
       "エラー": { "IllegalArgumentException": "保存できない内容のイベントがある" }
     }
     */
-    fun capture(parts: WorldParts): WorldSnapshot {
+    fun capture(parts: WorldParts, employment: EmploymentRegistry? = null): WorldSnapshot {
         val state = parts.queue.exportState()
         val layout = parts.layout.exportLayout()
         val terrain = parts.layout.terrainGrid()
@@ -89,6 +90,9 @@ final class WorldSnapshotter {
             zoneFlows = parts.ledger.exportZoneFlows().entries.sortedBy { it.key.raw }.map { ZoneFlowRecord(it.key.raw, it.value.raw) },
             households = parts.households.exportHouseholds().entries.sortedBy { it.key.raw }.map { (id, citizens) ->
                 HouseholdRecord(id.raw, citizens.map { it.raw }.sorted())
+            },
+            workplaces = (employment?.exportWorkplaces() ?: emptyMap()).entries.sortedBy { it.key.raw }.map { (citizen, building) ->
+                WorkplaceRecord(citizen.raw, building.raw)
             },
             abandonAfterMs = parts.lifecycle.abandonAfter(),
             treasuryBalance = parts.treasury.balance(),
@@ -183,6 +187,26 @@ final class WorldSnapshotter {
 
     /*
     {
+      "責務": { "restoreEmployment": "保存された勤務先を、復元した建物の上に作り直す（勤務先の条件を検査する）" },
+      "処理": ["雇用数を与えて勤務先の登録を作る", "保存の住民と勤務先を一件ずつ割り当てる（建物の状態と雇用の空きを検査する）"],
+      "引数": {
+        "snapshot": "保存値",
+        "parts": "復元した都市の部品",
+        "jobsPerBuilding": "一棟あたりの雇用数（バランスデータ）"
+      },
+      "戻り値": { "employment": "復元した勤務先の登録" },
+      "エラー": { "IllegalArgumentException": "勤務先が稼働中の非住宅でない、雇用の空きを超える、住民が二度現れる" }
+    }
+    */
+    fun restoreEmployment(snapshot: WorldSnapshot, parts: WorldParts, jobsPerBuilding: Int): EmploymentRegistry {
+        require(snapshot.workplaces.map { it.citizen }.toSet().size == snapshot.workplaces.size) { "勤務者が重複しています" }
+        val employment = EmploymentRegistry(parts.lifecycle, jobsPerBuilding)
+        snapshot.workplaces.forEach { employment.assign(CitizenId(it.citizen), BuildingId(it.building)) }
+        return employment
+    }
+
+    /*
+    {
       "責務": { "checkUnique": "同じ項目が二度現れる保存（同じIDや同じ組）を拒否する" },
       "処理": ["個体・敷地・建物・経路・到達予約・世帯・用途・流れのIDが一意か確かめる"],
       "引数": { "snapshot": "保存値" },
@@ -197,6 +221,7 @@ final class WorldSnapshotter {
         require(snapshot.routes.map { it.entity }.toSet().size == snapshot.routes.size) { "経路の個体が重複しています" }
         require(snapshot.arrivals.map { it.entity }.toSet().size == snapshot.arrivals.size) { "到達予約の個体が重複しています" }
         require(snapshot.households.map { it.id }.toSet().size == snapshot.households.size) { "世帯IDが重複しています" }
+        require(snapshot.workplaces.map { it.citizen }.toSet().size == snapshot.workplaces.size) { "勤務者が重複しています" }
         require(snapshot.zoneFlows.map { it.zone }.toSet().size == snapshot.zoneFlows.size) { "流れの競合領域が重複しています" }
     }
 

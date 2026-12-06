@@ -7,10 +7,13 @@ import com.tomiya.citybuilder.shared.EntityId
   "責務": { "WorldStepRunner": "論理時刻を進めながら、予定された出来事を順に処理し、結果を通知する" },
   "フィールド": {
     "parts": "都市の部品（参照のみ、ここで状態が変わる）",
-    "notifications": "出来事の記録（参照のみ）"
+    "notifications": "出来事の記録（参照のみ）",
+    "fiscal": "財政の期間の締め（無い場合は締めない）",
+    "fiscalPeriodMs": "財政の期間の長さ（1以上）"
   },
   "処理": [
     "目標の時刻まで、先頭の予定を順に取り出す",
+    "予定の時刻の前に終わった財政の期間を締めてから、その予定を処理する",
     "建物の完成は建物に渡して稼働にし、通知を残す",
     "到達は到達予約として扱う（通過は呼び出し側の判定に任せる）",
     "時計を目標の時刻まで進める"
@@ -23,7 +26,16 @@ import com.tomiya.citybuilder.shared.EntityId
 final class WorldStepRunner(
     private val parts: WorldParts,
     private val notifications: NotificationLog,
+    private val fiscal: FiscalPeriod?,
+    private val fiscalPeriodMs: Long,
 ) {
+    init {
+        // 財政の期間は1以上
+        require(fiscalPeriodMs >= 1) { "財政の期間は 1 以上である必要があります: $fiscalPeriodMs" }
+    }
+
+    // 締め済みの財政の期間の数（時刻から決まるので保存しなくてよい）
+    private var settledPeriods: Long = parts.clock.tick / fiscalPeriodMs
 
     /*
     {
@@ -45,12 +57,33 @@ final class WorldStepRunner(
         while (true) {
             val next = parts.queue.peekNext() ?: break
             if (next.scheduledAtMs > targetMs) break
+            // 予定の時刻より前に来た財政の期間を締めてから、その予定を処理する
+            settleFiscalUntil(next.scheduledAtMs)
             parts.clock.advanceTo(next.scheduledAtMs)
             handle(next)
             processed++
         }
+        settleFiscalUntil(targetMs)
         parts.clock.advanceTo(targetMs)
         return processed
+    }
+
+    /*
+    {
+      "責務": { "settleFiscalUntil": "時刻までに終わった財政の期間を、期間の数だけ締める" },
+      "処理": ["時刻が含む期間の番号を求める", "締め済みより先の期間を一つずつ締める"],
+      "引数": { "atMs": "時刻" },
+      "副作用": { "treasury": "期間ごとに税収と維持費を反映する" }
+    }
+    */
+    private fun settleFiscalUntil(atMs: Long) {
+        val fiscalRunner = fiscal ?: return
+        val due = atMs / fiscalPeriodMs
+        // 締めていない期間をまとめて一度に締める（その間に建物の状態は変わらない）
+        if (due > settledPeriods) {
+            fiscalRunner.apply(due - settledPeriods)
+            settledPeriods = due
+        }
     }
 
     /*
