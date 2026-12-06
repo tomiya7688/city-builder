@@ -93,7 +93,7 @@ final class PopulationGrowth(
     }
     */
     private fun openWorkplaces(): MutableList<Pair<BuildingId, Int>> = lifecycle.exportBuildings()
-        .filter { it.state == BuildingState.OPERATING && it.use != ZoneUse.RESIDENTIAL }
+        .filter { it.state == BuildingState.OPERATING && it.use.employsWorkers }
         .sortedBy { it.id.raw }
         .map { it.id to employment.vacantJobsAt(it.id) }
         .toMutableList()

@@ -157,12 +157,22 @@ final class CityStatisticsView(
         GoodCategory.INDUSTRIAL_MATERIAL -> "工業素材"
     }
 
-    // 用途の表示名
+    /*
+    {
+      "責務": { "useLabel": "区画の用途の表示名を返す" },
+      "処理": ["用途ごとの日本語の名前を返す"],
+      "引数": { "use": "表示する区画の用途" },
+      "戻り値": { "String": "用途の表示名" },
+      "副作用": "なし",
+      "補足": ["学校を含め、用途を網羅している（when が全分岐を持つ）"]
+    }
+    */
     private fun useLabel(use: ZoneUse): String = when (use) {
         ZoneUse.RESIDENTIAL -> "住宅"
         ZoneUse.COMMERCIAL -> "商業"
         ZoneUse.INDUSTRIAL -> "工業"
         ZoneUse.OFFICE -> "オフィス"
+        ZoneUse.SCHOOL -> "学校"
     }
 
     /*

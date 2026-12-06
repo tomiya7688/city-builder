@@ -107,7 +107,7 @@ final class WorkplaceReassignment(
     */
     private fun openWorkplace(): BuildingId? =
         lifecycle.exportBuildings()
-            .filter { it.state == BuildingState.OPERATING && it.use != ZoneUse.RESIDENTIAL }
+            .filter { it.state == BuildingState.OPERATING && it.use.employsWorkers }
             .sortedBy { it.id.raw }
             .firstOrNull { employment.vacantJobsAt(it.id) > 0 }
             ?.id

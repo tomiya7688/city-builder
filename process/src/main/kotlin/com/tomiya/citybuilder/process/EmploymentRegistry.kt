@@ -53,7 +53,7 @@ final class EmploymentRegistry(
         dropDemolishedWorkplaces()
         require(citizen !in workplaceRecords) { "既に勤務先があります: ${citizen.raw}" }
         val building = lifecycle.buildingOf(workplace) ?: throw IllegalArgumentException("建物がありません: ${workplace.raw}")
-        require(building.state == BuildingState.OPERATING && building.use != ZoneUse.RESIDENTIAL) { "勤務先は稼働中の非住宅に限ります" }
+        require(building.state == BuildingState.OPERATING && building.use.employsWorkers) { "勤務先は稼働中の非住宅に限ります" }
         require(filledJobs(workplace) < jobsPerBuilding) { "勤務先に雇用の空きがありません" }
         workplaceRecords[citizen] = workplace
         filled[workplace] = (filled[workplace] ?: 0) + 1
@@ -108,7 +108,7 @@ final class EmploymentRegistry(
     */
     private fun isWorkplace(building: BuildingId): Boolean {
         val target = lifecycle.buildingOf(building) ?: return false
-        return target.state == BuildingState.OPERATING && target.use != ZoneUse.RESIDENTIAL
+        return target.state == BuildingState.OPERATING && target.use.employsWorkers
     }
 
     /*
@@ -119,7 +119,7 @@ final class EmploymentRegistry(
     }
     */
     fun vacantJobs(): Int = lifecycle.exportBuildings()
-        .filter { it.state == BuildingState.OPERATING && it.use != ZoneUse.RESIDENTIAL }
+        .filter { it.state == BuildingState.OPERATING && it.use.employsWorkers }
         .sumOf { jobsPerBuilding - filledJobs(it.id) }
 
     /*
@@ -132,7 +132,7 @@ final class EmploymentRegistry(
     */
     fun vacantJobsAt(building: BuildingId): Int {
         val target = lifecycle.buildingOf(building) ?: return 0
-        if (target.state != BuildingState.OPERATING || target.use == ZoneUse.RESIDENTIAL) return 0
+        if (target.state != BuildingState.OPERATING || !target.use.employsWorkers) return 0
         return jobsPerBuilding - filledJobs(building)
     }
 
