@@ -8,8 +8,9 @@ package com.tomiya.citybuilder.process
     "ledger": "在庫の台帳（在庫を動かす）",
     "manufacturing": "製造（期間ごとに一回行う）",
     "purchases": "購買の計画（商品ごとの不足を求める）",
-    "storeSlotUnits": "店舗一軒の在庫の上限（購買の計画の枠と同じ値を渡す）",
-    "periodMs": "経済の期間の長さ（1以上）"
+    "storeSlotUnits": "店舗一軒の在庫の上限の基準値（購買の計画の枠と同じ値を渡す）",
+    "periodMs": "経済の期間の長さ（1以上）",
+    "growth": "店舗の成長（枠を成長の倍率で補正する。無い場合は基準値のまま）"
   },
   "処理": [
     "締まった期間の数だけ、製造と補充を一回ずつ行う",
@@ -21,7 +22,8 @@ package com.tomiya.citybuilder.process
   "補足": [
     "期間の数は時刻から求めるので、締め済みの数は WorldStepRunner が持つ（財政と同じ考え方）",
     "補充は在庫の移動だけで、代金と輸送の時間は後続",
-    "店舗の空きは店舗一軒の枠から現在の在庫を引いた値（成長の補正は購買の計画の不足に含まれる）"
+    "店舗の空きは店舗一軒の枠（成長で補正した値）から現在の在庫を引いた値。購買の計画の供給と同じ枠を使う",
+    "補充するのは購買の需要がある商品（既定では食料と日用品）。工業素材を店舗へ流すかは、購買の量の既定値で決める"
   ]
 }
 */
@@ -32,6 +34,7 @@ final class EconomyPulse(
     private val purchases: PurchasePlan,
     private val storeSlotUnits: Long,
     val periodMs: Long,
+    private val growth: BuildingGrowth? = null,
 ) {
     init {
         // 期間は1以上、店舗の枠は0以上
@@ -79,12 +82,22 @@ final class EconomyPulse(
             .filter { it.use == ZoneUse.COMMERCIAL && it.state == BuildingState.OPERATING }
             .sortedBy { it.id.raw }
         val available = factories.sumOf { ledger.stockAt(it.id, good) }
-        val room = stores.sumOf { maxOf(0L, storeSlotUnits - ledger.stockAt(it.id, good)) }
+        val room = stores.sumOf { maxOf(0L, slotOf(it.id) - ledger.stockAt(it.id, good)) }
         val amount = minOf(need, available, room)
         if (amount <= 0L) return
         takeFrom(factories.map { it.id }, good, amount)
         putInto(stores.map { it.id }, good, amount)
     }
+
+    /*
+    {
+      "責務": { "slotOf": "店舗一軒の枠を、成長で補正した値として返す" },
+      "処理": ["成長が無ければ基準値を返す", "成長があれば基準値を補正した値を返す"],
+      "引数": { "building": "店舗の建物ID" },
+      "戻り値": { "slot": "店舗の枠" }
+    }
+    */
+    private fun slotOf(building: BuildingId): Long = growth?.scaled(building, storeSlotUnits) ?: storeSlotUnits
 
     /*
     {
@@ -116,7 +129,7 @@ final class EconomyPulse(
         var left = amount
         for (building in buildings) {
             if (left <= 0L) break
-            val put = minOf(left, maxOf(0L, storeSlotUnits - ledger.stockAt(building, good)))
+            val put = minOf(left, maxOf(0L, slotOf(building) - ledger.stockAt(building, good)))
             if (put > 0L) ledger.deposit(building, good, put)
             left -= put
         }

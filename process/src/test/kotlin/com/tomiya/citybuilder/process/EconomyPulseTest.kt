@@ -7,7 +7,19 @@ import org.junit.jupiter.api.Test
 // 経済の期間が締まるたびに、工業の製造と店舗への補充が時刻から決まる回数だけ行われることを確かめる
 final class EconomyPulseTest {
 
-    // 工業（敷地1）・商業（敷地2）・住宅（敷地3）を建て、時刻を進める都市の部品を作る
+    /*
+    {
+      "責務": { "Fixture": "工業・商業・住宅を建て、経済の期間で動く都市の部品を作る" },
+      "フィールド": {
+        "parts": "都市の部品",
+        "inventory": "在庫の台帳",
+        "lifecycle": "建物の状態",
+        "runner": "時刻を進める役（経済の期間を含む）"
+      },
+      "処理": ["敷地と建物を用意する", "原料を工業に置く", "製造・購買・経済を組み立てる"],
+      "補足": ["住民は四人、原料は一〇個、製品は二個の原料で一個"]
+    }
+    */
     private final class Fixture(storeSlotUnits: Long) {
         val parts = WorldParts.empty(SimulationClock(), GroupRegistry(), EventQueue(), TerrainGrid(30, 20, emptySet()))
         val inventory = InventoryLedger()
@@ -44,13 +56,27 @@ final class EconomyPulseTest {
             runner = WorldStepRunner(parts, NotificationLog(10), null, 1_000L, pulse)
         }
 
-        // 完成のあとに住民を四人入れる（住宅は稼働でなければ住めない）
+    /*
+    {
+      "責務": { "settleResidents": "完成のあとに、住宅へ住民を四人入れる" },
+      "処理": ["住民の番号1から4まで、住宅に入れる"],
+      "副作用": { "lifecycle": "住民の記録が増える" },
+      "エラー": { "IllegalArgumentException": "住宅が稼働でない" }
+    }
+    */
         fun settleResidents() {
             for (i in 1L..4L) lifecycle.assignResident(BuildingId(3L), CitizenId(i))
         }
     }
 
-    // 期間が二つ締まると製造は二回、補充は店舗の枠まで行われることを確認する
+    /*
+    {
+      "責務": { "productionAndRestockRunOncePerSettledPeriod": "期間が締まるたびに製造と補充が一回ずつ行われることを確かめる" },
+      "処理": ["完成まで進め、住民を入れる", "期間ごとに進めて在庫の変化を確かめる"],
+      "エラー": {},
+      "補足": ["完成前の期間では製造も補充もしない"]
+    }
+    */
     @Test
     fun productionAndRestockRunOncePerSettledPeriod() {
         val fixture = Fixture(storeSlotUnits = 4L)
@@ -70,7 +96,30 @@ final class EconomyPulseTest {
         assertEquals(1L, fixture.inventory.stockAt(BuildingId(1L), GoodCategory.DAILY_GOODS))
     }
 
-    // 期間の途中では製造も補充もないことを確認する（期間は締まってから動く）
+    /*
+    {
+      "責務": { "severalPeriodsInOneAdvanceRunEachPeriod": "一度の進行で複数の期間が締まっても、期間の数だけ製造と補充が行われることを確かめる" },
+      "処理": ["完成の時刻まで進めて住民を入れ、三十まで一度に進める", "二期間分の製造と補充の結果を確かめる"],
+      "補足": ["締めは期間ごとに一回ずつ行われる"]
+    }
+    */
+    @Test
+    fun severalPeriodsInOneAdvanceRunEachPeriod() {
+        val fixture = Fixture(storeSlotUnits = 4L)
+        fixture.runner.advanceTo(10L)
+        fixture.settleResidents()
+        fixture.runner.advanceTo(30L)
+        assertEquals(4L, fixture.inventory.stockAt(BuildingId(2L), GoodCategory.DAILY_GOODS))
+        assertEquals(1L, fixture.inventory.stockAt(BuildingId(1L), GoodCategory.DAILY_GOODS))
+    }
+
+    /*
+    {
+      "責務": { "nothingHappensInsideAPeriod": "期間の途中では製造も補充もしないことを確かめる" },
+      "処理": ["期間の途中まで進め、在庫が変わらないことを確かめる"],
+      "補足": ["期間は締まってから動く"]
+    }
+    */
     @Test
     fun nothingHappensInsideAPeriod() {
         val fixture = Fixture(storeSlotUnits = 4L)
@@ -82,7 +131,13 @@ final class EconomyPulseTest {
         assertEquals(10L, fixture.inventory.stockAt(BuildingId(1L), GoodCategory.INDUSTRIAL_MATERIAL))
     }
 
-    // 店舗の枠を超えては補充されず、余った製品は工業に残ることを確認する
+    /*
+    {
+      "責務": { "restockNeverExceedsTheStoreSlot": "店舗の枠を超えて補充されず、余った製品が工業に残ることを確かめる" },
+      "処理": ["枠を二にして一期間進める", "店舗の在庫と工業の在庫を確かめる"],
+      "補足": ["在庫は失われない（残りは工業に残る）"]
+    }
+    */
     @Test
     fun restockNeverExceedsTheStoreSlot() {
         val fixture = Fixture(storeSlotUnits = 2L)
@@ -94,7 +149,13 @@ final class EconomyPulseTest {
         assertEquals(1L, fixture.inventory.stockAt(BuildingId(1L), GoodCategory.DAILY_GOODS))
     }
 
-    // 期間が1未満、店舗の枠が負の設定は拒否されることを確認する
+    /*
+    {
+      "責務": { "invalidPulseSettingsAreRejected": "期間が1未満、店舗の枠が負の設定が拒否されることを確かめる" },
+      "処理": ["期間0と枠-1で生成を試し、例外を確かめる"],
+      "エラー": { "IllegalArgumentException": "期待どおり発生する" }
+    }
+    */
     @Test
     fun invalidPulseSettingsAreRejected() {
         val fixture = Fixture(storeSlotUnits = 2L)
