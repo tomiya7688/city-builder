@@ -138,7 +138,17 @@ final class CityStatisticsView(
     private fun formatCommercialDemand(model: CommercialDemand, good: GoodCategory): String =
         "商業の需要（${goodLabel(good)}）: ${model.bar(good)} / 100（${model.reason(good)}）"
 
-    // 商品の表示名
+    /*
+    {
+      "責務": { "goodLabel": "商品の表示名を返す" },
+      "処理": ["商品ごとの日本語の名前を返す"],
+      "引数": { "good": "表示する商品の区分" },
+      "戻り値": { "String": "商品の表示名" },
+      "副作用": "なし",
+      "エラー": {},
+      "補足": ["商品区分は網羅している（when が全分岐を持つ）"]
+    }
+    */
     private fun goodLabel(good: GoodCategory): String = when (good) {
         GoodCategory.FOOD -> "食料"
         GoodCategory.DAILY_GOODS -> "日用品"
