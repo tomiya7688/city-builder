@@ -1,0 +1,7 @@
+# Gradle / Kotlin のビルド生成物（追跡しない）
+.gradle/
+build/
+.kotlin/
+*.class
+local.properties
+__pycache__/

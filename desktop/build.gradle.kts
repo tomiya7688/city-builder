@@ -1,0 +1,18 @@
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    application
+}
+
+dependencies {
+    implementation(project(":shared-contracts"))
+    implementation(project(":process"))
+    implementation(project(":data"))
+    implementation(project(":ui"))
+    implementation(libs.gdx.backend.lwjgl3)
+    // デスクトップ向けネイティブライブラリ（Linux/Windows/macOS の各OS用を含む）
+    runtimeOnly("com.badlogicgames.gdx:gdx-platform:${libs.versions.gdx.get()}:natives-desktop")
+}
+
+application {
+    mainClass.set("com.tomiya.citybuilder.desktop.MainKt")
+}

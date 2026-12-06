@@ -92,3 +92,55 @@ Process要求 → Data I/O worker → 結果 → Process → UI
 6. 採用した具体的な依存ライブラリとGradle Wrapperのバージョンをlockfile等へ固定し、CIで検証する。
 
 この技術選定は[#67](https://github.com/tomiya7688/city-builder/issues/67)と[#68](https://github.com/tomiya7688/city-builder/issues/68)を通じて実装/検証する。未検証の技術条件を「全OSサポート済み」と記さない。
+
+## 7. 開発環境の構築と検証手順（Issue #67）
+
+> Phase 0 の開発基盤。確認日は 2026-11-28、検証環境は Linux（Ubuntu 24.04 系コンテナ）。Windows / macOS での実行は未確認。
+
+### 7.1 固定した版
+
+| 項目 | 採用版 | 理由 |
+| --- | --- | --- |
+| JDK | Java 21（toolchain で固定） | TECH_STACK §1 の基準 |
+| Gradle | 8.14.3（Wrapper で固定） | ローカルの Gradle と同一 |
+| Kotlin / Kotlin JVM plugin | 2.3.21 | 公開から2週間以上経過した安定版（2.4.x 系は採用しない） |
+| libGDX（core / lwjgl3 backend / natives） | 1.14.2 | Maven Central の最新安定版 |
+| JUnit | 5.13.4 | 安定版 |
+
+版は `gradle/libs.versions.toml` に集約する。
+
+### 7.2 モジュール構成と依存方向
+
+```text
+:shared-contracts  （値・ID。依存なし）
+:process           → :shared-contracts
+:data              → :shared-contracts
+:ui                → :shared-contracts, :process（libGDX に依存）
+:desktop           → 全モジュール（LWJGL3 起動のみ。ゲームルールを持たない）
+```
+
+ルートの `verifyModuleBoundaries` タスクが、上の許可表に無い直接のプロジェクト依存を失敗扱いにする。`:ui` から `:data` への依存を入れると `:ui -> :data は禁止された依存です` で失敗することを確認済み。
+
+### 7.3 コマンド
+
+| 目的 | コマンド |
+| --- | --- |
+| テストと境界検査をまとめて実行 | `./gradlew check` |
+| 境界検査だけ実行 | `./gradlew verifyModuleBoundaries` |
+| デスクトップ起動（画面あり） | `./gradlew :desktop:run` |
+| 起動試験（Linux・画面なし環境） | `CITY_BUILDER_SMOKE_FRAMES=60 xvfb-run -a ./gradlew :desktop:run` |
+
+`CITY_BUILDER_SMOKE_FRAMES` は描画フレーム数の上限。未設定なら終了せず動き続ける。
+
+### 7.4 検証結果（2026-11-28）
+
+- `./gradlew check`: 成功。テスト 9 件（shared-contracts 2 / process 3 / data 3 / ui 1）すべて合格。
+- 境界検査: 正常時は「違反なし」。一時的に `:ui → :data` を入れた場合は失敗することを確認し、元に戻した。
+- 起動試験: Xvfb 上で `:desktop:run` が 60 フレーム描画して終了コード 0。ALSA の警告が出るがサウンドデバイスが無いためで、動作には影響しない。
+
+### 7.5 未検査の範囲
+
+- 境界検査は**モジュール間の直接依存だけ**を見る。関数内の責務、具象継承の禁止、オーバーロード禁止、ネスト制限、final 強制は未自動化（upd-design checker の Kotlin / Java 対応範囲は未確認）。
+- Windows / macOS での描画・起動は未確認。`check`（ビルド・テスト・境界検査・規約検査）の3OS実行は `.github/workflows/build.yml` で定義済み。**2026-12-04 のCIで3OSすべて成功**（run 47261650437、commit 06d35e4、`check` = ビルド・テスト・境界検査・規約検査）。初回は Windows の規約検査が cp1252 の出力で失敗したため修正した（`tools/check_rules.py` の出力をUTF-8に固定）。描画・画面の起動は CI の対象外で、未確認。
+- 規約検査（`checkCodingRules`）は OS により `python` と `python3` を使い分ける。Windows の実行環境で `python3` が無いことに備える。
+- Maven Central が一時的に 429（レート制限）を返すことがあった。並列数を下げて再試行すると通った。CI では再試行を組み込むこと。
