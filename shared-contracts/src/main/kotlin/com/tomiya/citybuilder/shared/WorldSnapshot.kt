@@ -26,6 +26,8 @@ package com.tomiya.citybuilder.shared
     "zoneFlows": "競合領域を占有している流れ（境界）",
     "households": "世帯（ID と住民の一覧）",
     "workplaces": "住民の勤務先（住民ID と建物ID の組）",
+    "stock": "建物ごとの商品の在庫（建物ID・商品名・数量）",
+    "transit": "商品ごとの輸送中の数（商品名・数量）",
     "abandonAfterMs": "空室から放棄までの時間（都市の設定）",
     "treasuryBalance": "都市の資金の残高"
   },
@@ -56,8 +58,20 @@ final data class WorldSnapshot(
     val zoneFlows: List<ZoneFlowRecord>,
     val households: List<HouseholdRecord>,
     val workplaces: List<WorkplaceRecord>,
+    val stock: List<StockRecord>,
+    val transit: List<TransitRecord>,
     val abandonAfterMs: Long,
     val treasuryBalance: Long,
+    val waiting: List<WaitRecord> = emptyList(),
+    val trafficPlacements: List<PlacementRecord> = emptyList(),
+    val trafficOccupancy: List<OccupancyRecord> = emptyList(),
+    val trafficFlows: List<ZoneFlowRecord> = emptyList(),
+    val trafficEntered: List<EnteredRecord> = emptyList(),
+    val enrolled: List<EnrolledRecord> = emptyList(),
+    val education: List<EducationRecord> = emptyList(),
+    val growth: List<GrowthRecord> = emptyList(),
+    val reassignKnown: List<KnownWorkerRecord> = emptyList(),
+    val seeking: List<SeekingRecord> = emptyList(),
 )
 
 /*
@@ -215,3 +229,105 @@ final data class HouseholdRecord(val id: Long, val members: List<Long>)
 }
 */
 final data class WorkplaceRecord(val citizen: Long, val building: Long)
+
+/*
+{
+  "責務": { "StockRecord": "建物一つの商品の在庫を表す" },
+  "フィールド": { "building": "建物ID", "good": "商品の名前（GoodCategory の名前）", "amount": "在庫の数" }
+}
+*/
+final data class StockRecord(val building: Long, val good: String, val amount: Long)
+
+/*
+{
+  "責務": { "TransitRecord": "商品一つの輸送中の数を表す" },
+  "フィールド": { "good": "商品の名前（GoodCategory の名前）", "amount": "輸送中の数" }
+}
+*/
+final data class TransitRecord(val good: String, val amount: Long)
+
+/*
+{
+  "責務": { "WaitRecord": "待機列の一人分を保存用に表す" },
+  "フィールド": {
+    "segment": "待つ列の区間ID",
+    "entity": "待つ個体ID",
+    "target": "待ち先の区間ID",
+    "sinceMs": "待ち始めた論理時刻",
+    "headSinceMs": "列の先頭が最後に進んだ論理時刻"
+  }
+}
+*/
+final data class WaitRecord(val segment: Long, val entity: Long, val target: Long, val sinceMs: Long, val headSinceMs: Long)
+
+/*
+{
+  "責務": { "PlacementRecord": "交通の世界の個体の所属を保存用に表す" },
+  "フィールド": { "entity": "個体ID", "segment": "所属区間", "state": "移動の状態（MoveStateの序数）", "revision": "所属の版" }
+}
+*/
+final data class PlacementRecord(val entity: Long, val segment: Long, val state: Int, val revision: Long)
+
+/*
+{
+  "責務": { "EnteredRecord": "個体が今の区間に入った時の競合領域を保存用に表す" },
+  "フィールド": { "entity": "個体ID", "zone": "競合領域（無ければ-1）" }
+}
+*/
+final data class EnteredRecord(val entity: Long, val zone: Long)
+
+/*
+{
+  "責務": { "EnrolledRecord": "在学中の住民を保存用に表す（版8）" },
+  "フィールド": {
+    "citizen": "住民ID",
+    "sinceMs": "在学に入った時刻（ミリ秒）",
+    "higher": "高等教育まで行くか（1: はい、0: 基礎まで）"
+  }
+}
+*/
+final data class EnrolledRecord(val citizen: Long, val sinceMs: Long, val higher: Int)
+
+/*
+{
+  "責務": { "EducationRecord": "卒業した住民の教育の段階を保存用に表す（版7）" },
+  "フィールド": {
+    "citizen": "住民ID",
+    "level": "教育の段階の序数（0: 未就学、1: 基礎、2: 高等）"
+  }
+}
+*/
+final data class EducationRecord(val citizen: Long, val level: Int)
+
+/*
+{
+  "責務": { "GrowthRecord": "建物の成長（レベルと条件の回数）を保存用に表す（版9）" },
+  "フィールド": {
+    "building": "建物ID",
+    "level": "レベル（1 以上）",
+    "streak": "条件が続けて満たされた回数（0 以上）"
+  }
+}
+*/
+final data class GrowthRecord(val building: Long, val level: Int, val streak: Int)
+
+/*
+{
+  "責務": { "KnownWorkerRecord": "再配属の前回の同期時点の勤務者を保存の一行にする（失職の差分の基準）" },
+  "フィールド": {
+    "citizen": "住民ID",
+    "building": "前回の同期時点の勤務先の建物ID"
+  },
+  "補足": ["保存の行は住民IDの昇順"]
+}
+*/
+final data class KnownWorkerRecord(val citizen: Long, val building: Long)
+
+/*
+{
+  "責務": { "SeekingRecord": "勤務先を失い求職中の住民を保存の一行にする" },
+  "フィールド": { "citizen": "住民ID" },
+  "補足": ["保存の行は住民IDの昇順"]
+}
+*/
+final data class SeekingRecord(val citizen: Long)

@@ -1,6 +1,16 @@
 package com.tomiya.citybuilder.data
 
+import com.tomiya.citybuilder.shared.EnrolledRecord
+import com.tomiya.citybuilder.shared.EducationRecord
+import com.tomiya.citybuilder.shared.GrowthRecord
+import com.tomiya.citybuilder.shared.KnownWorkerRecord
+import com.tomiya.citybuilder.shared.SeekingRecord
 import com.tomiya.citybuilder.shared.ArrivalRecord
+import com.tomiya.citybuilder.shared.StockRecord
+import com.tomiya.citybuilder.shared.TransitRecord
+import com.tomiya.citybuilder.shared.WaitRecord
+import com.tomiya.citybuilder.shared.EnteredRecord
+import com.tomiya.citybuilder.shared.PlacementRecord
 import com.tomiya.citybuilder.shared.BuildingRecord
 import com.tomiya.citybuilder.shared.CellRecord
 import com.tomiya.citybuilder.shared.EntityRecord
@@ -17,9 +27,9 @@ import java.util.zip.CRC32
 
 /*
 {
-  "責務": { "WorldSnapshotCodec": "都市の保存値をテキストの保存形式（版3）へ変換し、読み戻して形式を検査する" },
+  "責務": { "WorldSnapshotCodec": "都市の保存値をテキストの保存形式（版5）へ変換し、読み戻して形式を検査する" },
   "フィールド": {
-    "FORMAT_VERSION": "この形式の版番号（3）",
+    "FORMAT_VERSION": "この形式の版番号（6）",
     "MAGIC": "ファイル先頭の識別語"
   },
   "処理": [
@@ -67,6 +77,18 @@ final class WorldSnapshotCodec {
         snapshot.zoneFlows.forEach { out.append("FLOW ${it.zone} ${it.boundary}\n") }
         snapshot.households.forEach { out.append("HOUSEHOLD ${it.id} ${listText(it.members)}\n") }
         snapshot.workplaces.forEach { out.append("WORKPLACE ${it.citizen} ${it.building}\n") }
+        snapshot.stock.forEach { out.append("STOCK ${it.building} ${it.good} ${it.amount}\n") }
+        snapshot.transit.forEach { out.append("TRANSIT ${it.good} ${it.amount}\n") }
+        snapshot.waiting.forEach { out.append("WAIT ${it.segment} ${it.entity} ${it.target} ${it.sinceMs} ${it.headSinceMs}\n") }
+        snapshot.trafficPlacements.forEach { out.append("TPLACE ${it.entity} ${it.segment} ${it.state} ${it.revision}\n") }
+        snapshot.trafficOccupancy.forEach { out.append("TOCC ${it.segment} ${it.zone} ${it.count}\n") }
+        snapshot.trafficFlows.forEach { out.append("TFLOW ${it.zone} ${it.boundary}\n") }
+        snapshot.trafficEntered.forEach { out.append("TENTER ${it.entity} ${it.zone}\n") }
+        snapshot.enrolled.forEach { out.append("ENROLLED ${it.citizen} ${it.sinceMs} ${it.higher}\n") }
+        snapshot.education.forEach { out.append("EDUCATED ${it.citizen} ${it.level}\n") }
+        snapshot.growth.forEach { out.append("GROWTH ${it.building} ${it.level} ${it.streak}\n") }
+        snapshot.reassignKnown.forEach { out.append("KNOWN ${it.citizen} ${it.building}\n") }
+        snapshot.seeking.forEach { out.append("SEEKING ${it.citizen}\n") }
         out.append("ABANDON_AFTER ${snapshot.abandonAfterMs}\n")
         out.append("TREASURY ${snapshot.treasuryBalance}\n")
         out.append("END\n")
@@ -192,9 +214,29 @@ final class WorldSnapshotCodec {
         private val flows = mutableListOf<ZoneFlowRecord>()
         private val households = mutableListOf<HouseholdRecord>()
         private val workplaces = mutableListOf<WorkplaceRecord>()
+        private val stock = mutableListOf<StockRecord>()
+        private val transit = mutableListOf<TransitRecord>()
+        private val waiting = mutableListOf<WaitRecord>()
+        private val trafficPlacements = mutableListOf<PlacementRecord>()
+        private val trafficOccupancy = mutableListOf<OccupancyRecord>()
+        private val trafficFlows = mutableListOf<ZoneFlowRecord>()
+        private val trafficEntered = mutableListOf<EnteredRecord>()
+        private val enrolled = mutableListOf<EnrolledRecord>()
+        private val education = mutableListOf<EducationRecord>()
+        private val growth = mutableListOf<GrowthRecord>()
+        private val reassignKnown = mutableListOf<KnownWorkerRecord>()
+        private val seeking = mutableListOf<SeekingRecord>()
         private var abandonAfter: Long? = null
         private var treasury: Long? = null
 
+        /*
+        {
+          "責務": { "read": "テキストの行を順に読み、保存の値に戻す（版・CRCと項目の重複を検査する）" },
+          "処理": ["行を項目の種類で振り分ける", "終わりの行とCRCを確かめる", "保存の値に組み立てる"],
+          "戻り値": { "snapshot": "読み戻した保存の値" },
+          "エラー": { "IllegalArgumentException": "版違い、CRC不一致、項目の重複、形式違反" }
+        }
+        */
         fun read(): WorldSnapshot {
             lines.forEach { line -> readLine(line.split(" ")) }
             require(lines.isNotEmpty() && ended && lines.last() == "END") { "終端がありません" }
@@ -223,6 +265,18 @@ final class WorldSnapshotCodec {
                 zoneFlows = flows,
                 households = households,
                 workplaces = workplaces,
+                stock = stock,
+                transit = transit,
+                waiting = waiting,
+                trafficPlacements = trafficPlacements,
+                trafficOccupancy = trafficOccupancy,
+                trafficFlows = trafficFlows,
+                trafficEntered = trafficEntered,
+                enrolled = enrolled,
+                education = education,
+                growth = growth,
+                reassignKnown = reassignKnown,
+                seeking = seeking,
                 abandonAfterMs = abandonAfter!!,
                 treasuryBalance = treasury!!,
             )
@@ -251,7 +305,14 @@ final class WorldSnapshotCodec {
             last = if (p[1] == "NONE") null else eventOf(p.drop(1))
         }
 
-        // 複数の行になる項目を読む
+        /*
+        {
+          "責務": { "readRecord": "複数の行になる項目を一行ずつ保存の値へ加える" },
+          "処理": ["項目の種類に応じた行の形式を検査する", "保存の値の列へ加える"],
+          "引数": { "p": "分解済みの行の項目" },
+          "エラー": { "IllegalArgumentException": "項目数が違う、数値が不正、未知の行" }
+        }
+        */
         private fun readRecord(p: List<String>) {
             when (p[0]) {
                 "ENTITY" -> entities.add(EntityRecord(p[1].toLong(), p[2].toLong(), p[3].toLong(), p[4].toLong()))
@@ -272,6 +333,18 @@ final class WorldSnapshotCodec {
                 "FLOW" -> flows.add(ZoneFlowRecord(p[1].toLong(), p[2].toLong()))
                 "HOUSEHOLD" -> households.add(HouseholdRecord(p[1].toLong(), parseList(p[2])))
                 "WORKPLACE" -> workplaces.add(WorkplaceRecord(p[1].toLong(), p[2].toLong()))
+                "STOCK" -> stock.add(StockRecord(p[1].toLong(), p[2], p[3].toLong()))
+                "TRANSIT" -> transit.add(TransitRecord(p[1], p[2].toLong()))
+                "TPLACE" -> trafficPlacements.add(PlacementRecord(p[1].toLong(), p[2].toLong(), p[3].toInt(), p[4].toLong()))
+                "TOCC" -> trafficOccupancy.add(OccupancyRecord(p[1].toLong(), p[2].toLong(), p[3].toInt()))
+                "TFLOW" -> trafficFlows.add(ZoneFlowRecord(p[1].toLong(), p[2].toLong()))
+                "TENTER" -> trafficEntered.add(EnteredRecord(p[1].toLong(), p[2].toLong()))
+                "ENROLLED" -> enrolled.add(EnrolledRecord(p[1].toLong(), p[2].toLong(), p[3].toInt()))
+                "EDUCATED" -> education.add(EducationRecord(p[1].toLong(), p[2].toInt()))
+                "GROWTH" -> growth.add(GrowthRecord(p[1].toLong(), p[2].toInt(), p[3].toInt()))
+                "KNOWN" -> reassignKnown.add(KnownWorkerRecord(p[1].toLong(), p[2].toLong()))
+                "SEEKING" -> seeking.add(SeekingRecord(p[1].toLong()))
+                "WAIT" -> waiting.add(WaitRecord(p[1].toLong(), p[2].toLong(), p[3].toLong(), p[4].toLong(), p[5].toLong()))
                 else -> throw IllegalArgumentException("未知の行です: ${p[0]}")
             }
         }
@@ -290,7 +363,7 @@ final class WorldSnapshotCodec {
 
     companion object {
         // この形式の版番号。形式を変えたら上げる
-        const val FORMAT_VERSION = 3
+        const val FORMAT_VERSION = 10
         // ファイル先頭の識別語
         const val MAGIC = "CBSAVE"
 
@@ -298,7 +371,7 @@ final class WorldSnapshotCodec {
         private val FIELDS = mapOf(
             "TICK" to 2, "NEXT" to 2, "INSTANT" to 2, "TERRAIN" to 3, "ENTITY" to 5, "WATER" to 3,
             "ROAD_H" to 3, "ROAD_V" to 3, "PLOT" to 6, "ZONE" to 3, "BUILDING" to 9, "ABANDON_AFTER" to 2, "TREASURY" to 2, "USED" to 2,
-            "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "WORKPLACE" to 3, "END" to 1,
+            "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "WORKPLACE" to 3, "STOCK" to 4, "TRANSIT" to 3, "WAIT" to 6, "TPLACE" to 5, "TOCC" to 4, "TFLOW" to 3, "TENTER" to 3, "ENROLLED" to 4, "EDUCATED" to 3, "GROWTH" to 4, "KNOWN" to 3, "SEEKING" to 2, "END" to 1,
         )
 
         /*

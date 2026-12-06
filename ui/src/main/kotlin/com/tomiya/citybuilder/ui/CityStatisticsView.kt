@@ -152,6 +152,9 @@ final class CityStatisticsView(
     private fun goodLabel(good: GoodCategory): String = when (good) {
         GoodCategory.FOOD -> "食料"
         GoodCategory.DAILY_GOODS -> "日用品"
+        GoodCategory.BUILDING_MATERIAL -> "建材"
+        GoodCategory.FUEL -> "燃料"
+        GoodCategory.INDUSTRIAL_MATERIAL -> "工業素材"
     }
 
     // 用途の表示名

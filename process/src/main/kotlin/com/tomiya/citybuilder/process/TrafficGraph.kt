@@ -40,6 +40,15 @@ final class TrafficGraph private constructor(
 
     /*
     {
+      "責務": { "segmentIds": "グラフにある区間IDの集合を返す" },
+      "処理": ["区間の表のキーを複製して返す"],
+      "戻り値": { "ids": "区間IDの集合" }
+    }
+    */
+    fun segmentIds(): Set<SegmentId> = segments.keys.toSet()
+
+    /*
+    {
       "責務": { "boundary": "境界IDから境界を返す（保存からの復元に使う）" },
       "処理": ["境界の表から引く"],
       "引数": { "id": "境界ID" },

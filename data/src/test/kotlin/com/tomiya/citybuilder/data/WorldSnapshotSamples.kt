@@ -1,16 +1,26 @@
 package com.tomiya.citybuilder.data
 
 import com.tomiya.citybuilder.shared.ArrivalRecord
+import com.tomiya.citybuilder.shared.StockRecord
+import com.tomiya.citybuilder.shared.WaitRecord
+import com.tomiya.citybuilder.shared.PlacementRecord
+import com.tomiya.citybuilder.shared.OccupancyRecord
+import com.tomiya.citybuilder.shared.ZoneFlowRecord
+import com.tomiya.citybuilder.shared.EnteredRecord
+import com.tomiya.citybuilder.shared.EnrolledRecord
+import com.tomiya.citybuilder.shared.EducationRecord
+import com.tomiya.citybuilder.shared.GrowthRecord
+import com.tomiya.citybuilder.shared.KnownWorkerRecord
+import com.tomiya.citybuilder.shared.SeekingRecord
+import com.tomiya.citybuilder.shared.TransitRecord
 import com.tomiya.citybuilder.shared.BuildingRecord
 import com.tomiya.citybuilder.shared.CellRecord
 import com.tomiya.citybuilder.shared.EntityRecord
 import com.tomiya.citybuilder.shared.EventRecord
 import com.tomiya.citybuilder.shared.HouseholdRecord
-import com.tomiya.citybuilder.shared.OccupancyRecord
 import com.tomiya.citybuilder.shared.PlotRecord
 import com.tomiya.citybuilder.shared.RouteRecord
 import com.tomiya.citybuilder.shared.WorldSnapshot
-import com.tomiya.citybuilder.shared.ZoneFlowRecord
 import com.tomiya.citybuilder.shared.WorkplaceRecord
 import com.tomiya.citybuilder.shared.ZoneRecord
 
@@ -51,6 +61,18 @@ object WorldSnapshotSamples {
         zoneFlows = listOf(ZoneFlowRecord(1L, 1L)),
         households = listOf(HouseholdRecord(1L, listOf(7L, 8L)), HouseholdRecord(2L, emptyList())),
         workplaces = listOf(WorkplaceRecord(7L, 1L)),
+        stock = listOf(StockRecord(1L, "FOOD", 4L)),
+        transit = listOf(TransitRecord("DAILY_GOODS", 2L)),
+        waiting = listOf(WaitRecord(1L, 7L, 2L, 100L, 100L), WaitRecord(1L, 8L, 2L, 150L, 100L)),
+        trafficPlacements = listOf(PlacementRecord(7L, 1L, 1, 3L), PlacementRecord(9L, 2L, 0, 0L)),
+        trafficOccupancy = listOf(OccupancyRecord(2L, -1L, 1)),
+        trafficFlows = listOf(ZoneFlowRecord(4L, 10L)),
+        trafficEntered = listOf(EnteredRecord(9L, 4L)),
+        enrolled = listOf(EnrolledRecord(11L, 500L, 1)),
+        education = listOf(EducationRecord(12L, 2)),
+        growth = listOf(GrowthRecord(13L, 2, 1)),
+        reassignKnown = listOf(KnownWorkerRecord(14L, 1L)),
+        seeking = listOf(SeekingRecord(15L)),
         abandonAfterMs = 86_400_000L,
         treasuryBalance = 900L,
     )

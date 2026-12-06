@@ -1,6 +1,16 @@
 package com.tomiya.citybuilder.process
 
 import com.tomiya.citybuilder.shared.ArrivalRecord
+import com.tomiya.citybuilder.shared.EducationRecord
+import com.tomiya.citybuilder.shared.GrowthRecord
+import com.tomiya.citybuilder.shared.KnownWorkerRecord
+import com.tomiya.citybuilder.shared.SeekingRecord
+import com.tomiya.citybuilder.shared.EnrolledRecord
+import com.tomiya.citybuilder.shared.StockRecord
+import com.tomiya.citybuilder.shared.TransitRecord
+import com.tomiya.citybuilder.shared.WaitRecord
+import com.tomiya.citybuilder.shared.EnteredRecord
+import com.tomiya.citybuilder.shared.PlacementRecord
 import com.tomiya.citybuilder.shared.BuildingRecord
 import com.tomiya.citybuilder.shared.CellRecord
 import com.tomiya.citybuilder.shared.EntityId
@@ -37,13 +47,26 @@ final class WorldSnapshotter {
     /*
     {
       "責務": { "capture": "都市の正規状態を保存用の値へ書き出す。状態は変えない" },
-      "処理": ["個体・イベント・地形・配置・用途・建物・到達予約・経路・占有を書き出す"],
-      "引数": { "parts": "都市の部品", "employment": "勤務先の登録（無ければ勤務者は保存しない）" },
+      "処理": ["個体・イベント・地形・配置・用途・建物・到達予約・経路・占有・在庫・待機列を書き出す"],
+      "引数": { "parts": "都市の部品", "employment": "勤務先の登録（無ければ勤務者は保存しない）", "inventory": "在庫の台帳（無ければ在庫は保存しない）", "waiting": "待機列の台帳（無ければ待機列は保存しない）" },
       "戻り値": { "snapshot": "保存用の値" },
       "エラー": { "IllegalArgumentException": "保存できない内容のイベントがある" }
     }
     */
-    fun capture(parts: WorldParts, employment: EmploymentRegistry? = null): WorldSnapshot {
+    fun capture(
+        parts: WorldParts,
+        employment: EmploymentRegistry? = null,
+        inventory: InventoryLedger? = null,
+        waiting: WaitingLedger? = null,
+        traffic: TrafficWorld? = null,
+        education: EducationLedger? = null,
+        growth: BuildingGrowth? = null,
+        reassignment: WorkplaceReassignment? = null,
+    ): WorldSnapshot {
+        val trafficState = traffic?.state()
+        val reassignState = reassignment?.exportState()
+        val educationState = education?.exportState()
+        val growthState = growth?.exportState()
         val state = parts.queue.exportState()
         val layout = parts.layout.exportLayout()
         val terrain = parts.layout.terrainGrid()
@@ -94,8 +117,33 @@ final class WorldSnapshotter {
             workplaces = (employment?.exportWorkplaces() ?: emptyMap()).entries.sortedBy { it.key.raw }.map { (citizen, building) ->
                 WorkplaceRecord(citizen.raw, building.raw)
             },
+            stock = (inventory?.exportStock() ?: emptyMap()).entries
+                .sortedWith(compareBy({ it.key.first.raw }, { it.key.second.ordinal }))
+                .map { (key, amount) -> StockRecord(key.first.raw, key.second.name, amount) },
+            transit = (inventory?.exportTransit() ?: emptyMap()).entries
+                .sortedBy { it.key.ordinal }
+                .map { (good, amount) -> TransitRecord(good.name, amount) },
+            enrolled = (educationState?.first ?: emptyList()).map { EnrolledRecord(it.citizen.raw, it.sinceMs, if (it.higher) 1 else 0) },
+            education = (educationState?.second ?: emptyMap()).entries.sortedBy { it.key.raw }.map { (citizen, level) ->
+                EducationRecord(citizen.raw, level.ordinal)
+            },
+            growth = growthRecords(growthState),
+            reassignKnown = (reassignState?.first ?: emptyMap()).entries.sortedBy { it.key.raw }
+                .map { (citizen, building) -> KnownWorkerRecord(citizen.raw, building.raw) },
+            seeking = (reassignState?.second ?: emptySet()).sortedBy { it.raw }.map { SeekingRecord(it.raw) },
             abandonAfterMs = parts.lifecycle.abandonAfter(),
             treasuryBalance = parts.treasury.balance(),
+            waiting = (trafficState?.waiters ?: waiting?.exportWaiters() ?: emptyList()).map {
+                WaitRecord(it.segment.raw, it.id.raw, it.target.raw, it.sinceMs, it.headSinceMs)
+            },
+            trafficPlacements = (trafficState?.placements ?: emptyMap()).entries.sortedBy { it.key.raw }.map { (id, p) ->
+                PlacementRecord(id.raw, p.segment.raw, p.state.ordinal, p.revision)
+            },
+            trafficOccupancy = (trafficState?.occupancy ?: emptyMap()).entries
+                .sortedWith(compareBy({ it.key.first.raw }, { it.key.second?.raw ?: -1L }))
+                .map { (key, count) -> OccupancyRecord(key.first.raw, key.second?.raw ?: -1L, count) },
+            trafficFlows = (trafficState?.flows ?: emptyMap()).entries.sortedBy { it.key.raw }.map { ZoneFlowRecord(it.key.raw, it.value.raw) },
+            trafficEntered = (trafficState?.entered ?: emptyMap()).entries.sortedBy { it.key.raw }.map { EnteredRecord(it.key.raw, it.value?.raw ?: -1L) },
         )
     }
 
@@ -198,6 +246,148 @@ final class WorldSnapshotter {
       "エラー": { "IllegalArgumentException": "勤務先が稼働中の非住宅でない、雇用の空きを超える、住民が二度現れる" }
     }
     */
+    fun restoreEducation(snapshot: WorldSnapshot, schoolSeats: Long): EducationLedger {
+        // 在学の行と段階の行は別々に検査し、重なりは台帳が拒否する
+        val ledger = EducationLedger(schoolSeats)
+        val levels = snapshot.education.associate { e ->
+            CitizenId(e.citizen) to (EducationLevel.entries.getOrNull(e.level)
+                ?: throw IllegalArgumentException("未知の教育の段階です: ${e.level}"))
+        }
+        require(levels.size == snapshot.education.size) { "教育の段階の行が重複しています" }
+        val entries = snapshot.enrolled.map { e ->
+            EducationLedger.EnrollmentEntry(CitizenId(e.citizen), e.sinceMs, parseFlag(e.higher))
+        }
+        ledger.restoreState(entries, levels)
+        return ledger
+    }
+
+    /*
+    {
+      "責務": { "growthRecords": "建物の成長の写しを、保存の行（建物IDの昇順）に変える" },
+      "処理": ["レベルと回数の両方に現れる建物を集める", "建物IDの昇順に、レベル（無ければ1）と回数（無ければ0）を書く"],
+      "引数": { "state": "成長の写し（無ければ空）" },
+      "戻り値": { "records": "保存の行" },
+      "副作用": {}
+    }
+    */
+    private fun growthRecords(state: Pair<Map<BuildingId, Int>, Map<BuildingId, Int>>?): List<GrowthRecord> {
+        if (state == null) return emptyList()
+        val ids = (state.first.keys + state.second.keys).sortedBy { it.raw }
+        return ids.map { id -> GrowthRecord(id.raw, state.first[id] ?: 1, state.second[id] ?: 0) }
+    }
+
+    /*
+    {
+      "責務": { "restoreGrowth": "保存された建物の成長を、空の成長へ戻す" },
+      "処理": ["保存の行をレベルと回数の写しに分ける", "成長の台帳へ戻す（検査は台帳が行う）"],
+      "引数": { "snapshot": "保存された状態", "growth": "戻す先の空の成長" },
+      "戻り値": { "growth": "戻した成長" },
+      "エラー": { "IllegalArgumentException": "レベル・回数が範囲外、存在しない建物、成長が空でない" }
+    }
+    */
+    fun restoreGrowth(snapshot: WorldSnapshot, growth: BuildingGrowth): BuildingGrowth {
+        val levels = snapshot.growth.associate { BuildingId(it.building) to it.level }
+        val streaks = snapshot.growth.associate { BuildingId(it.building) to it.streak }
+        require(levels.size == snapshot.growth.size) { "成長の行が重複しています" }
+        growth.restoreState(levels, streaks)
+        return growth
+    }
+
+    /*
+    {
+      "責務": { "restoreReassignment": "保存された再配属の状態（前回の勤務者と求職中）を作り直す" },
+      "処理": ["行の住民IDが重複していないか確かめる", "空の再配属を作り、状態を戻す（検査は再配属が行う）"],
+      "引数": {
+        "snapshot": "保存された状態",
+        "employment": "復元済みの勤務先の登録（参照のみ）",
+        "lifecycle": "建物の状態（参照のみ）"
+      },
+      "戻り値": { "reassignment": "戻した再配属" },
+      "副作用": {},
+      "エラー": { "IllegalArgumentException": "住民IDが重複、または求職中の住民が前回の勤務者にもいる" }
+    }
+    */
+    fun restoreReassignment(
+        snapshot: WorldSnapshot,
+        employment: EmploymentRegistry,
+        lifecycle: BuildingLifecycle,
+    ): WorkplaceReassignment {
+        require(snapshot.reassignKnown.map { it.citizen }.toSet().size == snapshot.reassignKnown.size) { "前回の勤務者が重複しています" }
+        require(snapshot.seeking.map { it.citizen }.toSet().size == snapshot.seeking.size) { "求職中の住民が重複しています" }
+        val reassignment = WorkplaceReassignment(employment, lifecycle)
+        reassignment.restoreState(
+            snapshot.reassignKnown.associate { CitizenId(it.citizen) to BuildingId(it.building) },
+            snapshot.seeking.map { CitizenId(it.citizen) }.toSet(),
+        )
+        return reassignment
+    }
+
+    /*
+    {
+      "責務": { "parseFlag": "保存の 0/1 を真偽に戻す" },
+      "引数": { "value": "0 または 1" },
+      "戻り値": { "flag": "真偽" },
+      "エラー": { "IllegalArgumentException": "0 でも 1 でもない" }
+    }
+    */
+    private fun parseFlag(value: Int): Boolean = when (value) {
+        0 -> false
+        1 -> true
+        else -> throw IllegalArgumentException("真偽の値が不正です: $value")
+    }
+
+    fun restoreInventory(snapshot: WorldSnapshot): InventoryLedger {
+        require(snapshot.stock.map { it.building to it.good }.toSet().size == snapshot.stock.size) { "在庫の組が重複しています" }
+        require(snapshot.transit.map { it.good }.toSet().size == snapshot.transit.size) { "輸送中の商品が重複しています" }
+        val ledger = InventoryLedger()
+        snapshot.stock.forEach { ledger.deposit(BuildingId(it.building), goodOf(it.good), it.amount) }
+        snapshot.transit.forEach { ledger.restoreTransit(goodOf(it.good), it.amount) }
+        return ledger
+    }
+
+    /*
+    {
+      "責務": { "restoreWaiting": "保存された待機列を、空の待機台帳へ戻す" },
+      "処理": ["保存の行を待機列の行に写す", "台帳へ列の順に戻す（検査は台帳が行う）"],
+      "引数": { "snapshot": "保存された状態", "graph": "区間の存在を検査する交通グラフ" },
+      "戻り値": { "waiting": "復元した待機列の台帳" },
+      "エラー": { "IllegalArgumentException": "未知の区間・待ち先、個体の二重、停止時刻の不一致" }
+    }
+    */
+    fun restoreWaiting(snapshot: WorldSnapshot, graph: TrafficGraph): WaitingLedger {
+        val ledger = WaitingLedger(graph)
+        ledger.restoreWaiters(snapshot.waiting.map {
+            WaitingLedger.WaitingEntry(SegmentId(it.segment), EntityId(it.entity), SegmentId(it.target), it.sinceMs, it.headSinceMs)
+        })
+        return ledger
+    }
+
+    /*
+    {
+      "責務": { "restoreTraffic": "保存された交通の世界の状態から、交通の世界を作り直す" },
+      "処理": ["保存の行を交通の世界の状態に写す", "空の交通の世界へ戻す（検査は交通の世界が行う）"],
+      "引数": { "snapshot": "保存された状態", "graph": "区間の存在を検査する交通グラフ" },
+      "戻り値": { "traffic": "復元した交通の世界" },
+      "エラー": { "IllegalArgumentException": "保存の内容が交通の世界の検査に合わない" }
+    }
+    */
+    fun restoreTraffic(snapshot: WorldSnapshot, graph: TrafficGraph): TrafficWorld {
+        val placements = snapshot.trafficPlacements.associate { p ->
+            EntityId(p.entity) to EntityPlacement(SegmentId(p.segment), MoveState.entries.getOrNull(p.state) ?: throw IllegalArgumentException("未知の移動の状態です: ${p.state}"), p.revision)
+        }
+        val state = TrafficState(
+            placements = placements,
+            occupancy = snapshot.trafficOccupancy.associate { o -> (SegmentId(o.segment) to zoneOrNull(o.zone)) to o.count },
+            flows = snapshot.trafficFlows.associate { f -> ConflictZoneId(f.zone) to BoundaryId(f.boundary) },
+            waiters = snapshot.waiting.map { WaitingLedger.WaitingEntry(SegmentId(it.segment), EntityId(it.entity), SegmentId(it.target), it.sinceMs, it.headSinceMs) },
+            entered = snapshot.trafficEntered.associate { e -> EntityId(e.entity) to zoneOrNull(e.zone) },
+        )
+        return TrafficWorld(graph).also { it.load(state) }
+    }
+
+    private fun goodOf(name: String): GoodCategory =
+        GoodCategory.entries.firstOrNull { it.name == name } ?: throw IllegalArgumentException("未知の商品です: $name")
+
     fun restoreEmployment(snapshot: WorldSnapshot, parts: WorldParts, jobsPerBuilding: Int): EmploymentRegistry {
         require(snapshot.workplaces.map { it.citizen }.toSet().size == snapshot.workplaces.size) { "勤務者が重複しています" }
         val employment = EmploymentRegistry(parts.lifecycle, jobsPerBuilding)
@@ -227,7 +417,7 @@ final class WorldSnapshotter {
 
     /*
     {
-      "責務": { "checkBuildingCompletions": "建設中の建物に、対応する完成予定がイベントにあるか確かめる" },
+      "責務": { "checkBuildingCompletions": "建設中・改修中の建物に、対応する完了予定がイベントにあるか確かめる" },
       "処理": ["建設中の建物ごとに、建物IDと完成時刻が一致するイベントを探す"],
       "引数": { "snapshot": "保存値", "lifecycle": "復元した建物" },
       "エラー": { "IllegalArgumentException": "完成予定のイベントが無い" }
@@ -236,14 +426,15 @@ final class WorldSnapshotter {
     private fun checkBuildingCompletions(snapshot: WorldSnapshot, lifecycle: BuildingLifecycle) {
         val completions = snapshot.events.filter { it.payloadKind == KIND_BUILDING }.map { it.payload to it.scheduledAtMs }.toSet()
         for (building in lifecycle.exportBuildings()) {
-            if (building.state == BuildingState.UNDER_CONSTRUCTION) {
+            if (building.state == BuildingState.UNDER_CONSTRUCTION || building.state == BuildingState.RENOVATING) {
                 require((building.id.raw to building.endsAtMs) in completions) {
                     "建設中の建物に完成予定がありません: ${building.id.raw}"
                 }
             }
         }
         // 逆向き: 完成予定のイベントは、建設中の建物に対応していなければならない
-        val constructing = lifecycle.exportBuildings().filter { it.state == BuildingState.UNDER_CONSTRUCTION }
+        val constructing = lifecycle.exportBuildings()
+            .filter { it.state == BuildingState.UNDER_CONSTRUCTION || it.state == BuildingState.RENOVATING }
             .map { it.id.raw to it.endsAtMs }.toSet()
         require(completions == constructing) { "完成予定のイベントが建設中の建物と一致しません" }
     }
