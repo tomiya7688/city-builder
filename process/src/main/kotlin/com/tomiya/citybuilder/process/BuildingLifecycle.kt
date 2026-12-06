@@ -61,7 +61,7 @@ final class BuildingLifecycle(
         "capacity": "住める人数の上限（住宅は1以上、他は0以上）"
       },
       "副作用": { "buildings": "建設中の建物を追加する", "everUsed": "IDを使用済みにする", "queue": "完成予定を追加する" },
-      "エラー": { "IllegalArgumentException": "上の検査のいずれかに失敗する（何も変えない）" }
+      "エラー": { "IllegalArgumentException": "上の検査のいずれかに失敗する（開始の時刻が現在時刻より前を含む。何も変えない）" }
     }
     */
     fun start(id: BuildingId, plot: PlotId, use: ZoneUse, nowMs: Long, durationMs: Long, capacity: Int) {
@@ -72,6 +72,8 @@ final class BuildingLifecycle(
         require(zoning.zoneOf(plot) == use) { "用途が敷地の指定と一致しません" }
         require(buildings.values.none { it.plot == plot }) { "その敷地には既に建物があります" }
         require(durationMs >= 1) { "建設時間は 1 以上である必要があります: $durationMs" }
+        // 過去の時刻に完成を予約すると、時計を進める時に逆行して失敗するため拒否する
+        require(nowMs >= clock.tick) { "建設は現在時刻より前から始められません: ${clock.tick} > $nowMs" }
         val endsAt = nowMs + durationMs
         queue.schedule(endsAt, 0, EventPhase.CONDITION, id)
         everUsed.add(id)
