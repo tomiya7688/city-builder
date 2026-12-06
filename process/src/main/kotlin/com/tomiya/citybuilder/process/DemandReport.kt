@@ -44,5 +44,5 @@ final class DemandReport(
     }
     */
     fun jobs(): Int = lifecycle.exportBuildings()
-        .count { it.state == BuildingState.OPERATING && it.use != ZoneUse.RESIDENTIAL } * jobsPerBuilding
+        .count { it.state == BuildingState.OPERATING && it.use.employsWorkers } * jobsPerBuilding
 }

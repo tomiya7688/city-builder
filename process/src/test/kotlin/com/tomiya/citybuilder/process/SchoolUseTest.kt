@@ -1,0 +1,62 @@
+package com.tomiya.citybuilder.process
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+// 学校の用途が、勤務先・事業税の対象から外れ、稼働中の定員だけが在学の枠になることを確認する
+final class SchoolUseTest {
+
+    // 敷地1に学校、敷地2に店舗を置き、建設を完了まで進めたライフサイクルを作る
+    private fun world(): Pair<BuildingLifecycle, EventQueue> {
+        val layout = CityLayout(TerrainGrid(30, 20, emptySet()))
+        layout.placeRoad(CellPos(0, 5), CellPos(20, 5))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        layout.placePlot(PlotId(2L), PlotRect(CellPos(7, 6), 2, 2))
+        val zoning = ZoningMap()
+        zoning.setZone(PlotId(1L), ZoneUse.SCHOOL)
+        zoning.setZone(PlotId(2L), ZoneUse.COMMERCIAL)
+        val queue = EventQueue()
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.SCHOOL, 0L, 10L, 30)
+        lifecycle.start(BuildingId(2L), PlotId(2L), ZoneUse.COMMERCIAL, 0L, 10L, 0)
+        while (true) {
+            val event = queue.popNext() ?: break
+            lifecycle.handleEvent(event)
+        }
+        return lifecycle to queue
+    }
+
+    // 学校は勤務先の空きを作らず、店舗だけが雇用の空きを持つことを確認する
+    @Test
+    fun schoolProvidesNoJobs() {
+        val (lifecycle, _) = world()
+        val employment = EmploymentRegistry(lifecycle, jobsPerBuilding = 2)
+        assertEquals(2, employment.vacantJobs())
+        assertEquals(0, employment.vacantJobsAt(BuildingId(1L)))
+    }
+
+    // 稼働中の学校の定員だけが在学の枠になり、建設中の学校は数えないことを確認する
+    @Test
+    fun seatsCountOnlyOperatingSchools() {
+        val clock = SimulationClock()
+        val queue = EventQueue()
+        val layout = CityLayout(TerrainGrid(30, 20, emptySet()))
+        layout.placeRoad(CellPos(0, 5), CellPos(20, 5))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        val zoning = ZoningMap()
+        zoning.setZone(PlotId(1L), ZoneUse.SCHOOL)
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, clock, 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.SCHOOL, 0L, 10L, 30)
+        assertEquals(0L, SchoolSeats(lifecycle).count())
+        val event = queue.popNext() ?: error("完成の予定がありません")
+        lifecycle.handleEvent(event)
+        assertEquals(30L, SchoolSeats(lifecycle).count())
+    }
+
+    // 学校は事業（勤務先・事業税の対象）にならず、店舗だけが事業として数えられることを確認する
+    @Test
+    fun schoolIsNotTaxedAsBusiness() {
+        val (lifecycle, _) = world()
+        assertEquals(1, lifecycle.exportBuildings().count { it.use.employsWorkers })
+    }
+}

@@ -50,7 +50,7 @@ final class FiscalPeriod(
         val buildings = lifecycle.exportBuildings()
         val operating = buildings.filter { it.state == BuildingState.OPERATING }
         val residents = operating.filter { it.use == ZoneUse.RESIDENTIAL }.sumOf { it.residents.size }.toLong()
-        val businesses = operating.count { it.use != ZoneUse.RESIDENTIAL }.toLong()
+        val businesses = operating.count { it.use.employsWorkers }.toLong()
         treasury.earn(periods * (residents * taxPerResident + businesses * businessTaxPerBuilding))
     }
 }
