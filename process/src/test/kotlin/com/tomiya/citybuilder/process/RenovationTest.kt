@@ -20,7 +20,10 @@ final class RenovationTest {
         uses.forEach { (plot, use) -> zoning.setZone(PlotId(plot), use) }
         val queue = EventQueue()
         val lifecycle = BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L)
-        uses.forEach { (plot, use) -> lifecycle.start(BuildingId(plot), PlotId(plot), use, 0L, 10L, 0) }
+        // 住宅は定員が1以上必要なので、住宅だけ定員1で始める
+        uses.forEach { (plot, use) ->
+            lifecycle.start(BuildingId(plot), PlotId(plot), use, 0L, 10L, if (use == ZoneUse.RESIDENTIAL) 1 else 0)
+        }
         while (true) {
             val event = queue.popNext() ?: break
             lifecycle.handleEvent(event)
@@ -66,5 +69,32 @@ final class RenovationTest {
         lifecycle.beginRenovation(BuildingId(1L), 0L, 10L)
         assertThrows(IllegalArgumentException::class.java) { lifecycle.beginRenovation(BuildingId(1L), 1L, 10L) }
         assertThrows(IllegalArgumentException::class.java) { lifecycle.beginRenovation(BuildingId(9L), 0L, 10L) }
+    }
+
+    // 改修中に住民がいなくなった住宅は、完了の時刻から空室になり、放棄の予定どおり放棄されることを確認する
+    @Test
+    fun residentialEmptiedDuringRenovationBecomesVacantAtCompletion() {
+        val (lifecycle, queue) = world(mapOf(1L to ZoneUse.RESIDENTIAL))
+        lifecycle.assignResident(BuildingId(1L), CitizenId(7L))
+        lifecycle.beginRenovation(BuildingId(1L), nowMs = 100L, durationMs = 50L)
+        lifecycle.removeResident(BuildingId(1L), CitizenId(7L))
+        // 改修中は状態を変えず、完了の時刻に空室として判定する
+        assertEquals(BuildingState.RENOVATING, lifecycle.buildingOf(BuildingId(1L))?.state)
+        while (true) {
+            val event = queue.popNext() ?: break
+            lifecycle.handleEvent(event)
+        }
+        // 放棄の予定（空室から1000ms後）まで進めた結果、空室の住宅は放棄になる
+        assertEquals(BuildingState.ABANDONED, lifecycle.buildingOf(BuildingId(1L))?.state)
+    }
+
+    // 現在時刻より前の時刻から改修を始めようとすると拒否され、建物の状態は変わらないことを確認する
+    @Test
+    fun renovationCannotStartBeforeTheClock() {
+        val (lifecycle, _) = world(mapOf(1L to ZoneUse.OFFICE))
+        assertThrows(IllegalArgumentException::class.java) {
+            lifecycle.beginRenovation(BuildingId(1L), nowMs = -1L, durationMs = 50L)
+        }
+        assertEquals(BuildingState.OPERATING, lifecycle.buildingOf(BuildingId(1L))?.state)
     }
 }
