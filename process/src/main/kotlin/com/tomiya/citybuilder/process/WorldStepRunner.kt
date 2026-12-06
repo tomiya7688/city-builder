@@ -9,11 +9,12 @@ import com.tomiya.citybuilder.shared.EntityId
     "parts": "都市の部品（参照のみ、ここで状態が変わる）",
     "notifications": "出来事の記録（参照のみ）",
     "fiscal": "財政の期間の締め（無い場合は締めない）",
-    "fiscalPeriodMs": "財政の期間の長さ（1以上）"
+    "fiscalPeriodMs": "財政の期間の長さ（1以上）",
+    "economy": "経済の期間の締め（無い場合は締めない。期間の長さは EconomyPulse が持つ）"
   },
   "処理": [
     "目標の時刻まで、先頭の予定を順に取り出す",
-    "予定の時刻の前に終わった財政の期間を締めてから、その予定を処理する",
+    "予定の時刻の前に終わった財政と経済の期間を締めてから、その予定を処理する",
     "建物の完成は建物に渡して稼働にし、通知を残す",
     "到達は到達予約として扱う（通過は呼び出し側の判定に任せる）",
     "時計を目標の時刻まで進める"
@@ -28,6 +29,7 @@ final class WorldStepRunner(
     private val notifications: NotificationLog,
     private val fiscal: FiscalPeriod?,
     private val fiscalPeriodMs: Long,
+    private val economy: EconomyPulse? = null,
 ) {
     init {
         // 財政の期間は1以上
@@ -36,6 +38,9 @@ final class WorldStepRunner(
 
     // 締め済みの財政の期間の数（時刻から決まるので保存しなくてよい）
     private var settledPeriods: Long = parts.clock.tick / fiscalPeriodMs
+
+    // 締め済みの経済の期間の数（時刻から決まるので保存しなくてよい）
+    private var settledEconomyPeriods: Long = parts.clock.tick / (economy?.periodMs ?: 1L)
 
     /*
     {
@@ -58,14 +63,27 @@ final class WorldStepRunner(
             val next = parts.queue.peekNext() ?: break
             if (next.scheduledAtMs > targetMs) break
             // 予定の時刻より前に来た財政の期間を締めてから、その予定を処理する
-            settleFiscalUntil(next.scheduledAtMs)
+            settleUntil(next.scheduledAtMs)
             parts.clock.advanceTo(next.scheduledAtMs)
             handle(next)
             processed++
         }
-        settleFiscalUntil(targetMs)
+        settleUntil(targetMs)
         parts.clock.advanceTo(targetMs)
         return processed
+    }
+
+    /*
+    {
+      "責務": { "settleUntil": "時刻までに終わった財政と経済の期間を締める" },
+      "処理": ["財政の期間を締める", "経済の期間を締める"],
+      "引数": { "atMs": "時刻" },
+      "副作用": { "treasury": "財政の期間ごとに反映する", "ledger": "経済の期間ごとに在庫が変わる" }
+    }
+    */
+    private fun settleUntil(atMs: Long) {
+        settleFiscalUntil(atMs)
+        settleEconomyUntil(atMs)
     }
 
     /*
@@ -83,6 +101,24 @@ final class WorldStepRunner(
         if (due > settledPeriods) {
             fiscalRunner.apply(due - settledPeriods)
             settledPeriods = due
+        }
+    }
+
+    /*
+    {
+      "責務": { "settleEconomyUntil": "時刻までに終わった経済の期間を、期間の数だけ締める" },
+      "処理": ["経済が無ければ何もしない", "時刻が含む期間の番号を求める", "締め済みより先の期間を締める"],
+      "引数": { "atMs": "時刻" },
+      "副作用": { "ledger": "期間ごとに製造と補充で在庫が変わる" }
+    }
+    */
+    private fun settleEconomyUntil(atMs: Long) {
+        val pulse = economy ?: return
+        val due = atMs / pulse.periodMs
+        // 締めていない期間をまとめて締める（その間に建物の状態は変わらない）
+        if (due > settledEconomyPeriods) {
+            pulse.settle(due - settledEconomyPeriods)
+            settledEconomyPeriods = due
         }
     }
 
