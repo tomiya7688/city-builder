@@ -47,4 +47,13 @@ final class TerrainGrid(
     }
     */
     fun isWater(cell: CellPos): Boolean = cell in water
+
+    /*
+    {
+      "責務": { "waterCells": "水域のセルの写しを返す（保存用）" },
+      "処理": ["水域の集合を複製して返す"],
+      "戻り値": { "cells": "水域のセル" }
+    }
+    */
+    fun waterCells(): Set<CellPos> = water.toSet()
 }

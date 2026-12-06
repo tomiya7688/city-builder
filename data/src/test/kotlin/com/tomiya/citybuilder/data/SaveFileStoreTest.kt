@@ -1,8 +1,5 @@
 package com.tomiya.citybuilder.data
 
-import com.tomiya.citybuilder.shared.EntityRecord
-import com.tomiya.citybuilder.shared.EventRecord
-import com.tomiya.citybuilder.shared.WorldSnapshot
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -19,14 +16,7 @@ final class SaveFileStoreTest {
     @TempDir
     lateinit var folder: Path
 
-    private fun snapshot(tick: Long) = WorldSnapshot(
-        tick = tick,
-        entities = listOf(EntityRecord(1L, 2L, 0L, 1L)),
-        nextSequence = 3L,
-        lastPopped = null,
-        instantPopCount = 0,
-        events = listOf(EventRecord(tick + 1, 0, 10, 2L, 5L)),
-    )
+    private fun snapshot(tick: Long) = WorldSnapshotSamples.full(tick)
 
     // 保存して読み込むと同じ値になることを確認する
     @Test

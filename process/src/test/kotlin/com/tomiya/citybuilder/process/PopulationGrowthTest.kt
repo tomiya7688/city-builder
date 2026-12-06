@@ -1,0 +1,34 @@
+package com.tomiya.citybuilder.process
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+// 新しい住民は、住宅の空きと雇用の空きの少ない方までしか受け入れられないことを確認する
+final class PopulationGrowthTest {
+
+    // 住宅の空き2・雇用の空き1なら、来る3人のうち1人だけを受け入れ、その人には住宅と勤務先があることを確認する
+    @Test
+    fun admitsOnlyAsManyAsHousingAndJobsAllow() {
+        val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        layout.placePlot(PlotId(2L), PlotRect(CellPos(7, 6), 2, 2))
+        val zoning = ZoningMap()
+        zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
+        zoning.setZone(PlotId(2L), ZoneUse.OFFICE)
+        val queue = EventQueue()
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 10L, 2)
+        lifecycle.start(BuildingId(2L), PlotId(2L), ZoneUse.OFFICE, 0L, 10L, 0)
+        while (true) {
+            val event = queue.popNext() ?: break
+            lifecycle.handleEvent(event)
+        }
+        val employment = EmploymentRegistry(lifecycle, jobsPerBuilding = 1)
+        val demand = DemandReport(lifecycle, jobsPerBuilding = 1)
+        val admitted = PopulationGrowth(lifecycle, employment).admit(listOf(CitizenId(1L), CitizenId(2L), CitizenId(3L)), demand)
+        assertEquals(1, admitted)
+        assertEquals(BuildingId(2L), employment.workplaceOf(CitizenId(1L)))
+        assertEquals(setOf(CitizenId(1L)), lifecycle.buildingOf(BuildingId(1L))?.residents)
+    }
+}

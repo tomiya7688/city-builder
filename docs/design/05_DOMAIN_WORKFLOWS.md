@@ -1,5 +1,8 @@
 # 5. 都市機能の統合・業務フロー（CB-SDD-05）
 
+> 目的: 都市機能ごとの業務の流れを定める。
+> 最終確認日: 2026-12-04
+
 > この章は「街の各要素が、互いにどの情報を渡して影響するか」の実装設計。ゲームルールの詳細な数値は [QUANTITATIVE_MODEL](../QUANTITATIVE_MODEL.md)、完成時の挙動は [GAME_DESIGN](../GAME_DESIGN.md) と各分野文書、状態・イベントの語彙は [STATE_EVENT_CATALOG](../STATE_EVENT_CATALOG.md) を優先する。
 
 ## 5.1 全体の因果グラフ

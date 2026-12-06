@@ -61,7 +61,7 @@ final class BoundaryResolver {
                 placement.revision != request.expectedRevision -> invalid[id] = "古い版の要求"
                 placement.state == MoveState.ON_SEGMENT -> transition[id] = MoveState.WAITING_AT_BOUNDARY
                 !signalGreen -> waiting[id] = WaitReason.SIGNAL_RED
-                !ledger.isZoneFree(boundary.conflictZone) -> waiting[id] = WaitReason.CONFLICT_ZONE_BUSY
+                !ledger.isZoneOpenFor(boundary) -> waiting[id] = WaitReason.CONFLICT_ZONE_BUSY
                 quota <= 0 -> waiting[id] = WaitReason.CAPACITY_FULL
                 else -> {
                     allowed.add(id)

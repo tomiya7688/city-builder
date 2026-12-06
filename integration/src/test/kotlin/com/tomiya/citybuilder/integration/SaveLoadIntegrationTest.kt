@@ -7,6 +7,8 @@ import com.tomiya.citybuilder.process.GroupKey
 import com.tomiya.citybuilder.process.GroupRegistry
 import com.tomiya.citybuilder.process.SimulationClock
 import com.tomiya.citybuilder.process.WorldFingerprint
+import com.tomiya.citybuilder.process.TrafficGraph
+import com.tomiya.citybuilder.process.WorldParts
 import com.tomiya.citybuilder.process.WorldSnapshotter
 import com.tomiya.citybuilder.shared.EntityId
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -52,7 +54,7 @@ final class SaveLoadIntegrationTest {
             val movers = registry.allIds().filter { registry.keyOf(it)?.segmentId == 1L }.sortedBy { it.raw }.take(2)
             registry.transfer(movers, GroupKey((event.payload as Long) % 3 + 2, 0L, 1L))
             if (popped == stopAfter) {
-                snapshot = WorldSnapshotter().capture(clock, registry, queue)
+                snapshot = WorldSnapshotter().capture(WorldParts.empty(clock, registry, queue))
                 break
             }
         }
@@ -68,7 +70,7 @@ final class SaveLoadIntegrationTest {
         val store = SaveFileStore(folder)
         store.save("slot1", saved!!, "world-01")
         // ファイルから読み、復元して残りを続ける
-        val restored = WorldSnapshotter().restore(store.load("slot1"))
+        val restored = WorldSnapshotter().restore(store.load("slot1"), TrafficGraph.create(emptyList(), emptyList(), emptySet()))
         val (resumed, _) = play(Triple(restored.clock, restored.registry, restored.queue), stopAfter = null)
         assertEquals(whole.trace.drop(4), resumed.trace)
         assertEquals(whole.fingerprint, resumed.fingerprint)

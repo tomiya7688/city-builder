@@ -1,5 +1,9 @@
 # 7. 試験仕様・品質ゲート・トレーサビリティ（CB-SDD-07）
 
+> 目的: 検証の方法と受入の基準を定める。
+> 状態: 設計（実装の範囲は本文に記載）
+> 最終確認日: 2026-12-04
+
 > **試験設計であり、試験結果ではない。** 全テストは未実行。既存の [VALIDATION_PLAN](../VALIDATION_PLAN.md)、[GAME_BALANCE_RELEASE](../GAME_BALANCE_RELEASE.md)、[#66](https://github.com/tomiya7688/city-builder/issues/66)、[#76](https://github.com/tomiya7688/city-builder/issues/76) を具体化する。
 
 ## 7.1 試験のレベル

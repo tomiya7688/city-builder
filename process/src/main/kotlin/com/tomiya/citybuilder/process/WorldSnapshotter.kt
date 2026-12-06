@@ -1,80 +1,130 @@
 package com.tomiya.citybuilder.process
 
+import com.tomiya.citybuilder.shared.ArrivalRecord
+import com.tomiya.citybuilder.shared.BuildingRecord
+import com.tomiya.citybuilder.shared.CellRecord
 import com.tomiya.citybuilder.shared.EntityId
 import com.tomiya.citybuilder.shared.EntityRecord
 import com.tomiya.citybuilder.shared.EventRecord
+import com.tomiya.citybuilder.shared.HouseholdRecord
+import com.tomiya.citybuilder.shared.OccupancyRecord
+import com.tomiya.citybuilder.shared.PlotRecord
+import com.tomiya.citybuilder.shared.RouteRecord
 import com.tomiya.citybuilder.shared.WorldSnapshot
+import com.tomiya.citybuilder.shared.ZoneFlowRecord
+import com.tomiya.citybuilder.shared.ZoneRecord
 
 /*
 {
-  "責務": { "WorldSnapshotter": "論理時刻・集団登録・イベントキューの三つを、セーブ用の値へ書き出し、そこから復元する" },
+  "責務": { "WorldSnapshotter": "都市の正規状態を保存用の値へ書き出し、検査しながら復元する" },
   "フィールド": {},
   "処理": [
-    "時刻・個体・イベントキューを読み取って保存用の値を作る",
-    "保存用の値から三つの状態を作り直す",
-    "復元後に派生索引と正規状態の一致を検査する"
+    "全部品の状態を保存用の値へ書き出す",
+    "保存用の値から、配置・建物・予約・経路・台帳を順に作り直す",
+    "予約と建物の完成予定がイベントキューの予定と一致するか確かめる"
   ],
   "副作用": {},
-  "補足": ["セーブ境界（イベント処理の完了点）でだけ呼ぶ", "Dataは形式変換だけを行い、ここでは保存形式を扱わない"]
+  "補足": [
+    "セーブ境界（イベント処理の完了点）でだけ呼ぶ",
+    "交通の網（境界）は保存しない。復元では同じ網を渡す",
+    "イベントの内容は整数・個体ID・建物IDのみ保存できる（それ以外は例外）"
+  ]
 }
 */
 final class WorldSnapshotter {
 
     /*
     {
-      "責務": { "capture": "現在の状態を保存用の値へ書き出す。状態は変えない" },
-      "処理": [
-        "個体の移動条件をID昇順で書き出す",
-        "イベントキューの状態を書き出す",
-        "イベントの内容が64bit整数であることを確認する"
-      ],
-      "引数": {
-        "clock": "論理時刻",
-        "registry": "集団登録（正規状態）",
-        "queue": "イベントキュー"
-      },
+      "責務": { "capture": "都市の正規状態を保存用の値へ書き出す。状態は変えない" },
+      "処理": ["個体・イベント・地形・配置・用途・建物・到達予約・経路・占有を書き出す"],
+      "引数": { "parts": "都市の部品" },
       "戻り値": { "snapshot": "保存用の値" },
-      "エラー": { "IllegalArgumentException": "イベントの内容が64bit整数でない" }
+      "エラー": { "IllegalArgumentException": "保存できない内容のイベントがある" }
     }
     */
-    fun capture(clock: SimulationClock, registry: GroupRegistry, queue: EventQueue): WorldSnapshot {
-        val entities = registry.allIds().sortedBy { it.raw }.map { id ->
-            val key = registry.keyOf(id) ?: throw IllegalStateException("正規状態に無い個体があります: ${id.raw}")
-            EntityRecord(id.raw, key.segmentId, key.nextBoundaryId, key.travelModelRevision)
-        }
-        val state = queue.exportState()
+    fun capture(parts: WorldParts): WorldSnapshot {
+        val state = parts.queue.exportState()
+        val layout = parts.layout.exportLayout()
+        val terrain = parts.layout.terrainGrid()
         return WorldSnapshot(
-            tick = clock.tick,
-            entities = entities,
+            tick = parts.clock.tick,
+            entities = parts.registry.allIds().sortedBy { it.raw }.map { id ->
+                val key = parts.registry.keyOf(id) ?: throw IllegalStateException("正規状態に無い個体: ${id.raw}")
+                EntityRecord(id.raw, key.segmentId, key.nextBoundaryId, key.travelModelRevision)
+            },
             nextSequence = state.nextSequence,
             lastPopped = state.lastPopped?.let { toRecord(it) },
             instantPopCount = state.eventsAtLastInstant,
             events = state.events.map { toRecord(it) },
+            terrainWidth = terrain.width,
+            terrainHeight = terrain.height,
+            water = terrain.waterCells().sortedWith(compareBy({ it.x }, { it.y })).map { CellRecord(it.x, it.y) },
+            roadsHorizontal = layout.horizontalRoads.sortedWith(compareBy({ it.x }, { it.y })).map { CellRecord(it.x, it.y) },
+            roadsVertical = layout.verticalRoads.sortedWith(compareBy({ it.x }, { it.y })).map { CellRecord(it.x, it.y) },
+            plots = layout.plots.entries.sortedBy { it.key.raw }.map { (id, rect) ->
+                PlotRecord(id.raw, rect.origin.x, rect.origin.y, rect.width, rect.height)
+            },
+            zones = parts.zoning.exportZones().entries.sortedBy { it.key.raw }.map { ZoneRecord(it.key.raw, it.value.ordinal) },
+            buildings = parts.lifecycle.exportBuildings().map { b ->
+                BuildingRecord(b.id.raw, b.plot.raw, b.use.ordinal, b.state.ordinal, b.endsAtMs, b.capacity, b.residents.map { it.raw }.sorted(), b.vacantSinceMs)
+            },
+            usedBuildingIds = parts.lifecycle.exportUsedIds().map { it.raw }.sorted(),
+            arrivals = parts.scheduler.exportArrivals().map { a ->
+                ArrivalRecord(
+                    a.entity.raw,
+                    a.prediction.segmentLengthMm,
+                    a.prediction.anchorAtMs,
+                    a.prediction.traveledAtAnchorMicroMm,
+                    a.prediction.speedMmPerSecond,
+                    a.sequence,
+                )
+            },
+            routes = parts.routes.exportRoutes().entries.sortedBy { it.key.raw }.map { (id, route) ->
+                RouteRecord(id.raw, route.destination.raw, route.revision, route.boundaries?.map { it.id.raw })
+            },
+            closedBoundaries = parts.routes.closedBoundaries().map { it.raw }.sorted(),
+            occupancy = parts.ledger.exportOccupancy().entries.sortedWith(compareBy({ it.key.first.raw }, { it.key.second?.raw ?: -1L })).map { (key, count) ->
+                OccupancyRecord(key.first.raw, key.second?.raw ?: -1L, count)
+            },
+            zoneFlows = parts.ledger.exportZoneFlows().entries.sortedBy { it.key.raw }.map { ZoneFlowRecord(it.key.raw, it.value.raw) },
+            households = parts.households.exportHouseholds().entries.sortedBy { it.key.raw }.map { (id, citizens) ->
+                HouseholdRecord(id.raw, citizens.map { it.raw }.sorted())
+            },
+            abandonAfterMs = parts.lifecycle.abandonAfter(),
+            treasuryBalance = parts.treasury.balance(),
         )
     }
 
     /*
     {
-      "責務": { "restore": "保存用の値から時刻・集団登録・イベントキューを作り直す" },
+      "責務": { "restore": "保存用の値から都市の部品を作り直し、整合を検査する" },
       "処理": [
-        "個体を登録して集団登録を作る",
-        "イベントを復元する",
-        "時刻を設定する",
-        "集団登録と正規状態の一致を検査する"
+        "キューを、時刻が現在時刻以降であることを確かめて作る",
+        "網の境界を解決し、地形・道路・敷地・用途を作る",
+        "建物を検査して作る（完成予定がキューにあるか確かめる）",
+        "到達予約を検査して作る（キューの予約と一致するか確かめる）",
+        "経路と台帳を作る"
       ],
-      "引数": { "snapshot": "保存用の値" },
-      "戻り値": { "world": "復元された時刻・集団登録・イベントキュー" },
-      "エラー": { "IllegalArgumentException": "個体IDの重複、イベントの矛盾、時刻の不整合" }
+      "引数": {
+        "snapshot": "保存用の値",
+        "graph": "保存に対応する交通の網（境界の定義）"
+      },
+      "戻り値": { "parts": "復元された都市の部品" },
+      "エラー": { "IllegalArgumentException": "保存値の整合が取れない（何も残さない）", "IllegalStateException": "復元の内部の不整合" }
     }
     */
-    fun restore(snapshot: WorldSnapshot): RestoredWorld {
+    fun restore(snapshot: WorldSnapshot, graph: TrafficGraph): WorldParts {
+        checkUnique(snapshot)
+        // 未取出しの予約は現在時刻以降、直前の取り出しは現在時刻以前でなければ時刻が逆行する
+        require(snapshot.events.all { it.scheduledAtMs >= snapshot.tick }) { "時刻が現在時刻より前の予約があります" }
+        require(snapshot.lastPopped?.let { it.scheduledAtMs <= snapshot.tick } ?: true) { "直前の取り出しが現在時刻より後です" }
+        // 直前の取り出しが無いときは同時刻の件数も0、あるときは1以上
+        require((snapshot.lastPopped == null) == (snapshot.instantPopCount == 0)) { "直前の取り出しと同時刻の件数が矛盾します" }
         val clock = SimulationClock(snapshot.tick)
         val registry = GroupRegistry()
         snapshot.entities.forEach { record ->
             registry.register(EntityId(record.id), GroupKey(record.segmentId, record.nextBoundaryId, record.travelModelRevision))
         }
-        // 復元後の状態が正規状態と一致しなければ、以降の再現性が保証できないため拒否する
-        check(registry.isConsistent()) { "復元した集団登録が正規状態と一致しません" }
         val queue = EventQueue.fromState(
             EventQueueState(
                 events = snapshot.events.map { toEvent(it) },
@@ -83,22 +133,182 @@ final class WorldSnapshotter {
                 eventsAtLastInstant = snapshot.instantPopCount,
             ),
         )
-        return RestoredWorld(clock, registry, queue)
+        val terrain = TerrainGrid(snapshot.terrainWidth, snapshot.terrainHeight, snapshot.water.map { CellPos(it.x, it.y) }.toSet())
+        val layout = CityLayout(terrain)
+        layout.restoreRoads(
+            snapshot.roadsHorizontal.map { CellPos(it.x, it.y) }.toSet(),
+            snapshot.roadsVertical.map { CellPos(it.x, it.y) }.toSet(),
+        )
+        snapshot.plots.forEach { p ->
+            layout.placePlot(PlotId(p.id), PlotRect(CellPos(p.x, p.y), p.width, p.height))
+        }
+        val zoning = ZoningMap()
+        snapshot.zones.forEach { zoning.setZone(PlotId(it.plot), useOf(it.use)) }
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, clock, snapshot.abandonAfterMs)
+        lifecycle.restoreBuildings(snapshot.buildings.map { toBuilding(it) }, snapshot.usedBuildingIds.map { BuildingId(it) }.toSet())
+        checkBuildingCompletions(snapshot, lifecycle)
+        // 到達予約の区間長は、個体の所在する区間の長さと一致しなければならない（網が分かる区間のみ照合）
+        for (arrival in snapshot.arrivals) {
+            val key = registry.keyOf(EntityId(arrival.entity))
+                ?: throw IllegalArgumentException("到達予約の個体が登録にありません: ${arrival.entity}")
+            val segment = graph.segment(SegmentId(key.segmentId))
+            require(segment == null || segment.lengthMm == arrival.segmentLengthMm) {
+                "到達予約の区間長が網と一致しません: ${arrival.entity}"
+            }
+        }
+        val scheduler = ArrivalScheduler(queue)
+        scheduler.restoreArrivals(snapshot.arrivals.map { toArrival(it) })
+        checkArrivals(snapshot)
+        val routes = TripRouteTable()
+        routes.restoreState(
+            snapshot.routes.associate { r -> EntityId(r.entity) to toRoute(r, graph) },
+            snapshot.closedBoundaries.map { BoundaryId(it) }.toSet(),
+        )
+        val ledger = CapacityLedger(graph)
+        // 流れの境界は、その競合領域を指していなければならない
+        for (flow in snapshot.zoneFlows) {
+            val boundary = resolveBoundary(graph, flow.boundary)
+            require(boundary.conflictZone?.raw == flow.zone) { "流れの境界が競合領域と一致しません: ${flow.zone}" }
+        }
+        ledger.restoreState(
+            snapshot.occupancy.associate { o -> (SegmentId(o.segment) to zoneOrNull(o.zone)) to o.count },
+            snapshot.zoneFlows.associate { f -> ConflictZoneId(f.zone) to resolveBoundary(graph, f.boundary).id },
+        )
+        val households = HouseholdRegistry()
+        households.restoreHouseholds(
+            snapshot.households.associate { HouseholdId(it.id) to it.members.map { m -> CitizenId(m) }.toSet() },
+        )
+        return WorldParts(clock, registry, queue, graph, layout, zoning, lifecycle, scheduler, routes, ledger, households, Treasury(snapshot.treasuryBalance))
     }
 
-    // 復元した三つの状態をまとめて返す値
-    final data class RestoredWorld(val clock: SimulationClock, val registry: GroupRegistry, val queue: EventQueue)
+    /*
+    {
+      "責務": { "checkUnique": "同じ項目が二度現れる保存（同じIDや同じ組）を拒否する" },
+      "処理": ["個体・敷地・建物・経路・到達予約・世帯・用途・流れのIDが一意か確かめる"],
+      "引数": { "snapshot": "保存値" },
+      "エラー": { "IllegalArgumentException": "同じIDが二度現れる" }
+    }
+    */
+    private fun checkUnique(snapshot: WorldSnapshot) {
+        require(snapshot.entities.map { it.id }.toSet().size == snapshot.entities.size) { "個体IDが重複しています" }
+        require(snapshot.plots.map { it.id }.toSet().size == snapshot.plots.size) { "敷地IDが重複しています" }
+        require(snapshot.zones.map { it.plot }.toSet().size == snapshot.zones.size) { "敷地の用途が重複しています" }
+        require(snapshot.buildings.map { it.id }.toSet().size == snapshot.buildings.size) { "建物IDが重複しています" }
+        require(snapshot.routes.map { it.entity }.toSet().size == snapshot.routes.size) { "経路の個体が重複しています" }
+        require(snapshot.arrivals.map { it.entity }.toSet().size == snapshot.arrivals.size) { "到達予約の個体が重複しています" }
+        require(snapshot.households.map { it.id }.toSet().size == snapshot.households.size) { "世帯IDが重複しています" }
+        require(snapshot.zoneFlows.map { it.zone }.toSet().size == snapshot.zoneFlows.size) { "流れの競合領域が重複しています" }
+    }
 
-    // イベントを保存用の値へ変換する（内容は64bit整数に限る）
+    /*
+    {
+      "責務": { "checkBuildingCompletions": "建設中の建物に、対応する完成予定がイベントにあるか確かめる" },
+      "処理": ["建設中の建物ごとに、建物IDと完成時刻が一致するイベントを探す"],
+      "引数": { "snapshot": "保存値", "lifecycle": "復元した建物" },
+      "エラー": { "IllegalArgumentException": "完成予定のイベントが無い" }
+    }
+    */
+    private fun checkBuildingCompletions(snapshot: WorldSnapshot, lifecycle: BuildingLifecycle) {
+        val completions = snapshot.events.filter { it.payloadKind == KIND_BUILDING }.map { it.payload to it.scheduledAtMs }.toSet()
+        for (building in lifecycle.exportBuildings()) {
+            if (building.state == BuildingState.UNDER_CONSTRUCTION) {
+                require((building.id.raw to building.endsAtMs) in completions) {
+                    "建設中の建物に完成予定がありません: ${building.id.raw}"
+                }
+            }
+        }
+        // 逆向き: 完成予定のイベントは、建設中の建物に対応していなければならない
+        val constructing = lifecycle.exportBuildings().filter { it.state == BuildingState.UNDER_CONSTRUCTION }
+            .map { it.id.raw to it.endsAtMs }.toSet()
+        require(completions == constructing) { "完成予定のイベントが建設中の建物と一致しません" }
+    }
+
+    /*
+    {
+      "責務": { "checkArrivals": "到達予約が、対応するイベントの予定時刻と一致するか確かめる" },
+      "処理": ["予約ごとに、順序番号が同じ個体の到達イベントを探し、時刻を比べる"],
+      "引数": { "snapshot": "保存値" },
+      "エラー": { "IllegalArgumentException": "予約の時刻がイベントの時刻と一致しない" }
+    }
+    */
+    private fun checkArrivals(snapshot: WorldSnapshot) {
+        val bySequence = snapshot.events.associateBy { it.stableSequence }
+        // 逆向き: 到達イベントはすべて到達予約に対応していなければならない
+        val arrivalSequences = snapshot.arrivals.map { it.sequence }.toSet()
+        val entityEvents = snapshot.events.filter { it.payloadKind == KIND_ENTITY }.map { it.stableSequence }.toSet()
+        require(entityEvents == arrivalSequences) { "到達イベントが到達予約と一致しません" }
+        for (arrival in snapshot.arrivals) {
+            val event = bySequence[arrival.sequence]
+            require(event != null && event.payloadKind == KIND_ENTITY && event.payload == arrival.entity) {
+                "到達予約に対応するイベントがありません: ${arrival.entity}"
+            }
+            val predicted = TravelPrediction(arrival.segmentLengthMm, arrival.anchorAtMs, arrival.traveledMicroMm, arrival.speedMmPerSecond).arrivalAtMs()
+            require(event.scheduledAtMs == predicted) { "到達予約の時刻がイベントの時刻と一致しません: ${arrival.entity}" }
+        }
+    }
+
+    // 保存の経路を、網の境界に解決して作る
+    private fun toRoute(record: RouteRecord, graph: TrafficGraph): TripRoute {
+        val boundaries = record.boundaries?.map { resolveBoundary(graph, it) }
+        return TripRoute(SegmentId(record.destination), record.revision, boundaries)
+    }
+
+    // 境界の番号を網から解決する（無ければ整合違反）
+    private fun resolveBoundary(graph: TrafficGraph, raw: Long): Boundary =
+        graph.boundary(BoundaryId(raw)) ?: throw IllegalArgumentException("網に無い境界です: $raw")
+
+    private fun zoneOrNull(raw: Long): ConflictZoneId? = if (raw < 0) null else ConflictZoneId(raw)
+
+    private fun toBuilding(record: BuildingRecord): Building = Building(
+        BuildingId(record.id),
+        PlotId(record.plot),
+        useOf(record.use),
+        BuildingState.entries.getOrNull(record.state) ?: throw IllegalArgumentException("未知の建物の状態です: ${record.state}"),
+        record.endsAtMs,
+        record.residents.map { CitizenId(it) }.toSet(),
+        record.capacity,
+        record.vacantSinceMs,
+    )
+
+    private fun toArrival(record: ArrivalRecord): ArrivalScheduler.ArrivalState = ArrivalScheduler.ArrivalState(
+        EntityId(record.entity),
+        TravelPrediction(record.segmentLengthMm, record.anchorAtMs, record.traveledMicroMm, record.speedMmPerSecond),
+        record.sequence,
+    )
+
+    private fun useOf(raw: Int): ZoneUse = ZoneUse.entries.getOrNull(raw) ?: throw IllegalArgumentException("未知の用途です: $raw")
+
+    // イベントを保存用の値へ変換する（内容の種類を付ける）
     private fun toRecord(event: ScheduledEvent): EventRecord {
-        val payload = event.payload as? Long ?: throw IllegalArgumentException("保存できるのは64bit整数の内容だけです")
-        return EventRecord(event.scheduledAtMs, event.microRound, event.phase.order, event.stableSequence, payload)
+        val (kind, value) = when (val payload = event.payload) {
+            is Long -> KIND_INTEGER to payload
+            is EntityId -> KIND_ENTITY to payload.raw
+            is BuildingId -> KIND_BUILDING to payload.raw
+            is AbandonmentDue -> KIND_ABANDONMENT to payload.building.raw
+            else -> throw IllegalArgumentException("保存できない内容のイベントがあります: ${payload::class.simpleName}")
+        }
+        return EventRecord(event.scheduledAtMs, event.microRound, event.phase.order, event.stableSequence, kind, value)
     }
 
     // 保存用の値からイベントを作り直す
     private fun toEvent(record: EventRecord): ScheduledEvent {
         val phase = EventPhase.entries.firstOrNull { it.order == record.phaseOrder }
             ?: throw IllegalArgumentException("未知の位相です: ${record.phaseOrder}")
-        return ScheduledEvent(record.scheduledAtMs, record.microRound, phase, record.stableSequence, record.payload)
+        val payload: Any = when (record.payloadKind) {
+            KIND_INTEGER -> record.payload
+            KIND_ENTITY -> EntityId(record.payload)
+            KIND_BUILDING -> BuildingId(record.payload)
+            KIND_ABANDONMENT -> AbandonmentDue(BuildingId(record.payload))
+            else -> throw IllegalArgumentException("未知の内容の種類です: ${record.payloadKind}")
+        }
+        return ScheduledEvent(record.scheduledAtMs, record.microRound, phase, record.stableSequence, payload)
+    }
+
+    companion object {
+        // イベントの内容の種類
+        const val KIND_INTEGER = 0
+        const val KIND_ENTITY = 1
+        const val KIND_BUILDING = 2
+        const val KIND_ABANDONMENT = 3
     }
 }

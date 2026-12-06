@@ -20,8 +20,9 @@ package com.tomiya.citybuilder.process
 }
 */
 final class CityLayout(private val terrain: TerrainGrid) {
-    // 道路のセル
-    private val roadCells = HashSet<CellPos>()
+    // 道路のセル（向きごと）。両方の向きが重なるセルは交差点になる
+    private val horizontalRoads = HashSet<CellPos>()
+    private val verticalRoads = HashSet<CellPos>()
     // 敷地が占めるセルと、その持ち主
     private val plotOwner = HashMap<CellPos, PlotId>()
     // 敷地ID → 矩形
@@ -42,28 +43,35 @@ final class CityLayout(private val terrain: TerrainGrid) {
     }
     */
     fun placeRoad(from: CellPos, to: CellPos): Int {
+        require(from != to) { "道路は2点が異なる必要があります" }
+        val horizontal = from.y == to.y
         val line = straightLine(from, to)
         // 一つでも置けないセルがあれば全体を拒否する（途中まで置かない）
         for (cell in line) {
-            val reason = roadBlocker(cell)
+            val reason = roadBlockerFor(cell, horizontal)
             require(reason == null) { "道路を置けません (${cell.x},${cell.y}): $reason" }
         }
-        roadCells.addAll(line)
+        (if (horizontal) horizontalRoads else verticalRoads).addAll(line)
         return line.size
     }
 
     /*
     {
-      "責務": { "roadBlocker": "セルに道路を置けない理由を返す（置けるならnull）" },
-      "処理": ["範囲外・水域・道路・敷地の順に調べる"],
-      "引数": { "cell": "調べるセル" },
+      "責務": { "roadBlockerFor": "セルに向きつきの道路を置けない理由を返す（置けるならnull）。直交する道路との交差は置ける" },
+      "処理": [
+        "範囲外・水域を調べる",
+        "敷地と重なるか調べる",
+        "同じ向きの道路と重なるか調べる（直交する道路との交差は許す）"
+      ],
+      "引数": { "cell": "調べるセル", "horizontal": "東西向きの道路か" },
       "戻り値": { "reason": "置けない理由。置けるならnull" }
     }
     */
-    fun roadBlocker(cell: CellPos): String? {
+    fun roadBlockerFor(cell: CellPos, horizontal: Boolean): String? {
         cellBlocker(cell)?.let { return it }
-        if (cell in roadCells) return "既に道路があります"
         if (cell in plotOwner) return "敷地と重なります"
+        val sameOrientation = if (horizontal) horizontalRoads else verticalRoads
+        if (cell in sameOrientation) return "同じ向きの道路と重なります"
         return null
     }
 
@@ -108,6 +116,16 @@ final class CityLayout(private val terrain: TerrainGrid) {
 
     /*
     {
+      "責務": { "hasPlot": "敷地IDが配置済みの敷地か返す" },
+      "処理": ["敷地の矩形の表に含まれるか調べる"],
+      "引数": { "id": "敷地ID" },
+      "戻り値": { "exists": "配置済みならtrue" }
+    }
+    */
+    fun hasPlot(id: PlotId): Boolean = id in plotRects
+
+    /*
+    {
       "責務": { "plotAt": "セルを占める敷地のIDを返す" },
       "処理": ["持ち主の表から引く"],
       "引数": { "cell": "調べるセル" },
@@ -124,7 +142,71 @@ final class CityLayout(private val terrain: TerrainGrid) {
       "戻り値": { "frontage": "接していればtrue" }
     }
     */
-    fun hasFrontage(rect: PlotRect): Boolean = rect.borderNeighbors().any { it in roadCells }
+    fun hasFrontage(rect: PlotRect): Boolean = rect.borderNeighbors().any { it in horizontalRoads || it in verticalRoads }
+
+    /*
+    {
+      "責務": { "exportLayout": "道路と敷地の配置を、保存用の値として返す" },
+      "処理": ["道路と敷地の写しを作る"],
+      "戻り値": { "state": "配置の状態" }
+    }
+    */
+    fun exportLayout(): LayoutState = LayoutState(horizontalRoads.toSet(), verticalRoads.toSet(), plotRects.toMap())
+
+    /*
+    {
+      "責務": { "restoreRoads": "保存された道路を、空の配置へ戻す（範囲・水域を検査する）" },
+      "処理": ["配置が空であることを確かめる", "各セルが範囲内・水域外であることを確かめる", "道路を登録する"],
+      "引数": { "horizontal": "東西向きの道路", "vertical": "南北向きの道路" },
+      "副作用": { "horizontalRoads": "道路を追加する", "verticalRoads": "道路を追加する" },
+      "エラー": { "IllegalArgumentException": "配置が空でない、または道路が範囲外・水域にある" }
+    }
+    */
+    fun restoreRoads(horizontal: Set<CellPos>, vertical: Set<CellPos>) {
+        require(horizontalRoads.isEmpty() && verticalRoads.isEmpty() && plotRects.isEmpty()) { "配置が空ではありません" }
+        for (cell in horizontal + vertical) {
+            val reason = cellBlocker(cell)
+            require(reason == null) { "保存された道路が配置できません (${cell.x},${cell.y}): $reason" }
+        }
+        horizontalRoads.addAll(horizontal)
+        verticalRoads.addAll(vertical)
+    }
+
+    /*
+    {
+      "責務": { "terrainGrid": "地形（範囲と水域）を読み取り専用で返す" },
+      "処理": ["不変の地形をそのまま返す"],
+      "戻り値": { "terrain": "地形" }
+    }
+    */
+    fun terrainGrid(): TerrainGrid = terrain
+
+    /*
+    {
+      "責務": { "roadCells": "道路のセルの写しを返す（表示用）" },
+      "処理": ["道路の集合を複製して返す"],
+      "戻り値": { "cells": "道路のセル" }
+    }
+    */
+    fun roadCells(): Set<CellPos> = horizontalRoads + verticalRoads
+
+    /*
+    {
+      "責務": { "intersectionCells": "東西と南北の両方の道路が同じセルにある点（交差点、または角・T字の接続点）を返す" },
+      "処理": ["東西向きと南北向きの両方にあるセルを集める（直交する交差のほか、角や T 字の接続も含む）"],
+      "戻り値": { "cells": "交差点のセル" }
+    }
+    */
+    fun intersectionCells(): Set<CellPos> = horizontalRoads.intersect(verticalRoads)
+
+    /*
+    {
+      "責務": { "plotCellOwners": "敷地のセルと、その敷地IDの写しを返す（表示用）" },
+      "処理": ["持ち主の表を複製して返す"],
+      "戻り値": { "owners": "セル → 敷地ID" }
+    }
+    */
+    fun plotCellOwners(): Map<CellPos, PlotId> = plotOwner.toMap()
 
     /*
     {
@@ -133,7 +215,7 @@ final class CityLayout(private val terrain: TerrainGrid) {
       "戻り値": { "count": "道路のセル数" }
     }
     */
-    fun roadCellCount(): Int = roadCells.size
+    fun roadCellCount(): Int = roadCells().size
 
     /*
     {
@@ -159,7 +241,7 @@ final class CityLayout(private val terrain: TerrainGrid) {
     */
     private fun plotCellBlocker(cell: CellPos): String? {
         cellBlocker(cell)?.let { return it }
-        if (cell in roadCells) return "道路と重なります"
+        if (cell in horizontalRoads || cell in verticalRoads) return "道路と重なります"
         if (cell in plotOwner) return "他の敷地と重なります"
         return null
     }

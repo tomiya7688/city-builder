@@ -1,5 +1,7 @@
 # 住民・世帯・経済・物流・都市財政仕様 v1.0
 
+> 最終確認日: 2026-12-04
+
 > ゲームルールの正本。時間・State・IDの確定順は [RUNTIME_PROTOCOL](RUNTIME_PROTOCOL.md)、共通計算と量の保存則は [DOMAIN_INTEGRATION](DOMAIN_INTEGRATION.md) を優先する。数値は初期バランスであり、完成前にゲームプレイで調整する。
 
 ## 1. 住民は「個体の同一性」と「共有する生活モデル」を両立させる

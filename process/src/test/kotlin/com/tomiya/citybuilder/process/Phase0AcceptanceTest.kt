@@ -6,8 +6,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 
 // Phase 0 の受入試験（VALIDATION_PLAN の C01〜C10）。実装済みの範囲だけを実行し、未実装の項目は理由を付けて無効化する
@@ -71,19 +69,27 @@ final class Phase0AcceptanceTest {
     // C04: t=7 で青への変更と進入要求が同時刻に起きる。位相の順で青を先に確定し、進入判定は青を参照する
     @Test
     fun c04SameInstantGreenIsAppliedBeforeEntry() {
+        val sidewalk = Segment(SegmentId(1L), 10_000L, capacity = 50)
+        val crosswalk = Segment(SegmentId(2L), 12_000L, capacity = 20)
+        val zone = ConflictZoneId(1L)
+        val entry = Boundary(BoundaryId(10L), sidewalk.id, crosswalk.id, zone)
+        val ledger = CapacityLedger(TrafficGraph.create(listOf(sidewalk, crosswalk), listOf(entry), setOf(zone)))
+        val placements = mapOf(EntityId(1L) to EntityPlacement(sidewalk.id, MoveState.WAITING_AT_BOUNDARY, 0L))
+        val request = MoveRequest(1L, setOf(EntityId(1L)), entry, 7_000L, 0L)
         val queue = EventQueue()
-        // 進入要求を先に登録しても、条件変更（位相20）が先に処理される
+        // 進入の判定を先に登録しても、条件変更（位相20）が先に処理される
         queue.schedule(7_000L, 0, EventPhase.BOUNDARY, "entry")
         queue.schedule(7_000L, 0, EventPhase.CONDITION, "green")
         var signalGreen = false
-        val decisions = mutableListOf<String>()
+        val decisions = mutableListOf<MoveDecision>()
         generateSequence { queue.popNext() }.forEach { event ->
             when (event.payload) {
                 "green" -> signalGreen = true
-                "entry" -> decisions.add(if (signalGreen) "allowed" else "waiting")
+                "entry" -> decisions.add(BoundaryResolver().decide(request, placements, ledger, signalGreen))
             }
         }
-        assertEquals(listOf("allowed"), decisions)
+        // 青が先に確定しているので、判定は進入を許す（赤のままなら待機になる）
+        assertEquals(setOf(EntityId(1L)), decisions.single().allowed)
     }
 
     // C05: 横断中に赤になっても人は通過を続け、車は競合領域が空くまで待つ。空いたら車は進入できる
@@ -161,7 +167,7 @@ final class Phase0AcceptanceTest {
         val queue = EventQueue()
         val scheduler = ArrivalScheduler(queue)
         val table = TripRouteTable()
-        // 横断Xを渡る途中の個体（旧い到達は X→B の終端）
+        // 横断Xの途中の個体（到着は区間Xの終端）
         registry.register(EntityId(1L), GroupKey(x.id.raw, closedBoundary.id.raw, 0L))
         table.assign(EntityId(1L), TripRoute(b.id, 0L, listOf(closedBoundary)))
         scheduler.start(EntityId(1L), TravelPrediction(x.lengthMm, 0L, 0L, 1_000L))
@@ -169,13 +175,20 @@ final class Phase0AcceptanceTest {
         registry.register(EntityId(2L), GroupKey(a.id.raw, b1.id.raw, 0L))
         table.assign(EntityId(2L), TripRoute(b.id, 0L, listOf(b1, closedBoundary)))
         scheduler.start(EntityId(2L), TravelPrediction(a.lengthMm, 0L, 0L, 1_000L))
-        val result = table.close(closedBoundary, graph, registry, scheduler)
-        // 閉鎖経路の旧予約は採用されない（取り出されるのは新しい到達だけ、ここでは無し）
-        assertNull(scheduler.popNextArrival())
-        // 歩道A上の個体は迂回の経路になり、横断Xの個体は待機として残る。IDは2人とも残る
+        val result = table.close(closedBoundary, graph, registry)
         assertEquals(setOf(EntityId(2L)), result.rerouted)
         assertEquals(setOf(EntityId(1L)), result.stranded)
         assertEquals(listOf(b3, b4), table.routeOf(EntityId(2L))?.boundaries)
+        // 歩道Aの個体は10秒で着き、迂回の境界へ進める（到着の順に処理する）
+        val (first, firstAt) = scheduler.popNextArrival()!!
+        assertEquals(EntityId(2L), first)
+        assertEquals(10_000L, firstAt)
+        assertEquals(b3, table.nextBoundary(first))
+        // 横断Xの個体は12秒で区間の終端に着いても、閉鎖された境界へは進めない
+        val (second, secondAt) = scheduler.popNextArrival()!!
+        assertEquals(EntityId(1L), second)
+        assertEquals(12_000L, secondAt)
+        assertNull(table.nextBoundary(second))
         assertEquals(2, registry.allIds().size)
         assertTrue(registry.isConsistent())
     }
@@ -260,7 +273,8 @@ final class Phase0AcceptanceTest {
         // 同時刻（3000ms）の二つ目のイベントを処理した直後で止める（同時刻の途中の位置）
         val saved = c10Play(World.fresh(), stopAfter = 4).snapshot!!
         // 保存した値から作り直し、残りを続ける
-        val restored = WorldSnapshotter().restore(saved)
+        val emptyGraph = TrafficGraph.create(emptyList(), emptyList(), emptySet())
+        val restored = WorldSnapshotter().restore(saved, emptyGraph)
         val resumed = c10Play(World(restored.clock, restored.registry, restored.queue), stopAfter = null)
         // 中断しない場合と、順序・最終状態・時刻が一致する
         assertEquals(uninterrupted.trace.drop(4), resumed.trace)
@@ -313,7 +327,7 @@ final class Phase0AcceptanceTest {
             world.registry.transfer(movers, GroupKey(target, 0L, 1L))
             if (popped == stopAfter) {
                 // セーブ境界: 処理の完了点でだけ保存する
-                snapshot = WorldSnapshotter().capture(world.clock, world.registry, world.queue)
+                snapshot = WorldSnapshotter().capture(WorldParts.empty(world.clock, world.registry, world.queue))
                 break
             }
         }

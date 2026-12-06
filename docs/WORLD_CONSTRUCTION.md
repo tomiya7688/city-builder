@@ -1,5 +1,8 @@
 # 地形・道路・建設・ゾーニング仕様 v1.0
 
+> 状態: 設計（実装の範囲は本文に記載）
+> 最終確認日: 2026-12-04
+
 > **ゲーム内ルールの正本。** 完成形は [GAME_DESIGN](GAME_DESIGN.md)。個体の移動・信号処理の厳密なStateとEventは [TRAFFIC_VERTICAL_SLICE](TRAFFIC_VERTICAL_SLICE.md) / [RUNTIME_PROTOCOL](RUNTIME_PROTOCOL.md) を優先する。実装状況ではなく目標動作を記す。
 
 ## 1. ワールドの物理的な単位

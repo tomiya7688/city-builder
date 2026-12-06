@@ -94,35 +94,55 @@ final class EventQueue(
     }
     */
     fun popNext(): ScheduledEvent? {
-        // 取消し済みは取り出さずに捨てる
-        while (true) {
-            val head = heap.peek() ?: return null
-            if (!canceledSequences.remove(head.stableSequence)) break
-            heap.poll()
-        }
-        val event = heap.poll()
-        pendingSequences.remove(event.stableSequence)
-        // 時刻が進んだら同一時刻の件数を数え直す
+        val event = peekNext() ?: return null
+        // 上限の検査は、取り出す前に行う（失敗しても予約は失われない）
         val previousInstant = lastPopped?.scheduledAtMs
-        eventsAtLastInstant = if (previousInstant == event.scheduledAtMs) eventsAtLastInstant + 1 else 1
-        check(eventsAtLastInstant <= maxEventsPerInstant) {
+        val count = if (previousInstant == event.scheduledAtMs) eventsAtLastInstant + 1 else 1
+        check(count <= maxEventsPerInstant) {
             "同一時刻のイベントが上限 $maxEventsPerInstant を超えました（時刻=${event.scheduledAtMs}, ラウンド=${event.microRound}）。ループの疑い"
         }
+        heap.poll()
+        pendingSequences.remove(event.stableSequence)
+        eventsAtLastInstant = count
         lastPopped = event
         return event
     }
 
     /*
     {
-      "責務": { "cancel": "登録済みイベントを取消し、失効させる" },
-      "処理": [
-        "取消し済みでない未取出しのイベントか検査する",
-        "取消し集合へ番号を加える",
-        "取消しが多くなったら取消し済みを物理的に除く"
-      ],
+      "責務": { "peekNext": "取消し済みを除いた最早のイベントを、取り出さずに返す" },
+      "処理": ["取消し済みの先頭を捨てる", "残った先頭を返す（取り出さない）"],
+      "戻り値": { "event": "最早のイベント。残っていなければnull" },
+      "副作用": { "heap": "取消し済みの先頭を取り除く" },
+      "補足": ["予約の種類を見てから取り出すための口（共有キューで他の種類のイベントを失わないため）"]
+    }
+    */
+    fun peekNext(): ScheduledEvent? {
+        // 取消し済みは見ずに捨てる
+        while (true) {
+            val head = heap.peek() ?: return null
+            if (!canceledSequences.remove(head.stableSequence)) return head
+            heap.poll()
+        }
+    }
+
+    /*
+    {
+      "責務": { "isPending": "イベントがまだ取り出されず、取り消されてもいないか返す" },
+      "処理": ["保留中の番号の集合に含まれるか調べる"],
+      "引数": { "token": "調べるイベントの識別子" },
+      "戻り値": { "pending": "保留中ならtrue" }
+    }
+    */
+    fun isPending(token: EventToken): Boolean = pendingSequences.contains(token.raw)
+
+    /*
+    {
+      "責務": { "cancel": "保留中のイベントを取り消す" },
+      "処理": ["保留中か調べ、保留から外す", "取消し集合に加える", "取消しが多ければ再構築する"],
       "引数": { "token": "取消すイベントの識別子" },
-      "戻り値": { "canceled": "今回の呼び出しで取消せたらtrue。既に取り出し済み・取消し済みならfalse" },
-      "副作用": { "canceledSequences": "番号を追加する", "heap": "再構築で取消し済みを除くことがある" }
+      "戻り値": { "canceled": "取り消せたらtrue。取り出し済み・取消し済みならfalse" },
+      "副作用": { "pendingSequences": "取り除く", "canceledSequences": "加える", "heap": "再構築することがある" }
     }
     */
     fun cancel(token: EventToken): Boolean {
@@ -139,7 +159,7 @@ final class EventQueue(
     /*
     {
       "責務": { "liveCount": "取消し済みを除いた未取出しのイベント数を返す" },
-      "処理": ["ヒープの件数から取消し件数を引く"],
+      "処理": ["取消しを除いて未取出しの件数として、登録済み・未取出し・未取消しの予約の数（pendingSequences の件数）を返す"],
       "戻り値": { "count": "有効な未取出しイベント数" }
     }
     */

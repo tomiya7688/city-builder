@@ -1,0 +1,89 @@
+package com.tomiya.citybuilder.process
+
+import com.tomiya.citybuilder.shared.EntityId
+
+/*
+{
+  "責務": { "WorldStepRunner": "論理時刻を進めながら、予定された出来事を順に処理し、結果を通知する" },
+  "フィールド": {
+    "parts": "都市の部品（参照のみ、ここで状態が変わる）",
+    "notifications": "出来事の記録（参照のみ）"
+  },
+  "処理": [
+    "目標の時刻まで、先頭の予定を順に取り出す",
+    "建物の完成は建物に渡して稼働にし、通知を残す",
+    "到達は到達予約として扱う（通過は呼び出し側の判定に任せる）",
+    "時計を目標の時刻まで進める"
+  ],
+  "副作用": { "時計": "進む", "queue": "予定を取り出す", "buildings": "完成で稼働になる", "notifications": "完成を記録する" },
+  "エラー": { "IllegalArgumentException": "目標の時刻が現在時刻より前" },
+  "補足": ["同じ時刻の出来事は、キューの安定順序どおりに処理する", "未知の内容の予定は無視する（内容は本Phaseでは整数のみ）"]
+}
+*/
+final class WorldStepRunner(
+    private val parts: WorldParts,
+    private val notifications: NotificationLog,
+) {
+
+    /*
+    {
+      "責務": { "advanceTo": "目標の時刻まで、予定された出来事を処理して時計を進める" },
+      "処理": [
+        "目標が現在時刻以上か確かめる",
+        "目標以前の先頭の予定を取り出して処理する（完成・到達）",
+        "時計を目標まで進める"
+      ],
+      "引数": { "targetMs": "進める先の論理時刻" },
+      "戻り値": { "processed": "処理した予定の数" },
+      "副作用": { "時計": "進む", "queue": "予定を取り出す", "buildings": "完成で稼働に切り替える", "notifications": "完成を記録する" },
+      "エラー": { "IllegalArgumentException": "目標が現在時刻より前" }
+    }
+    */
+    fun advanceTo(targetMs: Long): Int {
+        require(targetMs >= parts.clock.tick) { "時刻は逆行できません: ${parts.clock.tick} → $targetMs" }
+        var processed = 0
+        while (true) {
+            val next = parts.queue.peekNext() ?: break
+            if (next.scheduledAtMs > targetMs) break
+            parts.clock.advanceTo(next.scheduledAtMs)
+            handle(next)
+            processed++
+        }
+        parts.clock.advanceTo(targetMs)
+        return processed
+    }
+
+    /*
+    {
+      "責務": { "handle": "一件の予定を、その種類に応じて処理する" },
+      "処理": [
+        "建物の完成なら建物を稼働にし、完成を通知する",
+        "到達なら到達予約から取り出す",
+        "それ以外は何もしない"
+      ],
+      "引数": { "event": "取り出し済みの予定" },
+      "副作用": { "buildings": "稼働に切り替える", "notifications": "完成を記録する", "scheduler": "到達を取り出す" }
+    }
+    */
+    private fun handle(event: ScheduledEvent) {
+        when (event.payload) {
+            is AbandonmentDue -> {
+                parts.queue.popNext()
+                if (parts.lifecycle.handleEvent(event)) {
+                    notifications.record(event.scheduledAtMs, "建物 ${(event.payload as AbandonmentDue).building.raw} が放棄されました")
+                }
+            }
+            is BuildingId -> {
+                parts.queue.popNext()
+                if (parts.lifecycle.handleEvent(event)) {
+                    notifications.record(event.scheduledAtMs, "建物 ${(event.payload as BuildingId).raw} が完成しました")
+                }
+            }
+            is EntityId -> {
+                // 到達は予約表から外す（通過の判定は呼び出し側）
+                parts.scheduler.popNextArrival()
+            }
+            else -> parts.queue.popNext()
+        }
+    }
+}
