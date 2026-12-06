@@ -3,10 +3,20 @@ package com.tomiya.citybuilder.process
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-// 学校の用途が、勤務先・事業税の対象から外れ、稼働中の定員だけが在学の枠になることを確認する
+/*
+{
+  "責務": { "SchoolUseTest": "学校の用途が勤務先・事業税の対象から外れ、稼働中の定員だけが在学の枠になることを確認する" },
+  "処理": ["学校と店舗を完成させ、勤務先・枠・税の結果を調べる"]
+}
+*/
 final class SchoolUseTest {
 
-    // 敷地1に学校、敷地2に店舗を置き、建設を完了まで進めたライフサイクルを作る
+    /*
+    {
+      "責務": { "world": "敷地1に学校、敷地2に店舗を置き、建設を完了まで進めたライフサイクルを作る（テストの準備）" },
+      "戻り値": { "lifecycle": "完成済みの建物の台帳", "queue": "残りの予定" }
+    }
+    */
     private fun world(): Pair<BuildingLifecycle, EventQueue> {
         val layout = CityLayout(TerrainGrid(30, 20, emptySet()))
         layout.placeRoad(CellPos(0, 5), CellPos(20, 5))
@@ -26,7 +36,11 @@ final class SchoolUseTest {
         return lifecycle to queue
     }
 
-    // 学校は勤務先の空きを作らず、店舗だけが雇用の空きを持つことを確認する
+    /*
+    {
+      "責務": { "schoolProvidesNoJobs": "学校は勤務先の空きを作らず、店舗だけが雇用の空きを持つことを確認する" }
+    }
+    */
     @Test
     fun schoolProvidesNoJobs() {
         val (lifecycle, _) = world()
@@ -35,7 +49,11 @@ final class SchoolUseTest {
         assertEquals(0, employment.vacantJobsAt(BuildingId(1L)))
     }
 
-    // 稼働中の学校の定員だけが在学の枠になり、建設中の学校は数えないことを確認する
+    /*
+    {
+      "責務": { "seatsCountOnlyOperatingSchools": "稼働中の学校の定員だけが在学の枠になり、建設中の学校は数えないことを確認する" }
+    }
+    */
     @Test
     fun seatsCountOnlyOperatingSchools() {
         val clock = SimulationClock()
@@ -53,10 +71,17 @@ final class SchoolUseTest {
         assertEquals(30L, SchoolSeats(lifecycle).count())
     }
 
-    // 学校は事業（勤務先・事業税の対象）にならず、店舗だけが事業として数えられることを確認する
+    /*
+    {
+      "責務": { "schoolIsNotTaxedAsBusiness": "学校は事業税の対象にならず、店舗の分だけ事業税が入ることを確認する" }
+    }
+    */
     @Test
     fun schoolIsNotTaxedAsBusiness() {
         val (lifecycle, _) = world()
-        assertEquals(1, lifecycle.exportBuildings().count { it.use.employsWorkers })
+        val treasury = Treasury(0L)
+        // 税率は住民0、事業1建物あたり10。学校は事業として数えられないので、店舗の1棟分の10だけ入る
+        FiscalPeriod(lifecycle, treasury, taxPerResident = 0L, businessTaxPerBuilding = 10L).apply(1L)
+        assertEquals(10L, treasury.balance())
     }
 }
