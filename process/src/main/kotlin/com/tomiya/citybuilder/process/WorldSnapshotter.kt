@@ -417,7 +417,7 @@ final class WorldSnapshotter {
 
     /*
     {
-      "責務": { "checkBuildingCompletions": "建設中の建物に、対応する完成予定がイベントにあるか確かめる" },
+      "責務": { "checkBuildingCompletions": "建設中・改修中の建物に、対応する完了予定がイベントにあるか確かめる" },
       "処理": ["建設中の建物ごとに、建物IDと完成時刻が一致するイベントを探す"],
       "引数": { "snapshot": "保存値", "lifecycle": "復元した建物" },
       "エラー": { "IllegalArgumentException": "完成予定のイベントが無い" }
@@ -426,14 +426,15 @@ final class WorldSnapshotter {
     private fun checkBuildingCompletions(snapshot: WorldSnapshot, lifecycle: BuildingLifecycle) {
         val completions = snapshot.events.filter { it.payloadKind == KIND_BUILDING }.map { it.payload to it.scheduledAtMs }.toSet()
         for (building in lifecycle.exportBuildings()) {
-            if (building.state == BuildingState.UNDER_CONSTRUCTION) {
+            if (building.state == BuildingState.UNDER_CONSTRUCTION || building.state == BuildingState.RENOVATING) {
                 require((building.id.raw to building.endsAtMs) in completions) {
                     "建設中の建物に完成予定がありません: ${building.id.raw}"
                 }
             }
         }
         // 逆向き: 完成予定のイベントは、建設中の建物に対応していなければならない
-        val constructing = lifecycle.exportBuildings().filter { it.state == BuildingState.UNDER_CONSTRUCTION }
+        val constructing = lifecycle.exportBuildings()
+            .filter { it.state == BuildingState.UNDER_CONSTRUCTION || it.state == BuildingState.RENOVATING }
             .map { it.id.raw to it.endsAtMs }.toSet()
         require(completions == constructing) { "完成予定のイベントが建設中の建物と一致しません" }
     }
