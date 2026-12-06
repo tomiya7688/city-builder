@@ -88,7 +88,7 @@ final class BuildingLifecycle(
       ],
       "引数": { "event": "取り出したイベント" },
       "戻り値": { "completed": "建設・改修が完了したらtrue。関係ないイベントや古い予定はfalse" },
-      "副作用": { "buildings": "建物の状態を稼働にする" }
+      "副作用": { "buildings": "状態を稼働にする（改修中で住民がいない住宅は空室にする）", "queue": "空室になった住宅の放棄の予定を追加する" }
     }
     */
     fun handleEvent(event: ScheduledEvent): Boolean {
@@ -96,13 +96,13 @@ final class BuildingLifecycle(
         if (due != null) return abandonIfStillVacant(due.building, event.scheduledAtMs)
         val id = event.payload as? BuildingId ?: return false
         val building = buildings[id] ?: return false
-        // 撤去や別の完成予定で置き換わった古いイベントは無視する。建設中と改修中は、終わりの時刻が一致した時だけ稼働に戻す
+        // 撤去や別の完成予定で置き換わった古いイベントは無視する。建設中と改修中は、終わりの時刻が一致した時だけ完了させる
         val finishing = building.state == BuildingState.UNDER_CONSTRUCTION || building.state == BuildingState.RENOVATING
         if (!finishing || building.endsAtMs != event.scheduledAtMs) return false
-        // 改修中に住民がいなくなった住宅は、完了の時刻から空室として放棄の予定を立てる
+        // 改修の完了時に住民がいない住宅は、完了の時刻から空室として放棄の予定を立てる（空室の判定を完了時にそろえる）
         if (building.state == BuildingState.RENOVATING && building.use == ZoneUse.RESIDENTIAL && building.residents.isEmpty()) {
-            queue.schedule(clock.tick + abandonAfterMs, 0, EventPhase.CONDITION, AbandonmentDue(id))
-            buildings[id] = building.copy(state = BuildingState.VACANT, vacantSinceMs = clock.tick)
+            queue.schedule(event.scheduledAtMs + abandonAfterMs, 0, EventPhase.CONDITION, AbandonmentDue(id))
+            buildings[id] = building.copy(state = BuildingState.VACANT, vacantSinceMs = event.scheduledAtMs)
             return true
         }
         buildings[id] = building.copy(state = BuildingState.OPERATING)
@@ -133,6 +133,7 @@ final class BuildingLifecycle(
       "処理": [
         "建物が稼働中か調べる",
         "改修の時間が 1 以上か調べる",
+        "開始の時刻が現在時刻以上か調べる",
         "終わりの時刻（今の時刻 + 改修の時間）に完了イベントを予約し、改修中にする"
       ],
       "引数": {
