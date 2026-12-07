@@ -4,13 +4,15 @@ package com.tomiya.citybuilder.process
 {
   "責務": { "CityCommands": "UIからの建設の操作を受け、検査して都市に反映し、結果（成功・理由）を返す" },
   "フィールド": {
-    "parts": "都市の部品（操作で状態が変わる）"
+    "parts": "都市の部品（操作で状態が変わる）",
+    "education": "在学の台帳（無い場合は在学の検査をしない。学校の枠を同期する）"
   },
   "処理": [
     "道路を置く操作を、配置の検査に通す",
     "敷地を置く操作を、配置の検査に通す",
     "用途を指定する操作を、敷地の存在に確かめて反映する",
     "建物の建設を、用途・敷地・資金（本Phaseでは無し）の検査に通す",
+    "建物の撤去を、在学の検査に通す（在学が残る枠を超える学校は撤去しない）",
     "例外を理由つきの結果に変える（UIへ例外を出さない）"
   ],
   "副作用": { "layout": "道路・敷地を追加する", "zoning": "用途を変える", "lifecycle": "建物の建設を始める" },
@@ -21,6 +23,7 @@ final class CityCommands(
     private val parts: WorldParts,
     private val treasury: Treasury,
     private val buildCost: Long,
+    private val education: EducationLedger? = null,
 ) {
     init {
         // 建設費は負にならない
@@ -79,6 +82,34 @@ final class CityCommands(
         require(treasury.balance() >= buildCost) { "資金が足りません（残高 ${treasury.balance()}、必要 $buildCost）" }
         parts.lifecycle.start(id, plot, use, parts.clock.tick, durationMs, capacity)
         treasury.spend(buildCost)
+    }
+
+    /*
+    {
+      "責務": { "demolishBuilding": "建物の撤去を始める操作。稼働中の学校は、在学が残る枠を超える時は拒否する" },
+      "処理": [
+        "建物を引き、無ければ拒否する",
+        "稼働中の学校なら、撤去後の枠が在学の数以上か確かめる",
+        "撤去を始め、在学の台帳の枠を今の定員の合計に同期する"
+      ],
+      "引数": { "id": "撤去する建物ID" },
+      "戻り値": { "result": "成功、または拒否の理由" },
+      "副作用": { "lifecycle": "撤去を始める", "education": "枠を同期する" },
+      "エラー": { "IllegalArgumentException": "建物が無い、在学が枠を超えて残る（何も変えない）" },
+      "補足": ["在学の台帳が無い都市では、在学の検査をしない（教育を接続していない都市）"]
+    }
+    */
+    fun demolishBuilding(id: BuildingId): CommandResult = attempt {
+        val target = parts.lifecycle.buildingOf(id) ?: throw IllegalArgumentException("建物がありません: ${id.raw}")
+        val ledger = education
+        if (ledger != null && target.use == ZoneUse.SCHOOL && target.state == BuildingState.OPERATING) {
+            val seatsAfter = SchoolSeats(parts.lifecycle).count() - target.capacity
+            require(seatsAfter >= ledger.enrolledCount()) {
+                "在学が残る枠を超えるため、学校は撤去できません（在学 ${ledger.enrolledCount()}、撤去後の枠 $seatsAfter）"
+            }
+        }
+        parts.lifecycle.beginDemolition(id)
+        ledger?.updateSeats(SchoolSeats(parts.lifecycle).count())
     }
 
     /*

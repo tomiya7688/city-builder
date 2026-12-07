@@ -4,7 +4,8 @@ package com.tomiya.citybuilder.process
 {
   "責務": { "EducationLedger": "住民の在学（入った時刻と目標の段階）と卒業の段階を持ち、時刻が来た在学を卒業させ、オフィスの人材の割合（教育を受けた割合）を求める（POPULATION_ECONOMY §2・§3・§4.1）" },
   "フィールド": {
-    "schoolSeats": "学校の在学の枠（バランスデータ。建物の定員の代わりに数で持つ）",
+    "schoolSeats": "初めの学校の在学の枠（バランスデータ。以後は seats で変わる）",
+  "seats": "今の学校の在学の枠（稼働中の学校の定員の合計。updateSeats で同期する）",
     "enrolled": "在学中の住民 → 在学の記録（非公開）",
     "levels": "卒業した住民の教育の段階（非公開）"
   },
@@ -22,7 +23,9 @@ package com.tomiya.citybuilder.process
   ]
 }
 */
-final class EducationLedger(private val schoolSeats: Long) {
+final class EducationLedger(schoolSeats: Long) {
+    // 今の在学の枠（稼働中の学校の定員の合計に同期する）
+    private var seats: Long = schoolSeats
     // 在学中の住民 → 入った時刻と目標の段階
     private val enrolled = HashMap<CitizenId, Enrollment>()
     // 卒業した住民の段階（在学中は含まない）
@@ -70,7 +73,7 @@ final class EducationLedger(private val schoolSeats: Long) {
     fun enroll(citizen: CitizenId, atMs: Long, higher: Boolean): Boolean {
         require(atMs >= 0L) { "時刻は 0 以上である必要があります: $atMs" }
         if (enrolled.containsKey(citizen) || levels.containsKey(citizen)) return false
-        if (enrolled.size.toLong() >= schoolSeats) return false
+        if (enrolled.size.toLong() >= seats) return false
         enrolled[citizen] = Enrollment(atMs, higher)
         return true
     }
@@ -135,6 +138,22 @@ final class EducationLedger(private val schoolSeats: Long) {
 
     /*
     {
+      "責務": { "updateSeats": "学校の枠を今の稼働中の定員の合計に同期する（建物の完成・撤去のあとに呼ぶ）" },
+      "処理": ["枠が負なら拒否する", "在学が新しい枠を超えるなら拒否する（何も変えない）", "枠を置き換える"],
+      "引数": { "seats": "稼働中の学校の定員の合計" },
+      "副作用": { "seats": "枠を置き換える" },
+      "エラー": { "IllegalArgumentException": "枠が負、または在学が枠を超える" },
+      "補足": ["在学を追い出さない。撤去は在学の検査（CityCommands）で先に止める"]
+    }
+    */
+    fun updateSeats(seats: Long) {
+        require(seats >= 0L) { "学校の枠は 0 以上である必要があります: $seats" }
+        require(enrolled.size.toLong() <= seats) { "在学が新しい枠を超えます: 在学 ${enrolled.size}、枠 $seats" }
+        this.seats = seats
+    }
+
+    /*
+    {
       "責務": { "enrolledCount": "在学中の住民の数を返す" },
       "戻り値": { "count": "在学中の住民の数" }
     }
@@ -173,7 +192,7 @@ final class EducationLedger(private val schoolSeats: Long) {
     */
     fun restoreState(entries: List<EnrollmentEntry>, levelMap: Map<CitizenId, EducationLevel>) {
         require(enrolled.isEmpty() && levels.isEmpty()) { "教育の台帳が空ではありません" }
-        require(entries.size.toLong() <= schoolSeats) { "在学が学校の枠を超えています" }
+        require(entries.size.toLong() <= seats) { "在学が学校の枠を超えています" }
         require(entries.map { it.citizen }.toSet().size == entries.size) { "在学の住民が重複しています" }
         require(entries.none { levelMap.containsKey(it.citizen) }) { "在学と卒業済みが重なっています" }
         require(levelMap.values.none { it == EducationLevel.NONE }) { "卒業の段階に未就学は使えません" }
