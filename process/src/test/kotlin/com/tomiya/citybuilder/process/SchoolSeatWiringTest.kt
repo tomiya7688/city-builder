@@ -6,7 +6,13 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// 学校の枠が稼働中の定員に同期し、在学が残る枠を超える撤去が拒否されることを確かめる
+/*
+{
+  "責務": { "SchoolSeatWiringTest": "学校の枠が稼働中の定員に同期し、在学が残る枠を超える撤去が拒否されることを確かめる" },
+  "処理": ["完成と撤去で枠が変わることを確かめる", "在学を超える撤去を拒否する"],
+  "補足": ["枠を下回る同期は在学を追い出さず、新しい入学だけを止める"]
+}
+*/
 final class SchoolSeatWiringTest {
 
     /*
@@ -40,7 +46,13 @@ final class SchoolSeatWiringTest {
             commands = CityCommands(parts, Treasury(0L), buildCost = 0L, education = ledger)
         }
 
-        // 住民の番号 start から順に在学を試し、入った人数を返す（枠が埋まったら止まる）
+        /*
+        {
+          "責務": { "enrollUntilFull": "住民の番号 start から順に在学を試し、入った人数を返す（枠が埋まったら止まる）" },
+          "引数": { "limit": "試す人数の上限", "start": "最初の住民の番号" },
+          "戻り値": { "count": "入った人数" }
+        }
+        */
         fun enrollUntilFull(limit: Int, start: Int = 1): Int {
             var count = 0
             for (i in start until start + limit) {
@@ -107,18 +119,18 @@ final class SchoolSeatWiringTest {
 
     /*
     {
-      "責務": { "updateSeatsRejectsBelowEnrollment": "枠を在学より少なく同期しようとすると拒否され、枠が変わらないことを確かめる" },
-      "処理": ["在学三人の台帳を作る", "二に同期しようとして例外を確かめる", "三に同期できることを確かめる"],
-      "エラー": { "IllegalArgumentException": "期待どおり発生する" }
+      "責務": { "updateSeatsKeepsEnrolledAndBlocksNewOnes": "枠を在学より少なく同期しても在学は残り、新しい入学だけが止まることを確かめる" },
+      "処理": ["在学三人の台帳を作る", "二に同期し、例外が出ないことを確かめる", "在学は三人のまま、入学が止まることを確かめる"],
+      "補足": ["時刻の進行を途中で止めないための仕様"]
     }
     */
     @Test
-    fun updateSeatsRejectsBelowEnrollment() {
+    fun updateSeatsKeepsEnrolledAndBlocksNewOnes() {
         val ledger = EducationLedger(schoolSeats = 5L)
         for (i in 1L..3L) assertTrue(ledger.enroll(CitizenId(i), 0L, higher = false))
-        assertThrows(IllegalArgumentException::class.java) { ledger.updateSeats(2L) }
-        assertThrows(IllegalArgumentException::class.java) { ledger.updateSeats(-1L) }
-        ledger.updateSeats(3L)
+        ledger.updateSeats(2L)
+        assertEquals(3, ledger.enrolledCount())
         assertFalse(ledger.enroll(CitizenId(4L), 0L, higher = false))
+        assertThrows(IllegalArgumentException::class.java) { ledger.updateSeats(-1L) }
     }
 }

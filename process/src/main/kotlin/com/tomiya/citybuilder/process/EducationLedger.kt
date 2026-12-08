@@ -5,7 +5,7 @@ package com.tomiya.citybuilder.process
   "責務": { "EducationLedger": "住民の在学（入った時刻と目標の段階）と卒業の段階を持ち、時刻が来た在学を卒業させ、オフィスの人材の割合（教育を受けた割合）を求める（POPULATION_ECONOMY §2・§3・§4.1）" },
   "フィールド": {
     "schoolSeats": "初めの学校の在学の枠（バランスデータ。以後は seats で変わる）",
-  "seats": "今の学校の在学の枠（稼働中の学校の定員の合計。updateSeats で同期する）",
+    "seats": "今の学校の在学の枠（稼働中の学校の定員の合計。updateSeats で同期する）",
     "enrolled": "在学中の住民 → 在学の記録（非公開）",
     "levels": "卒業した住民の教育の段階（非公開）"
   },
@@ -139,16 +139,15 @@ final class EducationLedger(schoolSeats: Long) {
     /*
     {
       "責務": { "updateSeats": "学校の枠を今の稼働中の定員の合計に同期する（建物の完成・撤去のあとに呼ぶ）" },
-      "処理": ["枠が負なら拒否する", "在学が新しい枠を超えるなら拒否する（何も変えない）", "枠を置き換える"],
+      "処理": ["枠が負なら拒否する", "枠を置き換える（在学が枠を超えても在学は追い出さない）"],
       "引数": { "seats": "稼働中の学校の定員の合計" },
       "副作用": { "seats": "枠を置き換える" },
-      "エラー": { "IllegalArgumentException": "枠が負、または在学が枠を超える" },
-      "補足": ["在学を追い出さない。撤去は在学の検査（CityCommands）で先に止める"]
+      "エラー": { "IllegalArgumentException": "枠が負" },
+      "補足": ["在学が枠を超えた時は新しい入学だけを止める。撤去の在学の検査（CityCommands）で在学が枠を超える撤去を先に止める。時刻の進行を途中で止めないため、同期では例外を投げない"]
     }
     */
     fun updateSeats(seats: Long) {
         require(seats >= 0L) { "学校の枠は 0 以上である必要があります: $seats" }
-        require(enrolled.size.toLong() <= seats) { "在学が新しい枠を超えます: 在学 ${enrolled.size}、枠 $seats" }
         this.seats = seats
     }
 
