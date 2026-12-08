@@ -76,17 +76,17 @@ final class SchoolClosureTest {
     /*
     {
       "責務": { "admissionStopsWhileClosed": "閉鎖の間は新しい入学が止まり、枠の残りがあっても、閉鎖中の学校の分は増えないことを確かめる" },
-      "処理": ["改修を始める", "枠（定員10）を超えて入れないことを確かめる"],
-      "補足": ["在学は既に四十人なので、閉鎖の間は一人も増えない"]
+      "処理": ["十人入れてから改修を始める", "枠が十に縮み、在学の十人で埋まるので一人も入らないことを確かめる"],
+      "補足": ["枠が同期されていなければ、四十の枠で入れてしまうので、この検査で枠の縮みを確かめられる"]
     }
     */
     @Test
     fun admissionStopsWhileClosed() {
         val fixture = ClosureFixture()
-        assertEquals(40, fixture.enrollFrom(100, start = 1))
+        assertEquals(10, fixture.enrollFrom(10, start = 1))
         fixture.parts.lifecycle.beginRenovation(BuildingId(1L), 10L, 20L)
         fixture.runner.advanceTo(11L)
-        assertEquals(0, fixture.enrollFrom(5, start = 41))
+        assertEquals(0, fixture.enrollFrom(5, start = 11))
     }
 
     /*
