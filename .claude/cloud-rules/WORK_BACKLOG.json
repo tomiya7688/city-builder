@@ -6,7 +6,7 @@
       "題名": "保存からの CityWorld の復元（在学の枠・在庫・経済の状態を戻す）",
       "est_lines": 900,
       "deps": [],
-      "done": false,
+      "done": true,
       "根拠": "docs/POPULATION_ECONOMY.md §4.1b（未対応: 保存からの復元）"
     },
     {
@@ -21,8 +21,10 @@
       "id": "school-closure",
       "題名": "学校の閉鎖と在学の扱い（改修・閉鎖中の在学）",
       "est_lines": 700,
-      "deps": ["city-world-restore"],
-      "done": false,
+      "deps": [
+        "city-world-restore"
+      ],
+      "done": true,
       "根拠": "docs/POPULATION_ECONOMY.md §4.1（未対応: 学校の閉鎖）"
     },
     {
