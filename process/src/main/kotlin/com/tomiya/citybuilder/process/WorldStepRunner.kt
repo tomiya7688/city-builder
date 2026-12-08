@@ -10,7 +10,8 @@ import com.tomiya.citybuilder.shared.EntityId
     "notifications": "出来事の記録（参照のみ）",
     "fiscal": "財政の期間の締め（無い場合は締めない）",
     "fiscalPeriodMs": "財政の期間の長さ（1以上）",
-    "economy": "経済の期間の締め（無い場合は締めない。期間の長さは EconomyPulse が持つ）"
+    "economy": "経済の期間の締め（無い場合は締めない。期間の長さは EconomyPulse が持つ）",
+    "education": "在学の台帳（無い場合は枠を同期しない）。予定の処理のあとに学校の枠を同期する"
   },
   "処理": [
     "目標の時刻まで、先頭の予定を順に取り出す",
@@ -30,6 +31,7 @@ final class WorldStepRunner(
     private val fiscal: FiscalPeriod?,
     private val fiscalPeriodMs: Long,
     private val economy: EconomyPulse? = null,
+    private val education: EducationLedger? = null,
 ) {
     init {
         // 財政の期間は1以上
@@ -66,6 +68,8 @@ final class WorldStepRunner(
             settleUntil(next.scheduledAtMs)
             parts.clock.advanceTo(next.scheduledAtMs)
             handle(next)
+            // 学校の完成で枠が増えるので、在学の台帳へ同期する（枠は稼働中の定員の合計）
+            education?.updateSeats(SchoolSeats(parts.lifecycle).count())
             processed++
         }
         settleUntil(targetMs)

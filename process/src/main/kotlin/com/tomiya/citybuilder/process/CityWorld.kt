@@ -1,0 +1,94 @@
+package com.tomiya.citybuilder.process
+
+/*
+{
+  "責務": { "CityWorld": "都市の部品を一つの組として作り、教育・在庫・経済・財政・操作を同じ部品に接続する（構成の根）" },
+  "フィールド": {
+    "parts": "都市の部品（時刻・道路・建物・住民など）",
+    "education": "在学の台帳（学校の枠を稼働中の定員に同期する）",
+    "inventory": "在庫の台帳（製造と補充が使う）",
+    "runner": "時刻を進める役（財政・経済・在学の同期を含む）",
+    "commands": "UIからの操作（撤去の在学の検査を含む）"
+  },
+  "処理": [
+    "部品を空の都市として作り、在学と在庫を空で用意する",
+    "製造・購買・経済・財政を、同じ在庫と建物の状態に結ぶ",
+    "時刻を進める役と操作を、同じ在学と部品に結ぶ"
+  ],
+  "副作用": {},
+  "補足": [
+    "各部品の状態は各部品が守る。この型は組み合わせだけを持つ",
+    "保存からの復元は後続（在学の枠は今の稼働中の定員から同期し直す）",
+    "バランスの値（期間・枠・税・建設費）は呼び出し側が渡す。既定値を持たない"
+  ]
+}
+*/
+final class CityWorld(
+    val parts: WorldParts,
+    val education: EducationLedger,
+    val inventory: InventoryLedger,
+    val runner: WorldStepRunner,
+    val commands: CityCommands,
+) {
+    companion object {
+        /*
+        {
+          "責務": { "create": "空の都市を、バランスの値と時計・地形から組み立てる" },
+          "処理": [
+            "空の部品を地形と時計から作る",
+            "在学と在庫を空で作る",
+            "製造・購買・経済・財政を作り、時刻を進める役に渡す",
+            "操作に部品と在学を渡す"
+          ],
+          "引数": {
+            "clock": "時計",
+            "terrain": "地形",
+            "recipes": "製造の式",
+            "productionSlotUnits": "工場一棟の生産の枠",
+            "purchaseQuantities": "商品ごとの一人あたりの購買の量",
+            "storeSlotUnits": "店舗一軒の在庫の枠",
+            "economyPeriodMs": "経済の期間の長さ",
+            "fiscalPeriodMs": "財政の期間の長さ",
+            "taxPerResident": "住民一人あたりの税",
+            "businessTaxPerBuilding": "事業所一棟あたりの事業税",
+            "buildCost": "建設費",
+            "notificationCapacity": "出来事の記録の上限"
+          },
+          "戻り値": { "city": "組み立てた都市" },
+          "エラー": { "IllegalArgumentException": "各部品の検査（期間・枠・税・建設費）のいずれかに失敗する" }
+        }
+        */
+        fun create(
+            clock: SimulationClock,
+            terrain: TerrainGrid,
+            recipes: List<ProductionRecipe>,
+            productionSlotUnits: Long,
+            purchaseQuantities: PurchaseQuantities,
+            storeSlotUnits: Long,
+            economyPeriodMs: Long,
+            fiscalPeriodMs: Long,
+            taxPerResident: Long,
+            businessTaxPerBuilding: Long,
+            buildCost: Long,
+            notificationCapacity: Int,
+        ): CityWorld {
+            val parts = WorldParts.empty(clock, GroupRegistry(), EventQueue(), terrain)
+            val education = EducationLedger(schoolSeats = 0L)
+            val inventory = InventoryLedger()
+            val manufacturing = Manufacturing(parts.lifecycle, inventory, recipes, productionSlotUnits)
+            val purchases = PurchasePlan(parts.lifecycle, inventory, storeSlotUnits, purchaseQuantities)
+            val economy = EconomyPulse(parts.lifecycle, inventory, manufacturing, purchases, storeSlotUnits, economyPeriodMs)
+            val fiscal = FiscalPeriod(parts.lifecycle, parts.treasury, taxPerResident, businessTaxPerBuilding)
+            val runner = WorldStepRunner(
+                parts,
+                NotificationLog(notificationCapacity),
+                fiscal,
+                fiscalPeriodMs,
+                economy,
+                education,
+            )
+            val commands = CityCommands(parts, parts.treasury, buildCost, education)
+            return CityWorld(parts, education, inventory, runner, commands)
+        }
+    }
+}
