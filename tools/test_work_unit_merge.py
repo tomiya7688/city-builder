@@ -38,9 +38,15 @@ class CiVerdictTest(unittest.TestCase):
         runs = [run("completed", "success"), run("completed", "success")]
         self.assertEqual("success", wum.ci_verdict(runs))
 
-    def test_skipped_is_not_success(self):
-        """スキップされた必須チェックは成功扱いしないことを確かめる。"""
-        self.assertEqual("failure", wum.ci_verdict([run("completed", "skipped")]))
+    def test_skipped_optional_check_does_not_block(self):
+        """必須でないスキップ（外部の bot など）はマージを止めないことを確かめる。"""
+        runs = [run("completed", "success"), run("completed", "skipped")]
+        self.assertEqual("success", wum.ci_verdict(runs))
+
+    def test_skipped_required_check_is_pending(self):
+        """必須のチェックがスキップされた時は成功扱いしないことを確かめる。"""
+        runs = [{"status": "completed", "conclusion": "skipped", "name": "test"}]
+        self.assertEqual("pending", wum.ci_verdict(runs, ("test",)))
 
     def test_missing_required_check_is_pending(self):
         """必須のチェックがまだ登録されていなければ pending になることを確かめる。"""

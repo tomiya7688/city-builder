@@ -2,9 +2,11 @@
 """PR の CI 結果を判定し、全て成功していれば main へマージする。
 
 判定（ci_verdict）:
-  全チェックが completed かつ success なら success（skipped・neutral は成功扱いしない）。
-  未完了が一つでもあれば pending。失敗（failure・cancelled・timed_out など）が一つでもあれば failure。
-  チェックが一つも無い、または --require で指定した必須の名前が一つでも無ければ pending（まだ登録されていない）。
+  失敗（failure・cancelled・timed_out など）が一つでもあれば failure。
+  未完了が一つでもあれば pending。
+  --require で指定した必須の名前は、登録されていて success でなければならない（無ければ pending、skipped は不可）。
+  それ以外の skipped・neutral は、失敗でなければ構わない（外部のレビュー bot などが skipped になるため）。
+  チェックが一つも無ければ none（マージしない）。
 マージは完全な 40 文字の SHA を指定する（短い SHA は GitHub が 422 で拒否する）。
 
 終了コード: 0 はマージ済み、1 は失敗・無し・エラー、2 は未完了（待って再実行する）。
@@ -18,29 +20,34 @@ import sys
 
 REPO = "tomiya7688/city-builder"
 SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
-PASSING = {"success"}
+FAILING = {"failure", "cancelled", "timed_out", "action_required", "startup_failure"}
 
 
 def ci_verdict(check_runs: list[dict], required: tuple[str, ...] = ()) -> str:
     """チェックの一覧から、マージしてよいかの判定を返す。
 
     処理:
-      完了済みで成功以外（失敗）が一つでもあれば failure。
-      未完了が一つでもあれば pending。全て成功なら success。
+      完了済みで失敗の結論（FAILING）のものが一つでもあれば failure。
+      未完了が一つでもあれば pending。
+      必須の名前は、登録されていて結論が success でなければ pending（無い・skipped も含む）。
+      それ以外は success。
     引数:
       check_runs: GitHub の check-runs 応答の check_runs（status と conclusion を持つ辞書の一覧）。
-      required: 必ず成功している必要があるチェックの名前（登録されていなければ pending）。
+      required: 必ず success である必要があるチェックの名前。
     戻り値:
       "success"・"pending"・"failure"・"none" のいずれか。
     """
     if not check_runs:
         return "none"
     completed = [run for run in check_runs if run.get("status") == "completed"]
-    if any(run.get("conclusion") not in PASSING for run in completed):
+    if any(run.get("conclusion") in FAILING for run in completed):
         return "failure"
-    names = {run.get("name") for run in check_runs}
-    if len(completed) < len(check_runs) or any(name not in names for name in required):
+    if len(completed) < len(check_runs):
         return "pending"
+    for name in required:
+        results = [run.get("conclusion") for run in check_runs if run.get("name") == name]
+        if not results or any(conclusion != "success" for conclusion in results):
+            return "pending"
     return "success"
 
 
