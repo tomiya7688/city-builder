@@ -1,5 +1,7 @@
 package com.tomiya.citybuilder.process
 
+import com.tomiya.citybuilder.shared.WorldSnapshot
+
 /*
 {
   "責務": { "CityWorld": "都市の部品を一つの組として作り、教育・在庫・経済・財政・操作を同じ部品に接続する（構成の根）" },
@@ -73,8 +75,109 @@ final class CityWorld(
             notificationCapacity: Int,
         ): CityWorld {
             val parts = WorldParts.empty(clock, GroupRegistry(), EventQueue(), terrain)
-            val education = EducationLedger(schoolSeats = 0L)
-            val inventory = InventoryLedger()
+            return assemble(
+                parts, EducationLedger(schoolSeats = 0L), InventoryLedger(),
+                recipes, productionSlotUnits, purchaseQuantities, storeSlotUnits,
+                economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding,
+                buildCost, notificationCapacity,
+            )
+        }
+
+        /*
+        {
+          "責務": { "restore": "保存の状態から都市を組み立て直し、在学の枠を稼働中の定員から同期する" },
+          "処理": [
+            "保存から部品を復元する（検査は部品の復元が行う）",
+            "在学の枠を、復元した稼働中の学校の定員の合計にして在学を戻す",
+            "在庫を保存から戻す",
+            "残りの組み立ては create と同じ（同じバランスの値を使う）"
+          ],
+          "引数": {
+            "snapshot": "保存された都市の状態",
+            "graph": "保存に対応する交通の網",
+            "recipes": "製造の式（バランスの値）",
+            "productionSlotUnits": "工場一棟の生産の枠",
+            "purchaseQuantities": "商品ごとの一人あたりの購買の量",
+            "storeSlotUnits": "店舗一軒の在庫の枠",
+            "economyPeriodMs": "経済の期間の長さ",
+            "fiscalPeriodMs": "財政の期間の長さ",
+            "taxPerResident": "住民一人あたりの税",
+            "businessTaxPerBuilding": "事業所一棟あたりの事業税",
+            "buildCost": "建設費",
+            "notificationCapacity": "出来事の記録の上限"
+          },
+          "戻り値": { "city": "復元した都市" },
+          "エラー": { "IllegalArgumentException": "保存値の整合、在学の枠を超える在学、在庫の重複のいずれか" },
+          "補足": ["在学の枠は保存された値ではなく、復元した稼働中の学校から決める（同期し直す）"]
+        }
+        */
+        fun restore(
+            snapshot: WorldSnapshot,
+            graph: TrafficGraph,
+        recipes: List<ProductionRecipe>,
+        productionSlotUnits: Long,
+        purchaseQuantities: PurchaseQuantities,
+        storeSlotUnits: Long,
+        economyPeriodMs: Long,
+        fiscalPeriodMs: Long,
+        taxPerResident: Long,
+        businessTaxPerBuilding: Long,
+        buildCost: Long,
+        notificationCapacity: Int,
+        ): CityWorld {
+            val snapshotter = WorldSnapshotter()
+            val parts = snapshotter.restore(snapshot, graph)
+            val education = snapshotter.restoreEducation(snapshot, SchoolSeats(parts.lifecycle).count())
+            val inventory = snapshotter.restoreInventory(snapshot)
+            return assemble(
+                parts, education, inventory,
+                recipes, productionSlotUnits, purchaseQuantities, storeSlotUnits,
+                economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding,
+                buildCost, notificationCapacity,
+            )
+        }
+
+        /*
+        {
+          "責務": { "assemble": "部品・在学・在庫を、製造・購買・経済・財政・時刻の役・操作に結んで都市を作る（create と restore の共通部分）" },
+          "処理": [
+            "製造・購買・経済・財政を、同じ在庫と建物の状態に結ぶ",
+            "時刻を進める役と操作を、同じ在学と部品に結ぶ"
+          ],
+          "引数": {
+            "parts": "都市の部品",
+            "education": "在学の台帳",
+            "inventory": "在庫の台帳",
+            "recipes": "製造の式",
+            "productionSlotUnits": "工場一棟の生産の枠",
+            "purchaseQuantities": "商品ごとの一人あたりの購買の量",
+            "storeSlotUnits": "店舗一軒の在庫の枠",
+            "economyPeriodMs": "経済の期間の長さ",
+            "fiscalPeriodMs": "財政の期間の長さ",
+            "taxPerResident": "住民一人あたりの税",
+            "businessTaxPerBuilding": "事業所一棟あたりの事業税",
+            "buildCost": "建設費",
+            "notificationCapacity": "出来事の記録の上限"
+          },
+          "戻り値": { "city": "組み立てた都市" },
+          "エラー": { "IllegalArgumentException": "各部品の検査（期間・枠・税・建設費）のいずれかに失敗する" }
+        }
+        */
+        private fun assemble(
+            parts: WorldParts,
+            education: EducationLedger,
+            inventory: InventoryLedger,
+            recipes: List<ProductionRecipe>,
+            productionSlotUnits: Long,
+            purchaseQuantities: PurchaseQuantities,
+            storeSlotUnits: Long,
+            economyPeriodMs: Long,
+            fiscalPeriodMs: Long,
+            taxPerResident: Long,
+            businessTaxPerBuilding: Long,
+            buildCost: Long,
+            notificationCapacity: Int,
+        ): CityWorld {
             val manufacturing = Manufacturing(parts.lifecycle, inventory, recipes, productionSlotUnits)
             val purchases = PurchasePlan(parts.lifecycle, inventory, storeSlotUnits, purchaseQuantities)
             val economy = EconomyPulse(parts.lifecycle, inventory, manufacturing, purchases, storeSlotUnits, economyPeriodMs)
