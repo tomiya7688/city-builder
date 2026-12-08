@@ -114,16 +114,16 @@ final class CityWorld(
         fun restore(
             snapshot: WorldSnapshot,
             graph: TrafficGraph,
-        recipes: List<ProductionRecipe>,
-        productionSlotUnits: Long,
-        purchaseQuantities: PurchaseQuantities,
-        storeSlotUnits: Long,
-        economyPeriodMs: Long,
-        fiscalPeriodMs: Long,
-        taxPerResident: Long,
-        businessTaxPerBuilding: Long,
-        buildCost: Long,
-        notificationCapacity: Int,
+            recipes: List<ProductionRecipe>,
+            productionSlotUnits: Long,
+            purchaseQuantities: PurchaseQuantities,
+            storeSlotUnits: Long,
+            economyPeriodMs: Long,
+            fiscalPeriodMs: Long,
+            taxPerResident: Long,
+            businessTaxPerBuilding: Long,
+            buildCost: Long,
+            notificationCapacity: Int,
         ): CityWorld {
             val snapshotter = WorldSnapshotter()
             val parts = snapshotter.restore(snapshot, graph)
