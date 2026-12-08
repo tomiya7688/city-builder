@@ -1,0 +1,53 @@
+{
+  "説明": "一回の作業の候補。tools/work_unit_plan.py が、目安の行数（既定5000行）に近い組を選ぶ。est_lines は見積もりで、作業後に work_unit_check.py の実測で置き換える。",
+  "項目": [
+    {
+      "id": "city-world-restore",
+      "題名": "保存からの CityWorld の復元（在学の枠・在庫・経済の状態を戻す）",
+      "est_lines": 900,
+      "deps": [],
+      "done": false,
+      "根拠": "docs/POPULATION_ECONOMY.md §4.1b（未対応: 保存からの復元）"
+    },
+    {
+      "id": "demolition-command-ui",
+      "題名": "撤去の操作を画面（ui）から呼べるようにする",
+      "est_lines": 800,
+      "deps": [],
+      "done": false,
+      "根拠": "docs/POPULATION_ECONOMY.md §4.1b（未対応: 画面からの撤去の呼び出し）"
+    },
+    {
+      "id": "school-closure",
+      "題名": "学校の閉鎖と在学の扱い（改修・閉鎖中の在学）",
+      "est_lines": 700,
+      "deps": ["city-world-restore"],
+      "done": false,
+      "根拠": "docs/POPULATION_ECONOMY.md §4.1（未対応: 学校の閉鎖）"
+    },
+    {
+      "id": "restock-transport",
+      "題名": "補充を時間のかかる輸送に置き換える（出発・到着・輸送中の台帳）",
+      "est_lines": 1100,
+      "deps": [],
+      "done": false,
+      "根拠": "docs/POPULATION_ECONOMY.md §4.5（未対応: 輸送の時間）"
+    },
+    {
+      "id": "economy-balance-data",
+      "題名": "経済のバランスデータの読み込み（期間・枠・式・購買の量）",
+      "est_lines": 900,
+      "deps": [],
+      "done": false,
+      "根拠": "docs/POPULATION_ECONOMY.md §4.2・§4.3（未対応: 式とバランスデータの読み込み）"
+    },
+    {
+      "id": "libgdx-first-view",
+      "題名": "libGDX の最初の描画（Phase 1 の残り）",
+      "est_lines": 1500,
+      "deps": [],
+      "done": false,
+      "根拠": "docs/IMPLEMENTATION_ROADMAP.md（Phase 1）"
+    }
+  ]
+}

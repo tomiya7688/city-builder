@@ -3,6 +3,7 @@
 City Builder にコードや設計文書を追加・編集する際は、このファイルと下記の正本を必ず読む。
 
 - **[正式な詳細設計書（CB-SDD）](docs/design/README.md)** — 実装変更時は対象章のAPI・不変条件・失敗時動作・試験を確認。
+- **[一回の作業単位（work-unit）](.claude/skills/work-unit/SKILL.md)** — 「次」の作業の進め方（設計・実装・評価・計測を一回で行い、約5000行を目安にする）。
 
 - [ゲームの完成形・プレイヤー要件](docs/GAME_DESIGN.md)
 - [機能とIssueの対応表](docs/DESIGN_TRACEABILITY.md)
