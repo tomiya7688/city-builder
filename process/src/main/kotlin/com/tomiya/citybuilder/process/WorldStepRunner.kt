@@ -72,6 +72,8 @@ final class WorldStepRunner(
             education?.updateSeats(SchoolSeats(parts.lifecycle).count())
             processed++
         }
+        // 事象の外で始まった改修（閉鎖）も枠に反映するため、ループの後にも同期する
+        education?.updateSeats(SchoolSeats(parts.lifecycle).count())
         settleUntil(targetMs)
         parts.clock.advanceTo(targetMs)
         return processed
