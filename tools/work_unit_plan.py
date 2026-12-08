@@ -59,6 +59,8 @@ def validate(items: list[dict]) -> None:
         est = item.get("est_lines")
         if not isinstance(est, int) or isinstance(est, bool) or est <= 0:
             problems.append(f"est_lines は正の整数にしてください: {item_id}")
+        if not isinstance(item.get("done", False), bool):
+            problems.append(f"done は true/false にしてください: {item_id}")
         for dep in item.get("deps", []):
             if dep not in known:
                 problems.append(f"存在しない依存です: {item_id} -> {dep}")

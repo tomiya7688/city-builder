@@ -33,10 +33,21 @@ class CiVerdictTest(unittest.TestCase):
         runs = [run("completed", "failure"), run("in_progress", None)]
         self.assertEqual("failure", wum.ci_verdict(runs))
 
-    def test_all_passing_is_success(self):
-        """全て success（skipped・neutral を含む）なら success になることを確かめる。"""
-        runs = [run("completed", "success"), run("completed", "skipped"), run("completed", "neutral")]
+    def test_all_success_is_success(self):
+        """全て success なら success になることを確かめる。"""
+        runs = [run("completed", "success"), run("completed", "success")]
         self.assertEqual("success", wum.ci_verdict(runs))
+
+    def test_skipped_is_not_success(self):
+        """スキップされた必須チェックは成功扱いしないことを確かめる。"""
+        self.assertEqual("failure", wum.ci_verdict([run("completed", "skipped")]))
+
+    def test_missing_required_check_is_pending(self):
+        """必須のチェックがまだ登録されていなければ pending になることを確かめる。"""
+        runs = [{"status": "completed", "conclusion": "success", "name": "lint"}]
+        self.assertEqual("pending", wum.ci_verdict(runs, ("lint", "test")))
+        runs.append({"status": "completed", "conclusion": "success", "name": "test"})
+        self.assertEqual("success", wum.ci_verdict(runs, ("lint", "test")))
 
     def test_cancelled_is_failure(self):
         """キャンセルや時間切れは成功扱いにしないことを確かめる。"""

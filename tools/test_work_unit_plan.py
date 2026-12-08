@@ -90,8 +90,7 @@ class ValidateTest(unittest.TestCase):
     def test_seeded_backlog_is_valid(self):
         """同梱の作業候補が検査を通ることを確かめる。"""
         path = Path(__file__).resolve().parent.parent / ".claude/cloud-rules/WORK_BACKLOG.json"
-        if not path.exists():
-            self.skipTest("作業候補が無い")
+        self.assertTrue(path.exists(), "同梱の作業候補が無い")
         wup.validate(wup.load_items(path))
 
     def test_load_items_reads_the_item_list(self):

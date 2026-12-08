@@ -2,13 +2,13 @@
 """PR の CI 結果を判定し、全て成功していれば main へマージする。
 
 判定（ci_verdict）:
-  全チェックが completed かつ success（または skipped・neutral）なら success。
+  全チェックが completed かつ success なら success（skipped・neutral は成功扱いしない）。
   未完了が一つでもあれば pending。失敗（failure・cancelled・timed_out など）が一つでもあれば failure。
-  チェックが一つも無ければ none（マージしない）。
+  チェックが一つも無い、または --require で指定した必須の名前が一つでも無ければ pending（まだ登録されていない）。
 マージは完全な 40 文字の SHA を指定する（短い SHA は GitHub が 422 で拒否する）。
 
 終了コード: 0 はマージ済み、1 は失敗・無し・エラー、2 は未完了（待って再実行する）。
-使い方: python3 tools/work_unit_merge.py --pr <番号> --sha <40文字>
+使い方: python3 tools/work_unit_merge.py --pr <番号> --sha <40文字> [--require <チェック名>]...
 """
 import argparse
 import json
@@ -18,10 +18,10 @@ import sys
 
 REPO = "tomiya7688/city-builder"
 SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
-PASSING = {"success", "skipped", "neutral"}
+PASSING = {"success"}
 
 
-def ci_verdict(check_runs: list[dict]) -> str:
+def ci_verdict(check_runs: list[dict], required: tuple[str, ...] = ()) -> str:
     """チェックの一覧から、マージしてよいかの判定を返す。
 
     処理:
@@ -29,6 +29,7 @@ def ci_verdict(check_runs: list[dict]) -> str:
       未完了が一つでもあれば pending。全て成功なら success。
     引数:
       check_runs: GitHub の check-runs 応答の check_runs（status と conclusion を持つ辞書の一覧）。
+      required: 必ず成功している必要があるチェックの名前（登録されていなければ pending）。
     戻り値:
       "success"・"pending"・"failure"・"none" のいずれか。
     """
@@ -37,7 +38,8 @@ def ci_verdict(check_runs: list[dict]) -> str:
     completed = [run for run in check_runs if run.get("status") == "completed"]
     if any(run.get("conclusion") not in PASSING for run in completed):
         return "failure"
-    if len(completed) < len(check_runs):
+    names = {run.get("name") for run in check_runs}
+    if len(completed) < len(check_runs) or any(name not in names for name in required):
         return "pending"
     return "success"
 
@@ -99,10 +101,11 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--pr", type=int, required=True, help="PR の番号")
     parser.add_argument("--sha", required=True, help="ヘッドの完全な 40 文字の SHA")
+    parser.add_argument("--require", action="append", default=[], help="必ず成功すべきチェックの名前（複数可）")
     args = parser.parse_args()
     try:
         validate_sha(args.sha)
-        verdict = ci_verdict(fetch_check_runs(args.sha))
+        verdict = ci_verdict(fetch_check_runs(args.sha), tuple(args.require))
     except (ValueError, subprocess.CalledProcessError, json.JSONDecodeError) as error:
         print(f"判定できませんでした: {error}", file=sys.stderr)
         return 1
