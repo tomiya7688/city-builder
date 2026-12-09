@@ -1,0 +1,76 @@
+package com.tomiya.citybuilder.process
+
+/*
+{
+  "責務": { "CityBalance": "都市を組み立てるための、バランスの値の全体（経済・地形・財政・建設・記録）を持つ" },
+  "フィールド": {
+    "economy": "経済のバランス（期間・枠・購買・製造の式）",
+    "terrainWidth": "地形の幅（セル）",
+    "terrainHeight": "地形の高さ（セル）",
+    "fiscalPeriodMs": "財政の期間の長さ（ミリ秒）",
+    "taxPerResident": "住民一人あたりの税",
+    "businessTaxPerBuilding": "事業所一棟あたりの事業税",
+    "buildCost": "建設費",
+    "notificationCapacity": "出来事の記録の上限"
+  },
+  "処理": ["値の範囲を検査する", "都市を組み立てる（CityWorld.create と同じ値を使う）"],
+  "補足": [
+    "コードに既定値は持たない。値はファイル（city-builder.balance）から読む（ADR-035・ADR-040）",
+    "期間・税・建設費・記録は、ここでの検査で不正な値を起動前に拒否する"
+  ]
+}
+*/
+final data class CityBalance(
+    val economy: EconomyBalance,
+    val terrainWidth: Int,
+    val terrainHeight: Int,
+    val fiscalPeriodMs: Long,
+    val taxPerResident: Long,
+    val businessTaxPerBuilding: Long,
+    val buildCost: Long,
+    val notificationCapacity: Int,
+) {
+    init {
+        require(terrainWidth in TERRAIN_RANGE && terrainHeight in TERRAIN_RANGE) {
+            "地形の幅と高さは ${TERRAIN_RANGE.first} から ${TERRAIN_RANGE.last} の間にしてください: ${terrainWidth}x$terrainHeight"
+        }
+        require(fiscalPeriodMs >= 1L) { "財政の期間は 1 以上である必要があります: $fiscalPeriodMs" }
+        require(taxPerResident >= 0L) { "住民一人あたりの税は 0 以上である必要があります: $taxPerResident" }
+        require(businessTaxPerBuilding >= 0L) { "事業税は 0 以上である必要があります: $businessTaxPerBuilding" }
+        require(buildCost >= 0L) { "建設費は 0 以上である必要があります: $buildCost" }
+        require(notificationCapacity in NOTIFICATION_RANGE) {
+            "出来事の記録の上限は ${NOTIFICATION_RANGE.first} から ${NOTIFICATION_RANGE.last} の間にしてください: $notificationCapacity"
+        }
+    }
+
+    /*
+    {
+      "責務": { "newWorld": "この値で、指定の時計を持つ新しい都市を組み立てる" },
+      "引数": { "clock": "都市の時計（画面と操作で同じものを使う）" },
+      "戻り値": { "world": "組み立てた都市" },
+      "副作用": { "なし": "値は変えない。都市は新しく作る" }
+    }
+    */
+    fun newWorld(clock: SimulationClock): CityWorld = CityWorld.create(
+        clock = clock,
+        terrain = TerrainGrid(terrainWidth, terrainHeight, emptySet()),
+        recipes = economy.recipes,
+        productionSlotUnits = economy.productionSlotUnits,
+        purchaseQuantities = economy.purchaseQuantities,
+        storeSlotUnits = economy.storeSlotUnits,
+        economyPeriodMs = economy.periodMs,
+        fiscalPeriodMs = fiscalPeriodMs,
+        taxPerResident = taxPerResident,
+        businessTaxPerBuilding = businessTaxPerBuilding,
+        buildCost = buildCost,
+        notificationCapacity = notificationCapacity,
+    )
+
+    private companion object {
+        // 地形の一辺の範囲（セル）
+        val TERRAIN_RANGE = 8..512
+
+        // 出来事の記録の上限の範囲
+        val NOTIFICATION_RANGE = 1..100_000
+    }
+}

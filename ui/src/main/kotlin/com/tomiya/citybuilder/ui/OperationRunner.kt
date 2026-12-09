@@ -90,10 +90,15 @@ final class OperationRunner(private val world: CityWorld) {
     }
     */
     private fun status(): String {
-        val counts = ZoneUse.entries.joinToString(" / ") { use ->
-            "${USE_LABELS.getValue(use)} ${world.parts.lifecycle.countOperating(use)}"
-        }
-        return "時刻: ${world.parts.clock.tick} ms\n操業中の建物: $counts\n残高: ${world.parts.treasury.balance()}"
+        // 40 桁で折り返されないように、用途の数は二行に分ける
+        val half = ZoneUse.entries.size / 2 + 1
+        return listOf(
+            "時刻: ${world.parts.clock.tick} ms",
+            "操業中の建物:",
+            "  " + ZoneUse.entries.take(half).joinToString(" / ") { "${USE_LABELS.getValue(it)} ${world.parts.lifecycle.countOperating(it)}" },
+            "  " + ZoneUse.entries.drop(half).joinToString(" / ") { "${USE_LABELS.getValue(it)} ${world.parts.lifecycle.countOperating(it)}" },
+            "残高: ${world.parts.treasury.balance()}",
+        ).joinToString("\n")
     }
 
     private companion object {

@@ -130,10 +130,12 @@ final class OperationRunnerTest {
     @Test
     fun statusCountsEveryUse() {
         val status = OperationRunner(newCity()).run(StatusOperation)
-        assertTrue(status.contains("操業中の建物: 住宅 0"), status)
-        assertTrue(status.contains("オフィス 0"), status)
+        assertTrue(status.contains("操業中の建物:"), status)
         assertTrue(status.contains("住宅 0"), status)
+        assertTrue(status.contains("オフィス 0"), status)
         assertTrue(status.contains("学校 0"), status)
+        // 40 桁で折り返されないよう、どの行も 40 文字以下
+        assertTrue(status.lines().all { it.length <= 40 }, status)
     }
 
     /*

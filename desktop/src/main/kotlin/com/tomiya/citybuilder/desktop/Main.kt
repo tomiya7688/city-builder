@@ -3,12 +3,15 @@ package com.tomiya.citybuilder.desktop
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.badlogic.gdx.utils.GdxRuntimeException
+import com.tomiya.citybuilder.process.CityBalanceReader
 import com.tomiya.citybuilder.process.SettingsText
 import com.tomiya.citybuilder.process.SimulationClock
 import com.tomiya.citybuilder.process.SimulationSettings
 import com.tomiya.citybuilder.ui.GraphicsSettings
 import com.tomiya.citybuilder.ui.CityBuilderApp
+import com.tomiya.citybuilder.ui.CityCommandText
 import com.tomiya.citybuilder.ui.CommandSession
+import com.tomiya.citybuilder.ui.OperationRunner
 import com.tomiya.citybuilder.ui.TextFrontEnd
 import java.io.BufferedReader
 import java.io.FileDescriptor
@@ -34,9 +37,17 @@ private const val UI_MODE_ENV = "CITY_BUILDER_UI"
 fun main(args: Array<String>) {
     // 起動試験用の終了フレーム数。未設定なら null のままにして通常どおり動かし続ける
     val smokeFrames = System.getenv(SMOKE_FRAMES_ENV)?.toIntOrNull()
+    // 都市の時計と操作の入り口は、GPUの画面と文字の画面で同じものを使う
+    val clock = SimulationClock()
+    val commands = try {
+        cityCommands(clock)
+    } catch (error: IllegalArgumentException) {
+        System.err.println("バランスの設定が不正です（起動しません）: ${error.message}")
+        exitProcess(1)
+    }
     // 文字だけの画面を指定された時は、GPUの画面を作らずに起動する
     if (System.getenv(UI_MODE_ENV) == "text") {
-        exitProcess(runTextFrontEnd())
+        exitProcess(runTextFrontEnd(clock, commands))
     }
     val graphics = loadGraphicsSettings()
     val config = Lwjgl3ApplicationConfiguration().apply {
@@ -46,13 +57,13 @@ fun main(args: Array<String>) {
         useVsync(graphics.vsync)
     }
     try {
-        Lwjgl3Application(CityBuilderApp(SimulationClock(), smokeFrames, graphics = graphics), config)
+        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics), config)
     } catch (error: GdxRuntimeException) {
         // GPU の画面（OpenGL）を作れない環境でも、文字だけの画面で同じ操作ができるようにする
-        exitProcess(fallBackToText(error))
+        exitProcess(fallBackToText(error, clock, commands))
     } catch (error: LinkageError) {
         // ネイティブライブラリの読み込みに失敗した時（UnsatisfiedLinkError など）も同じ退避先へ回す
-        exitProcess(fallBackToText(error))
+        exitProcess(fallBackToText(error, clock, commands))
     }
 }
 
@@ -86,9 +97,9 @@ private fun loadGraphicsSettings(): GraphicsSettings {
   "副作用": { "標準エラー": "理由を書く" }
 }
 */
-private fun fallBackToText(error: Throwable): Int {
+private fun fallBackToText(error: Throwable, clock: SimulationClock, commands: CommandSession): Int {
     System.err.println("GPU の画面を作れないため、文字だけの画面で起動します: ${error.message}")
-    return runTextFrontEnd()
+    return runTextFrontEnd(clock, commands)
 }
 
 /*
@@ -99,9 +110,34 @@ private fun fallBackToText(error: Throwable): Int {
   "副作用": { "標準入出力": "画面の文字を書き、入力を読む" }
 }
 */
-private fun runTextFrontEnd(): Int {
+private fun runTextFrontEnd(clock: SimulationClock, commands: CommandSession): Int {
     val input = BufferedReader(InputStreamReader(System.`in`, Charsets.UTF_8))
     // 出力は UTF-8 に固定する（環境の既定の文字コードに頼らない）
     val output = PrintStream(FileOutputStream(FileDescriptor.out), true, Charsets.UTF_8)
-    return TextFrontEnd(SimulationClock(), CommandSession { "操作は未接続です: $it" }, input, output).run()
+    return TextFrontEnd(clock, commands, input, output).run()
+}
+
+/*
+{
+  "責務": { "cityCommands": "バランスの設定（環境変数 CITY_BUILDER_BALANCE、無ければ ./city-builder.balance）から都市を組み立て、操作の入り口を作る" },
+  "処理": [
+    "設定が無ければ、都市は未接続の応答を返す入り口を作る",
+    "設定があれば読み、この時計を持つ都市を組み立てる",
+    "一行の操作は CityCommandText（解析と実行）へ渡す"
+  ],
+  "引数": { "clock": "都市の時計（画面と操作で共有する）" },
+  "戻り値": { "commands": "一行の入力を処理する入り口" },
+  "エラー": { "IllegalArgumentException": "設定の内容が不正（起動前に止める）" },
+  "副作用": { "ファイル": "読むだけ" }
+}
+*/
+private fun cityCommands(clock: SimulationClock): CommandSession {
+    val path = System.getenv("CITY_BUILDER_BALANCE") ?: "city-builder.balance"
+    val file = java.io.File(path)
+    if (!file.isFile) {
+        return CommandSession { "都市は未接続です（バランスの設定 $path がありません）: $it" }
+    }
+    val balance = CityBalanceReader.parse(file.readText(Charsets.UTF_8))
+    val text = CityCommandText(OperationRunner(balance.newWorld(clock)))
+    return CommandSession { text.run(it) }
 }

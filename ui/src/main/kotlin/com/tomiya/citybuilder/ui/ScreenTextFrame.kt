@@ -8,8 +8,8 @@ package com.tomiya.citybuilder.ui
 }
 */
 object ScreenTextFrame {
-    // 操作の案内（都市は未接続。撤去の入力の形を示す）
-    const val GUIDE = "操作: 撤去 <建物番号> と入力して Enter（都市は未接続）"
+    // 操作の案内（操作の名前の一覧。書き方は ヘルプ で出す）
+    const val GUIDE = "操作: 道路 区画 用途 建設 撤去 経済 時刻 状態 ヘルプ（ヘルプで書き方）"
     // 一行に置く桁数と、画面に出す行数の上限（全角一文字を一桁として数える）
     const val COLUMNS = 40
     const val MAX_LINES = 12

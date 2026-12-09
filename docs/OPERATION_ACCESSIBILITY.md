@@ -78,9 +78,17 @@
 - マウスの範囲指定の操作（ドラッグの開始と終了の扱い）。
 - Wine の UIA 対応の範囲。確かめた結果で、設計を変える可能性がある。
 
+## バランスの設定
+
+- 都市は `city-builder.balance`（環境変数 `CITY_BUILDER_BALANCE` で指定）から組み立てる。ファイルが無い時は、都市は未接続のまま起動し、操作には「都市は未接続です」と返す（ADR-040）。
+- 都市の値（`city.*`）: `city.terrain.width` / `city.terrain.height`（8〜512）、`city.fiscal.periodMs`（1 以上）、`city.tax.perResident`、`city.tax.businessPerBuilding`、`city.build.cost`（0 以上）、`city.notification.capacity`（1〜100000）。すべて必須で、未知の `city.` のキーは拒否する。
+- 経済の値（`economy.periodMs`、`store.slotUnits`、`production.slotUnits`、`purchase.<商品>`、`recipe.<原料>.<製品>`）は ADR-035 の読み込みに従う。
+- 例は `config/city-builder.balance.example`。値は検証前の仮の値で、実際の値は検証のあとに決める。
+
 ## 実装の状況
 
 - 完了: 文法の解析（`OperationParser`、全角と半角の空白に対応）、操作の型（`Operation` と各操作）、操作の実行（`OperationRunner`、道路・区画・用途・建設・撤去・時刻・経済・状態・ヘルプ）、一行の入り口（`CityCommandText`）。テストは ui の `OperationParserTest`、`OperationRunnerTest`、`CityCommandTextTest`。
-- 未完了: 起動時に都市を作る接続（財政の期間、税、建設費、地形の大きさの値を、バランスの設定へ加える必要がある）。デスクトップ版の入り口を `CityCommandText` へつなぐ。GUI の盤面描画。UIA の状態ファイルと要素。Wine での UIA の検証。
+- 完了（起動の接続）: `city-builder.balance` の読み込み（`CityBalanceReader`、`CityBalance`）と、起動時の都市の組み立て。CLI と画面は同じ都市と時計を使う。文字の画面で、道路・区画・用途・状態・時刻を動かして確かめた。
+- 未完了: GUI の盤面描画。UIA の状態ファイルと要素。Wine での UIA の検証。
 - 時刻の単位は、`WorldStepRunner.advanceTo` と `SimulationClock.tick` の値（ミリ秒として表示）に合わせている。単位の確認は、接続の区切りで行う。
 
