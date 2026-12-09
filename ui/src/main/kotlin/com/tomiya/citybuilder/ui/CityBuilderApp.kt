@@ -42,8 +42,15 @@ final class CityBuilderApp(
     */
     override fun create() {
         // 日本語の文字を描くフォントと描画の箱を用意する
-        font = JapaneseFontLoader().load()
-        batch = SpriteBatch()
+        val loaded = JapaneseFontLoader().load()
+        // 描く箱の生成に失敗した時は、読み込んだフォントを残さない
+        try {
+            batch = SpriteBatch()
+        } catch (error: RuntimeException) {
+            loaded.dispose()
+            throw error
+        }
+        font = loaded
         // 打った文字と削除・確定を一行の入力へ渡す（結果は標準出力へ出す）
         Gdx.input.inputProcessor = object : InputAdapter() {
             override fun keyTyped(character: Char): Boolean {
@@ -109,7 +116,13 @@ final class CityBuilderApp(
         // 画面の大きさが変わっても文字が見切れないよう、毎回現在の大きさで座標を作る
         spriteBatch.projectionMatrix.setToOrtho2D(0f, 0f, Gdx.graphics.width.toFloat(), Gdx.graphics.height.toFloat())
         val top = Gdx.graphics.height.toFloat() - TOP_MARGIN
-        val lines = listOf(overlay.label(), GUIDE, "> " + commands.currentLine(), commands.lastMessage())
+        // 長い入力や結果は桁数で区切り、上限の行数に収まる新しい方を残す
+        val fixed = listOf(overlay.label(), GUIDE, "> " + commands.currentLine())
+        val result = ScreenTextLayout.wrap(commands.lastMessage(), COLUMNS)
+        val lines = ScreenTextLayout.limitLines(
+            fixed.flatMap { ScreenTextLayout.wrap(it, COLUMNS) } + result,
+            MAX_LINES,
+        )
         spriteBatch.begin()
         lines.forEachIndexed { index, text -> bitmapFont.draw(spriteBatch, text, LEFT, top - LINE_GAP * index) }
         spriteBatch.end()
@@ -154,5 +167,8 @@ final class CityBuilderApp(
         const val LINE_GAP = 32f
         // 操作の案内（都市は未接続。撤去の入力の形を示す）
         const val GUIDE = "操作: 撤去 <建物番号> と入力して Enter（都市は未接続）"
+        // 一行に置く桁数と、画面に出す行数の上限（全角一文字を一桁として数える）
+        const val COLUMNS = 40
+        const val MAX_LINES = 12
     }
 }
