@@ -19,6 +19,17 @@ package com.tomiya.citybuilder.ui
 final class CommandLine {
     private val buffer = StringBuilder()
 
+    private companion object {
+        // ゼロ幅接合子（絵文字の連続に使う。書式文字だが入力に残す）
+        const val ZWJ = '\u200D'
+        // 入力に含めない文字の種類（書式・行区切り・段落区切り）
+        val EXCLUDED_TYPES = setOf(
+            Character.FORMAT,
+            Character.LINE_SEPARATOR,
+            Character.PARAGRAPH_SEPARATOR,
+        ).map { it.toByte() }.toSet()
+    }
+
     /*
     {
       "責務": { "text": "入力中の一行を返す（読み取りのみ）" },
@@ -35,8 +46,13 @@ final class CommandLine {
     }
     */
     fun type(char: Char) {
-        // 制御文字は一行の入力に含めない（Enter や Tab は別の操作として扱う）
-        if (char.isISOControl()) return
+        // 結合の文字（ZWJ）は絵文字の連続を保つため残す
+        if (char == ZWJ) {
+            buffer.append(char)
+            return
+        }
+        // 制御文字と書式・行区切りの文字は一行の入力に含めない（Enter や Tab は別の操作として扱う）
+        if (char.isISOControl() || Character.getType(char).toByte() in EXCLUDED_TYPES) return
         buffer.append(char)
     }
 
@@ -48,7 +64,9 @@ final class CommandLine {
     */
     fun backspace() {
         if (buffer.isEmpty()) return
-        buffer.deleteCharAt(buffer.length - 1)
+        // 補助面の文字（サロゲートペア）は一つの文字として消す
+        val start = buffer.offsetByCodePoints(buffer.length, -1)
+        buffer.setLength(start)
     }
 
     /*

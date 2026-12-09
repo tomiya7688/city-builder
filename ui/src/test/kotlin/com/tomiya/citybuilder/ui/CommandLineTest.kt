@@ -40,4 +40,34 @@ final class CommandLineTest {
         assertEquals("", line.text())
         assertEquals("", line.submit())
     }
+
+    // 補助面の文字（サロゲートペア）は、削除で二つに割れずに一度に消えることを確かめる
+    @Test
+    fun surrogatePairIsErasedAsOneCharacter() {
+        val line = CommandLine()
+        "𠮷".forEach { line.type(it) }
+        assertEquals("𠮷", line.text())
+        line.backspace()
+        assertEquals("", line.text())
+    }
+
+    // 書式文字（ゼロ幅空白）と行区切りは入力に入らないことを確かめる
+    @Test
+    fun formatAndSeparatorCharactersAreIgnored() {
+        val line = CommandLine()
+        line.type('\u200B')
+        line.type('\u2028')
+        line.type('b')
+        assertEquals("b", line.text())
+    }
+
+    // ゼロ幅接合子は絵文字の連続を保つため入力に残ることを確かめる
+    @Test
+    fun zeroWidthJoinerIsKept() {
+        val line = CommandLine()
+        line.type('a')
+        line.type('\u200D')
+        line.type('b')
+        assertEquals("a\u200Db", line.text())
+    }
 }
