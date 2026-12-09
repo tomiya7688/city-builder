@@ -2,6 +2,8 @@ package com.tomiya.citybuilder.ui
 
 import com.badlogic.gdx.ApplicationListener
 import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.Input
+import com.badlogic.gdx.InputAdapter
 import com.badlogic.gdx.graphics.GL20
 import com.tomiya.citybuilder.process.SimulationClock
 
@@ -22,6 +24,7 @@ import com.tomiya.citybuilder.process.SimulationClock
 final class CityBuilderApp(
     private val clock: SimulationClock,
     private val exitAfterFrames: Int?,
+    private val commands: CommandSession = CommandSession { "操作は未接続です: $it" },
 ) : ApplicationListener {
 
     private val overlay = ClockOverlayText(clock)
@@ -34,7 +37,22 @@ final class CityBuilderApp(
     }
     */
     override fun create() {
-        // 最小構成では初期化するリソースがない
+        // 打った文字と削除・確定を一行の入力へ渡す（結果は標準出力へ出す）
+        Gdx.input.inputProcessor = object : InputAdapter() {
+            override fun keyTyped(character: Char): Boolean {
+                commands.typed(character)
+                return true
+            }
+
+            override fun keyDown(keycode: Int): Boolean {
+                when (keycode) {
+                    Input.Keys.BACKSPACE -> commands.backspace()
+                    Input.Keys.ENTER -> commands.enter()?.let { println(it) }
+                    else -> return false
+                }
+                return true
+            }
+        }
     }
 
     /*
