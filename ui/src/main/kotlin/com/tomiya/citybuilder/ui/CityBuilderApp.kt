@@ -204,6 +204,8 @@ final class CityBuilderApp(
         val areaHeight = Gdx.graphics.height.toFloat() - TEXT_BLOCK_HEIGHT
         if (areaHeight <= 0f) return
         val geometry = BoardFit.fit(snapshot.width, snapshot.height, 0f, 0f, width, areaHeight)
+        // 画面が小さすぎて一辺 1 ピクセルでも収まらない時は、文字の帯へはみ出さないよう盤面を描かない
+        if (geometry.cell * snapshot.width > width || geometry.cell * snapshot.height > areaHeight) return
         renderer.draw(snapshot, geometry)
     }
 
