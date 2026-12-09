@@ -43,6 +43,7 @@
 | UI・操作・保存 | 建設 UI、情報レイヤー、保存 | [PLAYER_EXPERIENCE](PLAYER_EXPERIENCE.md) |
 | コンテンツ・アンロック・シナリオ | 施設カタログ、5 本のシナリオ | [CONTENT_PROGRESSION](CONTENT_PROGRESSION.md) |
 | バランス・性能・完成判定 | 数値、品質ゲート、E2E シナリオ | [GAME_BALANCE_RELEASE](GAME_BALANCE_RELEASE.md) |
+| 操作・表示・アクセシビリティ | CLI の操作、GUI の盤面、UIA、GPU のない環境、設定 | [OPERATION_ACCESSIBILITY](OPERATION_ACCESSIBILITY.md) |
 | 定量モデル | 人口・需要・供給・会計の計算式 | [QUANTITATIVE_MODEL](QUANTITATIVE_MODEL.md) |
 | 機能とIssueの対応 | 全機能と正本の対応 | [DESIGN_TRACEABILITY](DESIGN_TRACEABILITY.md) |
 
