@@ -147,9 +147,12 @@ final class CityBuilderApp(
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
         // 盤面を下の領域に描き、文字の帯を上に敷いてから文字を重ねる
         projectScreen()
-        drawBoard()
-        drawTextBackdrop()
-        drawScreenText()
+        // 文字の行は一度だけ組み立て、帯の高さと描画の両方に同じ行数を使う
+        val lines = screenLines()
+        val blockHeight = textBlockHeight(lines.size)
+        drawBoard(blockHeight)
+        drawTextBackdrop(blockHeight)
+        drawScreenText(lines)
         // 起動試験で描画が進んだことを確認できるよう時刻を出力する
         println(overlay.label())
         renderedFrames++
@@ -161,19 +164,42 @@ final class CityBuilderApp(
 
     /*
     {
-      "責務": { "drawScreenText": "時刻・操作の案内・入力中の一行・直前の結果を画面の上から順に描く" },
-      "処理": ["時刻の表示を一行目に描く", "操作の案内を二行目に描く", "入力中の一行を三行目に描く", "直前の結果を四行目に描く"],
+      "責務": { "screenLines": "時刻・操作の案内・入力中の一行・直前の結果を、画面に出す行のリストにする" },
+      "処理": ["ScreenTextFrame で行を組み立てる"],
+      "戻り値": "上から順に並べた文字の行（行数の上限は ScreenTextFrame.MAX_LINES）",
+      "補足": ["帯の高さと描画が同じ行数を使うよう、フレームごとに一度だけ呼ぶ"]
+    }
+    */
+    private fun screenLines(): List<String> =
+        ScreenTextFrame.lines(overlay.label(), commands.currentLine(), commands.lastMessage())
+
+    /*
+    {
+      "責務": { "textBlockHeight": "行数から文字の帯の高さ（ピクセル）を求める" },
+      "処理": ["上の余白と行の間隔と下の余白で高さを合わせる"],
+      "引数": { "lineCount": "帯に描く行数（0以上）" },
+      "戻り値": "帯の高さ（ピクセル）",
+      "補足": ["行数が増えても、帯は行を全部含む高さになるため、盤面の上に文字がはみ出さない"]
+    }
+    */
+    private fun textBlockHeight(lineCount: Int): Float =
+        TOP_MARGIN + LINE_GAP * (lineCount - 1).coerceAtLeast(0) + BLOCK_PADDING
+
+    /*
+    {
+      "責務": { "drawScreenText": "渡された行を画面の上から順に描く" },
+      "処理": ["行ごとに同じ間隔で下へ並べて描く"],
+      "引数": { "lines": "画面に出す文字の行（上から順）" },
       "副作用": { "GPU": "文字を描画する（描く箱とフォントは create で用意済み）" },
       "補足": ["都市は未接続のため、案内の文字は操作の方法だけを示す"]
     }
     */
-    private fun drawScreenText() {
+    private fun drawScreenText(lines: List<String>) {
         val spriteBatch = batch ?: return
         val bitmapFont = font ?: return
         // 上の端から一行目を置き、行ごとに同じ間隔で下へ並べる
         // 画面の大きさが変わっても文字が見切れないよう、毎回現在の大きさで座標を作る（投影は projectScreen で設定済み）
         val top = Gdx.graphics.height.toFloat() - TOP_MARGIN
-        val lines = ScreenTextFrame.lines(overlay.label(), commands.currentLine(), commands.lastMessage())
         spriteBatch.begin()
         lines.forEachIndexed { index, text -> bitmapFont.draw(spriteBatch, text, LEFT, top - LINE_GAP * index) }
         spriteBatch.end()
@@ -239,14 +265,14 @@ final class CityBuilderApp(
       "補足": ["盤面は都市の状態を変えない写しを描く"]
     }
     */
-    private fun drawBoard() {
+    private fun drawBoard(blockHeight: Float) {
         // 描いていない間は、マウスの操作を受けないように記録を消す
         lastGeometry = null
         lastBoard = null
         val snapshot = board() ?: return
         val renderer = boardRenderer ?: return
         val width = Gdx.graphics.width.toFloat()
-        val areaHeight = Gdx.graphics.height.toFloat() - TEXT_BLOCK_HEIGHT
+        val areaHeight = Gdx.graphics.height.toFloat() - blockHeight
         if (areaHeight <= 0f) return
         val geometry = BoardFit.fit(snapshot.width, snapshot.height, 0f, 0f, width, areaHeight)
         // 画面が小さすぎて一辺 1 ピクセルでも収まらない時は、文字の帯へはみ出さないよう盤面を描かない
@@ -263,13 +289,13 @@ final class CityBuilderApp(
       "副作用": { "GPU": "図形を描画する" }
     }
     */
-    private fun drawTextBackdrop() {
+    private fun drawTextBackdrop(blockHeight: Float) {
         val boxes = shape ?: return
         val width = Gdx.graphics.width.toFloat()
         val top = Gdx.graphics.height.toFloat()
         boxes.begin(ShapeRenderer.ShapeType.Filled)
         boxes.color = BACKDROP
-        boxes.rect(0f, top - TEXT_BLOCK_HEIGHT, width, TEXT_BLOCK_HEIGHT)
+        boxes.rect(0f, top - blockHeight, width, blockHeight)
         boxes.end()
     }
 
@@ -278,8 +304,8 @@ final class CityBuilderApp(
         const val LEFT = 16f
         const val TOP_MARGIN = 24f
         const val LINE_GAP = 32f
-        // 上端の文字の帯の高さ（ピクセル）。この下に盤面を描く
-        const val TEXT_BLOCK_HEIGHT = 160f
+        // 文字の帯の下の余白（ピクセル）。帯の高さに足す
+        const val BLOCK_PADDING = 8f
         // 文字の帯の後ろの半透明の黒
         val BACKDROP = Color(0f, 0f, 0f, 0.6f)
     }
