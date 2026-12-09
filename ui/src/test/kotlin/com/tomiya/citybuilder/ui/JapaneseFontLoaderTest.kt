@@ -15,6 +15,8 @@ final class JapaneseFontLoaderTest {
         assertTrue(characters.contains('あ'))
         assertTrue(characters.contains('ア'))
         assertTrue(characters.contains('撤'))
+        // 案内の全角の括弧も含むことを確かめる
+        assertTrue(characters.contains('（'))
     }
 
     // 文字の並びに重複が無く、範囲外の文字を含まないことを確かめる

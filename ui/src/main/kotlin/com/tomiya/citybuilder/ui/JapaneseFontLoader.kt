@@ -40,8 +40,6 @@ final class JapaneseFontLoader {
             val parameter = FreeTypeFontParameter().apply {
                 size = FONT_SIZE
                 characters = glyphCharacters()
-                // 文字の端が滲まないよう、余白を一文字分だけ取る
-                flip = false
             }
             return generator.generateFont(parameter)
         } finally {
@@ -52,7 +50,7 @@ final class JapaneseFontLoader {
     /*
     {
       "責務": { "glyphCharacters": "生成する文字の並びを返す（ASCII・かな・CJK 統合漢字）" },
-      "処理": ["ASCII の表示できる文字を並べる", "かな（U+3000〜U+30FF）を並べる", "CJK 統合漢字（U+4E00〜U+9FFF）を並べる"],
+      "処理": ["ASCII の表示できる文字を並べる", "かな・記号（U+3000〜U+30FF）を並べる", "CJK 統合漢字（U+4E00〜U+9FFF）を並べる", "全角・半角形（U+FF00〜U+FFEF）を並べる"],
       "戻り値": { "characters": "文字の並び（重複なし）" }
     }
     */
@@ -61,6 +59,7 @@ final class JapaneseFontLoader {
         for (code in 0x20..0x7E) builder.append(code.toChar())
         for (code in 0x3000..0x30FF) builder.append(code.toChar())
         for (code in 0x4E00..0x9FFF) builder.append(code.toChar())
+        for (code in 0xFF00..0xFFEF) builder.append(code.toChar())
         return builder.toString()
     }
 

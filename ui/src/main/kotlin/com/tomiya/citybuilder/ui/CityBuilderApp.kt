@@ -106,6 +106,8 @@ final class CityBuilderApp(
         val spriteBatch = batch ?: return
         val bitmapFont = font ?: return
         // 上の端から一行目を置き、行ごとに同じ間隔で下へ並べる
+        // 画面の大きさが変わっても文字が見切れないよう、毎回現在の大きさで座標を作る
+        spriteBatch.projectionMatrix.setToOrtho2D(0f, 0f, Gdx.graphics.width.toFloat(), Gdx.graphics.height.toFloat())
         val top = Gdx.graphics.height.toFloat() - TOP_MARGIN
         val lines = listOf(overlay.label(), GUIDE, "> " + commands.currentLine(), commands.lastMessage())
         spriteBatch.begin()
