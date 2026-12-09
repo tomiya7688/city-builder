@@ -2,11 +2,22 @@ package com.tomiya.citybuilder.desktop
 
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
+import com.badlogic.gdx.utils.GdxRuntimeException
 import com.tomiya.citybuilder.process.SimulationClock
 import com.tomiya.citybuilder.ui.CityBuilderApp
+import com.tomiya.citybuilder.ui.CommandSession
+import com.tomiya.citybuilder.ui.TextFrontEnd
+import java.io.BufferedReader
+import java.io.FileDescriptor
+import java.io.FileOutputStream
+import java.io.PrintStream
+import java.io.InputStreamReader
+import kotlin.system.exitProcess
 
 // 環境変数 CITY_BUILDER_SMOKE_FRAMES: 起動試験で終了するまでの描画フレーム数（未設定なら終了しない）
 private const val SMOKE_FRAMES_ENV = "CITY_BUILDER_SMOKE_FRAMES"
+// 環境変数 CITY_BUILDER_UI: "text" なら文字だけの画面で起動する（未設定なら GPU の画面を試す）
+private const val UI_MODE_ENV = "CITY_BUILDER_UI"
 
 /*
 {
@@ -20,9 +31,34 @@ private const val SMOKE_FRAMES_ENV = "CITY_BUILDER_SMOKE_FRAMES"
 fun main(args: Array<String>) {
     // 起動試験用の終了フレーム数。未設定なら null のままにして通常どおり動かし続ける
     val smokeFrames = System.getenv(SMOKE_FRAMES_ENV)?.toInt()
+    // 文字だけの画面を指定された時は、GPUの画面を作らずに起動する
+    if (System.getenv(UI_MODE_ENV) == "text") {
+        exitProcess(runTextFrontEnd())
+    }
     val config = Lwjgl3ApplicationConfiguration().apply {
         setTitle("City Builder")
         setWindowedMode(960, 540)
     }
-    Lwjgl3Application(CityBuilderApp(SimulationClock(), smokeFrames), config)
+    try {
+        Lwjgl3Application(CityBuilderApp(SimulationClock(), smokeFrames), config)
+    } catch (error: GdxRuntimeException) {
+        // GPU の画面（OpenGL）を作れない環境でも、文字だけの画面で同じ操作ができるようにする
+        System.err.println("GPU の画面を作れないため、文字だけの画面で起動します: ${error.message}")
+        exitProcess(runTextFrontEnd())
+    }
+}
+
+/*
+{
+  "責務": { "runTextFrontEnd": "文字だけの画面を標準入出力に接続して動かす" },
+  "処理": ["標準入力を一行ずつ読む文字の入力を作る", "文字だけの画面を終端まで動かす"],
+  "戻り値": "終了の値（0は正常終了）",
+  "副作用": { "標準入出力": "画面の文字を書き、入力を読む" }
+}
+*/
+private fun runTextFrontEnd(): Int {
+    val input = BufferedReader(InputStreamReader(System.`in`, Charsets.UTF_8))
+    // 出力は UTF-8 に固定する（環境の既定の文字コードに頼らない）
+    val output = PrintStream(FileOutputStream(FileDescriptor.out), true, Charsets.UTF_8)
+    return TextFrontEnd(SimulationClock(), CommandSession { "操作は未接続です: $it" }, input, output).run()
 }
