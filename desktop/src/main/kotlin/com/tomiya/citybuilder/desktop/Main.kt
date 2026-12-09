@@ -30,7 +30,7 @@ private const val UI_MODE_ENV = "CITY_BUILDER_UI"
 */
 fun main(args: Array<String>) {
     // 起動試験用の終了フレーム数。未設定なら null のままにして通常どおり動かし続ける
-    val smokeFrames = System.getenv(SMOKE_FRAMES_ENV)?.toInt()
+    val smokeFrames = System.getenv(SMOKE_FRAMES_ENV)?.toIntOrNull()
     // 文字だけの画面を指定された時は、GPUの画面を作らずに起動する
     if (System.getenv(UI_MODE_ENV) == "text") {
         exitProcess(runTextFrontEnd())
@@ -43,9 +43,25 @@ fun main(args: Array<String>) {
         Lwjgl3Application(CityBuilderApp(SimulationClock(), smokeFrames), config)
     } catch (error: GdxRuntimeException) {
         // GPU の画面（OpenGL）を作れない環境でも、文字だけの画面で同じ操作ができるようにする
-        System.err.println("GPU の画面を作れないため、文字だけの画面で起動します: ${error.message}")
-        exitProcess(runTextFrontEnd())
+        exitProcess(fallBackToText(error))
+    } catch (error: LinkageError) {
+        // ネイティブライブラリの読み込みに失敗した時（UnsatisfiedLinkError など）も同じ退避先へ回す
+        exitProcess(fallBackToText(error))
     }
+}
+
+/*
+{
+  "責務": { "fallBackToText": "GPUの画面を作れない理由を標準エラーに出し、文字だけの画面で動かす" },
+  "処理": ["理由を標準エラーに出す", "文字だけの画面を終端まで動かす"],
+  "引数": { "error": "GPUの画面を作れなかった原因" },
+  "戻り値": "終了の値（0は正常終了）",
+  "副作用": { "標準エラー": "理由を書く" }
+}
+*/
+private fun fallBackToText(error: Throwable): Int {
+    System.err.println("GPU の画面を作れないため、文字だけの画面で起動します: ${error.message}")
+    return runTextFrontEnd()
 }
 
 /*
