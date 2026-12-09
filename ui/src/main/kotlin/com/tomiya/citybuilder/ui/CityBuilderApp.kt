@@ -4,9 +4,12 @@ import com.badlogic.gdx.ApplicationListener
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.Input
 import com.badlogic.gdx.InputAdapter
+import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.g2d.BitmapFont
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.badlogic.gdx.graphics.GL20
+import com.tomiya.citybuilder.process.CityBoardSnapshot
 import com.tomiya.citybuilder.process.SimulationClock
 
 /*
@@ -27,12 +30,20 @@ final class CityBuilderApp(
     private val clock: SimulationClock,
     private val exitAfterFrames: Int?,
     private val commands: CommandSession = CommandSession { "操作は未接続です: $it" },
+    private val graphics: GraphicsSettings = GraphicsSettings(),
+    private val board: () -> CityBoardSnapshot? = { null },
 ) : ApplicationListener {
 
     private val overlay = ClockOverlayText(clock)
     private var renderedFrames = 0
     private var font: BitmapFont? = null
     private var batch: SpriteBatch? = null
+    private var shape: ShapeRenderer? = null
+    private var boardRenderer: CityBoardRenderer? = null
+    // 直前に描いた盤面の配置と写し（マウス操作を盤面のセルに直すため）
+    private var lastGeometry: BoardGeometry? = null
+    private var lastBoard: CityBoardSnapshot? = null
+    private val plotDrag = PlotDrag()
 
     /*
     {
@@ -42,11 +53,16 @@ final class CityBuilderApp(
     */
     override fun create() {
         // 日本語の文字を描くフォントと描画の箱を用意する
-        val loaded = JapaneseFontLoader().load()
+        val loaded = JapaneseFontLoader().load(graphics.fontSize)
         // 描く箱の生成に失敗した時は、読み込んだフォントを残さない
         try {
             batch = SpriteBatch()
+            val boxes = ShapeRenderer()
+            shape = boxes
+            boardRenderer = CityBoardRenderer(boxes)
         } catch (error: Throwable) {
+            batch?.dispose()
+            shape?.dispose()
             loaded.dispose()
             throw error
         }
@@ -66,8 +82,46 @@ final class CityBuilderApp(
                 }
                 return true
             }
+
+            override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+                cellAt(screenX, screenY)?.let { plotDrag.begin(it) }
+                return true
+            }
+
+            override fun touchDragged(screenX: Int, screenY: Int, pointer: Int): Boolean {
+                cellAt(screenX, screenY)?.let { plotDrag.drag(it) }
+                return true
+            }
+
+            override fun touchUp(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+                val line = plotDrag.finish(nextPlotId()) ?: return true
+                // 入力欄に何か打ちかけている時は、上書きせず入れない（確定は Enter で行う）
+                if (commands.currentLine().isEmpty()) line.forEach { commands.typed(it) }
+                return true
+            }
         }
     }
+
+    /*
+    {
+      "責務": { "cellAt": "画面の点が、いま描いている盤面のどのセルかを求める" },
+      "引数": { "screenX": "画面の x", "screenY": "画面の y（上が 0）" },
+      "戻り値": { "cell": "セル。盤面の外や未描画なら null" }
+    }
+    */
+    private fun cellAt(screenX: Int, screenY: Int): BoardCell? {
+        val geometry = lastGeometry ?: return null
+        // libGDX の y は上が 0 なので、盤面の座標（上向き）へ直す
+        return BoardPointer.cellAt(geometry, screenX.toFloat(), (Gdx.graphics.height - screenY).toFloat())
+    }
+
+    /*
+    {
+      "責務": { "nextPlotId": "新しい区画に使う番号（今の盤面の最大 + 1）" },
+      "戻り値": { "id": "区画の番号（1 以上）" }
+    }
+    */
+    private fun nextPlotId(): Long = (lastBoard?.plots?.maxOfOrNull { it.id.raw } ?: 0L) + 1L
 
     /*
     {
@@ -91,7 +145,14 @@ final class CityBuilderApp(
         // 背景を黒でクリアする
         Gdx.gl.glClearColor(0f, 0f, 0f, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
-        drawScreenText()
+        // 盤面を下の領域に描き、文字の帯を上に敷いてから文字を重ねる
+        projectScreen()
+        // 文字の行は一度だけ組み立て、帯の高さと描画の両方に同じ行数を使う
+        val lines = screenLines()
+        val blockHeight = textBlockHeight(lines.size)
+        drawBoard(blockHeight)
+        drawTextBackdrop(blockHeight)
+        drawScreenText(lines)
         // 起動試験で描画が進んだことを確認できるよう時刻を出力する
         println(overlay.label())
         renderedFrames++
@@ -103,24 +164,45 @@ final class CityBuilderApp(
 
     /*
     {
-      "責務": { "drawScreenText": "時刻・操作の案内・入力中の一行・直前の結果を画面の上から順に描く" },
-      "処理": ["時刻の表示を一行目に描く", "操作の案内を二行目に描く", "入力中の一行を三行目に描く", "直前の結果を四行目に描く"],
+      "責務": { "screenLines": "時刻・操作の案内・入力中の一行・直前の結果を、画面に出す行のリストにする" },
+      "処理": ["ScreenTextFrame で行を組み立てる"],
+      "戻り値": "上から順に並べた文字の行（行数の上限は ScreenTextFrame.MAX_LINES）",
+      "補足": ["帯の高さと描画が同じ行数を使うよう、フレームごとに一度だけ呼ぶ"]
+    }
+    */
+    private fun screenLines(): List<String> =
+        ScreenTextFrame.lines(overlay.label(), commands.currentLine(), commands.lastMessage())
+
+    /*
+    {
+      "責務": { "textBlockHeight": "行数から文字の帯の高さ（ピクセル）を求める" },
+      "処理": ["上の余白と行の間隔と下の余白で高さを合わせる"],
+      "引数": { "lineCount": "帯に描く行数（0以上）" },
+      "戻り値": "帯の高さ（ピクセル）",
+      "補足": ["行数が増えても、帯は行を全部含む高さになるため、盤面の上に文字がはみ出さない"]
+    }
+    */
+    private fun textBlockHeight(lineCount: Int): Float {
+        // 文字の行がなければ帯を描かない（高さ 0）
+        if (lineCount <= 0) return 0f
+        return TOP_MARGIN + LINE_GAP * (lineCount - 1) + BLOCK_PADDING
+    }
+
+    /*
+    {
+      "責務": { "drawScreenText": "渡された行を画面の上から順に描く" },
+      "処理": ["行ごとに同じ間隔で下へ並べて描く"],
+      "引数": { "lines": "画面に出す文字の行（上から順）" },
       "副作用": { "GPU": "文字を描画する（描く箱とフォントは create で用意済み）" },
       "補足": ["都市は未接続のため、案内の文字は操作の方法だけを示す"]
     }
     */
-    private fun drawScreenText() {
+    private fun drawScreenText(lines: List<String>) {
         val spriteBatch = batch ?: return
         val bitmapFont = font ?: return
         // 上の端から一行目を置き、行ごとに同じ間隔で下へ並べる
-        // 画面の大きさが変わっても文字が見切れないよう、毎回現在の大きさで座標を作る
-        spriteBatch.projectionMatrix.setToOrtho2D(0f, 0f, Gdx.graphics.width.toFloat(), Gdx.graphics.height.toFloat())
+        // 画面の大きさが変わっても文字が見切れないよう、毎回現在の大きさで座標を作る（投影は projectScreen で設定済み）
         val top = Gdx.graphics.height.toFloat() - TOP_MARGIN
-        // 入力行は必ず残し、結果は改行と桁数で区切って残りの行数の分だけ置く
-        val head = ScreenTextLayout.wrapAll(overlay.label(), COLUMNS) + ScreenTextLayout.wrapAll(GUIDE, COLUMNS)
-        val input = ScreenTextLayout.wrapAll("> " + commands.currentLine(), COLUMNS)
-        val result = ScreenTextLayout.wrapAll(commands.lastMessage(), COLUMNS)
-        val lines = ScreenTextLayout.fit(head, input, result, MAX_LINES)
         spriteBatch.begin()
         lines.forEachIndexed { index, text -> bitmapFont.draw(spriteBatch, text, LEFT, top - LINE_GAP * index) }
         spriteBatch.end()
@@ -155,7 +237,71 @@ final class CityBuilderApp(
     override fun dispose() {
         // 描画の箱とフォントを解放する（テクスチャを残さない）
         batch?.dispose()
+        shape?.dispose()
         font?.dispose()
+    }
+
+    /*
+    {
+      "責務": { "projectScreen": "文字と図形の両方を、現在の画面の大きさに合わせて投影する" },
+      "処理": ["画面の大きさを読み、文字の投影と図形の投影を同じ座標系にする"],
+      "副作用": { "GPU": "投影行列を設定する" }
+    }
+    */
+    private fun projectScreen() {
+        val width = Gdx.graphics.width.toFloat()
+        val height = Gdx.graphics.height.toFloat()
+        val spriteBatch = batch ?: return
+        spriteBatch.projectionMatrix.setToOrtho2D(0f, 0f, width, height)
+        shape?.projectionMatrix = spriteBatch.projectionMatrix
+    }
+
+    /*
+    {
+      "責務": { "drawBoard": "都市の盤面を、文字の帯の下の領域に収めて描く" },
+      "処理": [
+        "盤面の写しを読む（無ければ何もしない）",
+        "文字の帯の下の領域に、盤面を整数倍のセルで収める",
+        "盤面を描く"
+      ],
+      "引数": { "blockHeight": "上の文字の帯の高さ（ピクセル）。この下の領域に盤面を描く" },
+      "副作用": { "GPU": "図形を描画する" },
+      "補足": ["盤面は都市の状態を変えない写しを描く"]
+    }
+    */
+    private fun drawBoard(blockHeight: Float) {
+        // 描いていない間は、マウスの操作を受けないように記録を消す
+        lastGeometry = null
+        lastBoard = null
+        val snapshot = board() ?: return
+        val renderer = boardRenderer ?: return
+        val width = Gdx.graphics.width.toFloat()
+        val areaHeight = Gdx.graphics.height.toFloat() - blockHeight
+        if (areaHeight <= 0f) return
+        val geometry = BoardFit.fit(snapshot.width, snapshot.height, 0f, 0f, width, areaHeight)
+        // 画面が小さすぎて一辺 1 ピクセルでも収まらない時は、文字の帯へはみ出さないよう盤面を描かない
+        if (geometry.cell * snapshot.width > width || geometry.cell * snapshot.height > areaHeight) return
+        renderer.draw(snapshot, geometry)
+        lastGeometry = geometry
+        lastBoard = snapshot
+    }
+
+    /*
+    {
+      "責務": { "drawTextBackdrop": "文字の帯の領域を半透明の黒で覆い、盤面の上でも文字を読めるようにする" },
+      "処理": ["画面の上端から文字の帯の高さまでを、半透明の黒で塗る"],
+      "引数": { "blockHeight": "文字の帯の高さ（ピクセル）" },
+      "副作用": { "GPU": "図形を描画する" }
+    }
+    */
+    private fun drawTextBackdrop(blockHeight: Float) {
+        val boxes = shape ?: return
+        val width = Gdx.graphics.width.toFloat()
+        val top = Gdx.graphics.height.toFloat()
+        boxes.begin(ShapeRenderer.ShapeType.Filled)
+        boxes.color = BACKDROP
+        boxes.rect(0f, top - blockHeight, width, blockHeight)
+        boxes.end()
     }
 
     private companion object {
@@ -163,10 +309,9 @@ final class CityBuilderApp(
         const val LEFT = 16f
         const val TOP_MARGIN = 24f
         const val LINE_GAP = 32f
-        // 操作の案内（都市は未接続。撤去の入力の形を示す）
-        const val GUIDE = "操作: 撤去 <建物番号> と入力して Enter（都市は未接続）"
-        // 一行に置く桁数と、画面に出す行数の上限（全角一文字を一桁として数える）
-        const val COLUMNS = 40
-        const val MAX_LINES = 12
+        // 文字の帯の下の余白（ピクセル）。帯の高さに足す
+        const val BLOCK_PADDING = 8f
+        // 文字の帯の後ろの半透明の黒
+        val BACKDROP = Color(0f, 0f, 0f, 0.6f)
     }
 }

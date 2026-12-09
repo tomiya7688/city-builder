@@ -1,0 +1,23 @@
+# city-builder.balance の例（検証前の仮の値）
+# 実際に使う時は、同じ名前のファイルを作成して値を調整する（ADR-040）
+# 都市のキーは city. で始まり、経済のキーは economy. store. production. purchase. recipe. で始まる
+
+# 都市
+city.terrain.width=64
+city.terrain.height=48
+city.fiscal.periodMs=60000
+city.tax.perResident=100
+city.tax.businessPerBuilding=50
+city.build.cost=500
+city.notification.capacity=200
+
+# 経済
+economy.periodMs=10000
+store.slotUnits=4
+production.slotUnits=3
+purchase.FOOD=1
+purchase.DAILY_GOODS=1
+purchase.BUILDING_MATERIAL=0
+purchase.FUEL=0
+purchase.INDUSTRIAL_MATERIAL=0
+recipe.INDUSTRIAL_MATERIAL.DAILY_GOODS=2

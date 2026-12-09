@@ -1,0 +1,128 @@
+package com.tomiya.citybuilder.ui
+
+import com.tomiya.citybuilder.process.CommandResult
+import com.tomiya.citybuilder.process.CityWorld
+import com.tomiya.citybuilder.process.GoodCategory
+import com.tomiya.citybuilder.process.ZoneUse
+
+/*
+{
+  "責務": { "OperationRunner": "解析された操作を、都市の操作（Process）へつなぎ、結果を利用者の文字にする" },
+  "フィールド": { "world": "操作の対象の都市" },
+  "処理": [
+    "道路・区画・用途・建設・撤去は CityCommands の操作を呼び、成否の理由を文字にする",
+    "時刻は WorldStepRunner で進め、経済と状態は問い合わせだけで文字にする"
+  ],
+  "副作用": { "world": "道路・区画・用途・建設・撤去・時刻の操作は都市の状態を変えることがある（拒否なら変えない）" },
+  "補足": [
+    "ルールは持たない（検査は Process の操作が行う）",
+    "表示の文言は GUI と CLI で同じものを使う"
+  ]
+}
+*/
+final class OperationRunner(private val world: CityWorld) {
+    /*
+    {
+      "責務": { "run": "一つの操作を実行し、結果の文字を返す" },
+      "引数": { "operation": "解析された操作" },
+      "戻り値": { "message": "結果の文字（成功か、拒否の理由）" },
+      "副作用": { "world": "操作に応じて都市の状態を変える" }
+    }
+    */
+    fun run(operation: Operation): String = when (operation) {
+        is RoadOperation -> report("道路を引きました", world.commands.placeRoad(operation.from, operation.to))
+        is PlotOperation -> report("区画を置きました（${operation.id.raw}）", world.commands.placePlot(operation.id, operation.rect))
+        is ZoneOperation -> report("用途を決めました（区画 ${operation.plot.raw}）", world.commands.zonePlot(operation.plot, operation.use))
+        is BuildOperation -> report(
+            "建設を始めました（建物 ${operation.id.raw}）",
+            world.commands.startBuilding(operation.id, operation.plot, operation.use, operation.durationMs, operation.capacity),
+        )
+        is DemolishOperation -> report("撤去を始めました（建物 ${operation.id.raw}）", world.commands.demolishBuilding(operation.id))
+        is AdvanceOperation -> advance(operation.targetMs)
+        EconomyOperation -> economy()
+        StatusOperation -> status()
+        HelpOperation -> HELP
+    }
+
+    /*
+    {
+      "責務": { "report": "CommandResult を、成功か拒否の文字にする" },
+      "引数": { "success": "成功した時の文字", "result": "Process の結果" },
+      "戻り値": { "message": "利用者に見せる文字" }
+    }
+    */
+    private fun report(success: String, result: CommandResult): String =
+        if (result.ok) success else "できません: ${result.reason}"
+
+    /*
+    {
+      "責務": { "advance": "論理時刻を指定の時刻まで進め、進めた回数を文字にする" },
+      "引数": { "targetMs": "進める先の時刻（ミリ秒）" },
+      "戻り値": { "message": "時刻と進めた回数の文字" },
+      "副作用": { "world": "時刻と経済・財政の処理を進める" }
+    }
+    */
+    private fun advance(targetMs: Long): String {
+        if (targetMs < world.parts.clock.tick) return "時刻は現在（${world.parts.clock.tick} ms）より前に戻せません"
+        if (targetMs - world.parts.clock.tick > MAX_ADVANCE_MS) {
+            return "一度に進められるのは ${MAX_ADVANCE_MS} ms までです（指定は ${targetMs - world.parts.clock.tick} ms 先）"
+        }
+        val steps = world.runner.advanceTo(targetMs)
+        return "時刻を $targetMs ms まで進めました（処理 $steps 回）"
+    }
+
+    /*
+    {
+      "責務": { "economy": "商品ごとの在庫と輸送中の数を文字にする" },
+      "戻り値": { "message": "商品ごとの一行ずつの表" },
+      "副作用": { "なし": "問い合わせだけを行う" }
+    }
+    */
+    private fun economy(): String = GoodCategory.entries.joinToString("\n") { good ->
+        "${GOOD_LABELS.getValue(good)}: 在庫 ${world.inventory.totalStock(good)} / 輸送中 ${world.inventory.inTransit(good)}"
+    }
+
+    /*
+    {
+      "責務": { "status": "時刻、用途ごとの操業中の建物、財布の残高を文字にする" },
+      "戻り値": { "message": "状態の複数行の文字" },
+      "副作用": { "なし": "問い合わせだけを行う" }
+    }
+    */
+    private fun status(): String {
+        // 40 桁で折り返されないように、用途の数は二行に分ける
+        val half = ZoneUse.entries.size / 2 + 1
+        return listOf(
+            "時刻: ${world.parts.clock.tick} ms",
+            "操業中の建物:",
+            "  " + ZoneUse.entries.take(half).joinToString(" / ") { "${USE_LABELS.getValue(it)} ${world.parts.lifecycle.countOperating(it)}" },
+            "  " + ZoneUse.entries.drop(half).joinToString(" / ") { "${USE_LABELS.getValue(it)} ${world.parts.lifecycle.countOperating(it)}" },
+            "残高: ${world.parts.treasury.balance()}",
+        ).joinToString("\n")
+    }
+
+    private companion object {
+        // 一回の「時刻」で進められる最大の長さ（ミリ秒）。大きすぎると入力が長く止まるため上限を置く
+        const val MAX_ADVANCE_MS = 86_400_000L
+
+        // 操作の書き方（ヘルプ）
+        const val HELP = "道路 <x1> <y1> <x2> <y2> / 区画 <番号> <x1> <y1> <x2> <y2> / 用途 <区画> <住宅|商業|工業|オフィス|学校> / " +
+            "建設 <建物> <区画> <用途> <期間ms> <容量> / 撤去 <建物> / 経済 / 時刻 <ミリ秒> / 状態"
+
+        // 商品と用途の表示名
+        val GOOD_LABELS = mapOf(
+            GoodCategory.FOOD to "食料",
+            GoodCategory.DAILY_GOODS to "日用品",
+            GoodCategory.BUILDING_MATERIAL to "建材",
+            GoodCategory.FUEL to "燃料",
+            GoodCategory.INDUSTRIAL_MATERIAL to "工業材料",
+        )
+        val USE_LABELS = mapOf(
+            ZoneUse.RESIDENTIAL to "住宅",
+            ZoneUse.COMMERCIAL to "商業",
+            ZoneUse.INDUSTRIAL to "工業",
+            ZoneUse.OFFICE to "オフィス",
+            ZoneUse.SCHOOL to "学校",
+        )
+    }
+}
