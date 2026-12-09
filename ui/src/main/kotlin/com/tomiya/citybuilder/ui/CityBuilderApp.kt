@@ -182,8 +182,11 @@ final class CityBuilderApp(
       "補足": ["行数が増えても、帯は行を全部含む高さになるため、盤面の上に文字がはみ出さない"]
     }
     */
-    private fun textBlockHeight(lineCount: Int): Float =
-        TOP_MARGIN + LINE_GAP * (lineCount - 1).coerceAtLeast(0) + BLOCK_PADDING
+    private fun textBlockHeight(lineCount: Int): Float {
+        // 文字の行がなければ帯を描かない（高さ 0）
+        if (lineCount <= 0) return 0f
+        return TOP_MARGIN + LINE_GAP * (lineCount - 1) + BLOCK_PADDING
+    }
 
     /*
     {
@@ -261,6 +264,7 @@ final class CityBuilderApp(
         "文字の帯の下の領域に、盤面を整数倍のセルで収める",
         "盤面を描く"
       ],
+      "引数": { "blockHeight": "上の文字の帯の高さ（ピクセル）。この下の領域に盤面を描く" },
       "副作用": { "GPU": "図形を描画する" },
       "補足": ["盤面は都市の状態を変えない写しを描く"]
     }
@@ -286,6 +290,7 @@ final class CityBuilderApp(
     {
       "責務": { "drawTextBackdrop": "文字の帯の領域を半透明の黒で覆い、盤面の上でも文字を読めるようにする" },
       "処理": ["画面の上端から文字の帯の高さまでを、半透明の黒で塗る"],
+      "引数": { "blockHeight": "文字の帯の高さ（ピクセル）" },
       "副作用": { "GPU": "図形を描画する" }
     }
     */
