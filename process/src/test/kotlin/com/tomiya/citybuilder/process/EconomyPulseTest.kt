@@ -85,14 +85,16 @@ final class EconomyPulseTest {
         // 最初の期間（0〜10）は締まったが、完成前なので製造も補充もない
         assertEquals(0L, fixture.inventory.stockAt(BuildingId(2L), GoodCategory.DAILY_GOODS))
         fixture.runner.advanceTo(20L)
-        // 一回目の製造は3個。住民四人分の需要4に対し在庫は3しか無いので、店舗に3個入る
-        assertEquals(3L, fixture.inventory.stockAt(BuildingId(2L), GoodCategory.DAILY_GOODS))
+        // 一回目の製造は3個。住民四人分の需要4に対し在庫は3しか無いので、3個を出荷する（輸送中）
+        assertEquals(0L, fixture.inventory.stockAt(BuildingId(2L), GoodCategory.DAILY_GOODS))
+        assertEquals(3L, fixture.inventory.inTransit(GoodCategory.DAILY_GOODS))
         assertEquals(0L, fixture.inventory.stockAt(BuildingId(1L), GoodCategory.DAILY_GOODS))
         // 原料は一回目の製造で六個（製品三個分）使われ、四個残る
         assertEquals(4L, fixture.inventory.stockAt(BuildingId(1L), GoodCategory.INDUSTRIAL_MATERIAL))
         fixture.runner.advanceTo(30L)
-        // 二回目の製造は原料4から2個。店舗は四個まで補充され、工業に1個残る
-        assertEquals(4L, fixture.inventory.stockAt(BuildingId(2L), GoodCategory.DAILY_GOODS))
+        // 前の期間の3個が店舗に届き、二回目の製造の2個のうち1個を出荷する（店舗の需要は4）
+        assertEquals(3L, fixture.inventory.stockAt(BuildingId(2L), GoodCategory.DAILY_GOODS))
+        assertEquals(1L, fixture.inventory.inTransit(GoodCategory.DAILY_GOODS))
         assertEquals(1L, fixture.inventory.stockAt(BuildingId(1L), GoodCategory.DAILY_GOODS))
     }
 
@@ -109,8 +111,30 @@ final class EconomyPulseTest {
         fixture.runner.advanceTo(10L)
         fixture.settleResidents()
         fixture.runner.advanceTo(30L)
-        assertEquals(4L, fixture.inventory.stockAt(BuildingId(2L), GoodCategory.DAILY_GOODS))
+        assertEquals(3L, fixture.inventory.stockAt(BuildingId(2L), GoodCategory.DAILY_GOODS))
         assertEquals(1L, fixture.inventory.stockAt(BuildingId(1L), GoodCategory.DAILY_GOODS))
+    }
+
+    /*
+    {
+      "責務": { "shipmentArrivesNextPeriodWithoutDoubleCounting": "出荷した商品は次の期間で届き、在庫・輸送中・工業の合計が製造の数と一致することを確かめる" },
+      "処理": ["二期間進め、各時点で三か所の合計を確かめる", "輸送中を在庫に二重に数えないことを確かめる"],
+      "補足": ["製造は一期間目に3個、二期間目に2個。合計は5個"]
+    }
+    */
+    @Test
+    fun shipmentArrivesNextPeriodWithoutDoubleCounting() {
+        val fixture = Fixture(storeSlotUnits = 4L)
+        fixture.runner.advanceTo(10L)
+        fixture.settleResidents()
+        fixture.runner.advanceTo(20L)
+        val daily = GoodCategory.DAILY_GOODS
+        assertEquals(3L, fixture.inventory.inTransit(daily) + fixture.inventory.stockAt(BuildingId(1L), daily))
+        fixture.runner.advanceTo(30L)
+        // 五個の製造のうち、店舗三個・輸送中一個・工業一個（合計五個）
+        val total = fixture.inventory.stockAt(BuildingId(1L), daily) +
+            fixture.inventory.stockAt(BuildingId(2L), daily) + fixture.inventory.inTransit(daily)
+        assertEquals(5L, total)
     }
 
     /*
@@ -144,9 +168,13 @@ final class EconomyPulseTest {
         fixture.runner.advanceTo(10L)
         fixture.settleResidents()
         fixture.runner.advanceTo(20L)
-        // 店舗の枠は2。製造した3個のうち2個だけが店舗へ入り、1個は工業に残る
-        assertEquals(2L, fixture.inventory.stockAt(BuildingId(2L), GoodCategory.DAILY_GOODS))
+        // 店舗の枠は2。製造した3個のうち2個だけを出荷し（届くのは次の期間）、1個は工業に残る
+        assertEquals(0L, fixture.inventory.stockAt(BuildingId(2L), GoodCategory.DAILY_GOODS))
+        assertEquals(2L, fixture.inventory.inTransit(GoodCategory.DAILY_GOODS))
         assertEquals(1L, fixture.inventory.stockAt(BuildingId(1L), GoodCategory.DAILY_GOODS))
+        fixture.runner.advanceTo(30L)
+        // 次の期間で二個が届き、店舗の枠の二を超えない
+        assertEquals(2L, fixture.inventory.stockAt(BuildingId(2L), GoodCategory.DAILY_GOODS))
     }
 
     /*

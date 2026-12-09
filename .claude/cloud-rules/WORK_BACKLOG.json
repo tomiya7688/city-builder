@@ -40,7 +40,7 @@
       "題名": "経済のバランスデータの読み込み（期間・枠・式・購買の量）",
       "est_lines": 900,
       "deps": [],
-      "done": false,
+      "done": true,
       "根拠": "docs/POPULATION_ECONOMY.md §4.2・§4.3（未対応: 式とバランスデータの読み込み）"
     },
     {

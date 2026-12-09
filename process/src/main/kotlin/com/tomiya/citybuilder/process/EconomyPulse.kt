@@ -61,32 +61,55 @@ final class EconomyPulse(
 
     /*
     {
-      "責務": { "restock": "一商品の不足を、工業の在庫から店舗の空きへ移す" },
+      "責務": { "restock": "一商品の輸送を、到着・出荷の順に一回行う（輸送は一経済期間かかる）" },
       "処理": [
-        "不足が正でなければ何もしない",
-        "工業の在庫の合計と店舗の空きの合計を求め、不足・在庫・空きの一番小さい量を決める",
-        "工業の在庫から決めた量を、工業を ID 順に取る",
-        "取った量を、店舗を ID 順に空きまで入れる"
+        "輸送中の商品を、店舗の空きへ ID 順に到着させる（前の期間に出荷した分）",
+        "不足から輸送中を引いた量が正でなければ、出荷はしない",
+        "工業の在庫の合計と店舗の空きの合計から、出荷の量を決める",
+        "工業の在庫から決めた量を、工業を ID 順に輸送中へ出荷する"
       ],
       "引数": { "good": "商品" },
-      "副作用": { "ledger": "工業の在庫を減らし、店舗の在庫を増やす" }
+      "副作用": { "ledger": "輸送中が増減し、店舗の在庫と工業の在庫が変わる" },
+      "補足": ["出荷した商品は、次の期間の締めで到着する。輸送中は在庫に数えない（二重に数えない）"]
     }
     */
     private fun restock(good: GoodCategory) {
-        val need = purchases.shortage(good)
+        deliverShipments(good)
+        val stores = lifecycle.exportBuildings()
+            .filter { it.use == ZoneUse.COMMERCIAL && it.state == BuildingState.OPERATING }
+            .sortedBy { it.id.raw }
+        val need = purchases.shortage(good) - ledger.inTransit(good)
         if (need <= 0L) return
         val factories = lifecycle.exportBuildings()
             .filter { it.use == ZoneUse.INDUSTRIAL && it.state == BuildingState.OPERATING }
-            .sortedBy { it.id.raw }
-        val stores = lifecycle.exportBuildings()
-            .filter { it.use == ZoneUse.COMMERCIAL && it.state == BuildingState.OPERATING }
             .sortedBy { it.id.raw }
         val available = factories.sumOf { ledger.stockAt(it.id, good) }
         val room = stores.sumOf { maxOf(0L, slotOf(it.id) - ledger.stockAt(it.id, good)) }
         val amount = minOf(need, available, room)
         if (amount <= 0L) return
-        takeFrom(factories.map { it.id }, good, amount)
-        putInto(stores.map { it.id }, good, amount)
+        shipFrom(factories.map { it.id }, good, amount)
+    }
+
+    /*
+    {
+      "責務": { "deliverShipments": "輸送中の商品を、店舗の空きまで ID 順に到着させる" },
+      "処理": ["店舗を ID 順に調べ、空きと輸送中の小さい方を到着させる", "輸送中が無くなった時点で止める（空きが無い店舗は到着が0で、次の店舗へ進む）"],
+      "引数": { "good": "商品" },
+      "副作用": { "ledger": "輸送中が減り、店舗の在庫が増える" },
+      "補足": ["空きが無ければ輸送中のまま残す（商品は失わない）"]
+    }
+    */
+    private fun deliverShipments(good: GoodCategory) {
+        val stores = lifecycle.exportBuildings()
+            .filter { it.use == ZoneUse.COMMERCIAL && it.state == BuildingState.OPERATING }
+            .sortedBy { it.id.raw }
+        for (store in stores) {
+            val onRoad = ledger.inTransit(good)
+            if (onRoad <= 0L) return
+            val room = maxOf(0L, slotOf(store.id) - ledger.stockAt(store.id, good))
+            val arrive = minOf(onRoad, room)
+            if (arrive > 0L) ledger.arriveShipment(store.id, good, arrive)
+        }
     }
 
     /*
@@ -101,37 +124,19 @@ final class EconomyPulse(
 
     /*
     {
-      "責務": { "takeFrom": "建物の順に、指定の量を在庫から取る" },
-      "処理": ["建物ごとに、残りの量と在庫の小さい方を取る", "残りが0になれば止める"],
-      "引数": { "buildings": "取る建物の ID 順の一覧", "good": "商品", "amount": "取る量（取れる量の合計以下）" },
-      "副作用": { "ledger": "在庫を減らす" }
+      "責務": { "shipFrom": "建物の順に、指定の量を在庫から輸送中へ出荷する" },
+      "処理": ["建物ごとに、残りの量と在庫の小さい方を出荷する", "残りが0になれば止める"],
+      "引数": { "buildings": "出荷する工業の ID 順の一覧", "good": "商品", "amount": "出荷する量（在庫の合計以下）" },
+      "副作用": { "ledger": "在庫を減らし、輸送中を増やす" }
     }
     */
-    private fun takeFrom(buildings: List<BuildingId>, good: GoodCategory, amount: Long) {
+    private fun shipFrom(buildings: List<BuildingId>, good: GoodCategory, amount: Long) {
         var left = amount
         for (building in buildings) {
             if (left <= 0L) break
             val take = minOf(left, ledger.stockAt(building, good))
-            if (take > 0L) ledger.consume(building, good, take)
+            if (take > 0L) ledger.startShipment(building, good, take)
             left -= take
-        }
-    }
-
-    /*
-    {
-      "責務": { "putInto": "建物の順に、指定の量を空きまで在庫へ入れる" },
-      "処理": ["建物ごとに、残りの量と空きの小さい方を入れる", "残りが0になれば止める"],
-      "引数": { "buildings": "入れる店舗の ID 順の一覧", "good": "商品", "amount": "入れる量（空きの合計以下）" },
-      "副作用": { "ledger": "在庫を増やす" }
-    }
-    */
-    private fun putInto(buildings: List<BuildingId>, good: GoodCategory, amount: Long) {
-        var left = amount
-        for (building in buildings) {
-            if (left <= 0L) break
-            val put = minOf(left, maxOf(0L, slotOf(building) - ledger.stockAt(building, good)))
-            if (put > 0L) ledger.deposit(building, good, put)
-            left -= put
         }
     }
 }
