@@ -40,6 +40,10 @@ final class CityBuilderApp(
     private var batch: SpriteBatch? = null
     private var shape: ShapeRenderer? = null
     private var boardRenderer: CityBoardRenderer? = null
+    // 直前に描いた盤面の配置と写し（マウス操作を盤面のセルに直すため）
+    private var lastGeometry: BoardGeometry? = null
+    private var lastBoard: CityBoardSnapshot? = null
+    private val plotDrag = PlotDrag()
 
     /*
     {
@@ -78,8 +82,46 @@ final class CityBuilderApp(
                 }
                 return true
             }
+
+            override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+                cellAt(screenX, screenY)?.let { plotDrag.begin(it) }
+                return true
+            }
+
+            override fun touchDragged(screenX: Int, screenY: Int, pointer: Int): Boolean {
+                cellAt(screenX, screenY)?.let { plotDrag.drag(it) }
+                return true
+            }
+
+            override fun touchUp(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+                val line = plotDrag.finish(nextPlotId()) ?: return true
+                // 入力欄に何か打ちかけている時は、上書きせず入れない（確定は Enter で行う）
+                if (commands.currentLine().isEmpty()) line.forEach { commands.typed(it) }
+                return true
+            }
         }
     }
+
+    /*
+    {
+      "責務": { "cellAt": "画面の点が、いま描いている盤面のどのセルかを求める" },
+      "引数": { "screenX": "画面の x", "screenY": "画面の y（上が 0）" },
+      "戻り値": { "cell": "セル。盤面の外や未描画なら null" }
+    }
+    */
+    private fun cellAt(screenX: Int, screenY: Int): BoardCell? {
+        val geometry = lastGeometry ?: return null
+        // libGDX の y は上が 0 なので、盤面の座標（上向き）へ直す
+        return BoardPointer.cellAt(geometry, screenX.toFloat(), (Gdx.graphics.height - screenY).toFloat())
+    }
+
+    /*
+    {
+      "責務": { "nextPlotId": "新しい区画に使う番号（今の盤面の最大 + 1）" },
+      "戻り値": { "id": "区画の番号（1 以上）" }
+    }
+    */
+    private fun nextPlotId(): Long = (lastBoard?.plots?.maxOfOrNull { it.id.raw } ?: 0L) + 1L
 
     /*
     {
@@ -198,6 +240,9 @@ final class CityBuilderApp(
     }
     */
     private fun drawBoard() {
+        // 描いていない間は、マウスの操作を受けないように記録を消す
+        lastGeometry = null
+        lastBoard = null
         val snapshot = board() ?: return
         val renderer = boardRenderer ?: return
         val width = Gdx.graphics.width.toFloat()
@@ -207,6 +252,8 @@ final class CityBuilderApp(
         // 画面が小さすぎて一辺 1 ピクセルでも収まらない時は、文字の帯へはみ出さないよう盤面を描かない
         if (geometry.cell * snapshot.width > width || geometry.cell * snapshot.height > areaHeight) return
         renderer.draw(snapshot, geometry)
+        lastGeometry = geometry
+        lastBoard = snapshot
     }
 
     /*

@@ -93,6 +93,7 @@
 - 完了: 文法の解析（`OperationParser`、全角と半角の空白に対応）、操作の型（`Operation` と各操作）、操作の実行（`OperationRunner`、道路・区画・用途・建設・撤去・時刻・経済・状態・ヘルプ）、一行の入り口（`CityCommandText`）。テストは ui の `OperationParserTest`、`OperationRunnerTest`、`CityCommandTextTest`。
 - 完了（起動の接続）: `city-builder.balance` の読み込み（`CityBalanceReader`、`CityBalance`）と、起動時の都市の組み立て。CLI と画面は同じ都市と時計を使う。文字の画面で、道路・区画・用途・状態・時刻を動かして確かめた。
 - 完了（盤面の描画）: `CityBoard`（写しの作成）、`BoardFit`（配置）、`CityBoardRenderer`（層の描画）、`CityBuilderApp` への組み込み。テストは `CityBoardTest` と `BoardGeometryTest`。
-- 未完了: マウスの範囲指定（区画の指定を `OperationParser` の結果へ変換する）。UIA の状態ファイルと要素。Wine での UIA の検証。
+- 完了（マウスの範囲指定）: 盤面の上で押して動かして離すと、区画の一行（`区画 <番号> x1 y1 x2 y2`）を入力欄に入れる（`BoardPointer`、`PlotDrag`）。確定は Enter で行い、CLI と同じ解析を通る。入力欄に打ちかけている時は上書きしない。
+- 未完了: UIA の状態ファイルと要素。Wine での UIA の検証。
 - 時刻の単位は、`WorldStepRunner.advanceTo` と `SimulationClock.tick` の値（ミリ秒として表示）に合わせている。単位の確認は、接続の区切りで行う。
 
