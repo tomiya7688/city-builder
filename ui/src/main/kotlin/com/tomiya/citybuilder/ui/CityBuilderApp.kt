@@ -46,7 +46,7 @@ final class CityBuilderApp(
         // 描く箱の生成に失敗した時は、読み込んだフォントを残さない
         try {
             batch = SpriteBatch()
-        } catch (error: RuntimeException) {
+        } catch (error: Throwable) {
             loaded.dispose()
             throw error
         }
@@ -116,13 +116,11 @@ final class CityBuilderApp(
         // 画面の大きさが変わっても文字が見切れないよう、毎回現在の大きさで座標を作る
         spriteBatch.projectionMatrix.setToOrtho2D(0f, 0f, Gdx.graphics.width.toFloat(), Gdx.graphics.height.toFloat())
         val top = Gdx.graphics.height.toFloat() - TOP_MARGIN
-        // 長い入力や結果は桁数で区切り、上限の行数に収まる新しい方を残す
-        val fixed = listOf(overlay.label(), GUIDE, "> " + commands.currentLine())
-        val result = ScreenTextLayout.wrap(commands.lastMessage(), COLUMNS)
-        val lines = ScreenTextLayout.limitLines(
-            fixed.flatMap { ScreenTextLayout.wrap(it, COLUMNS) } + result,
-            MAX_LINES,
-        )
+        // 入力行は必ず残し、結果は改行と桁数で区切って残りの行数の分だけ置く
+        val head = ScreenTextLayout.wrapAll(overlay.label(), COLUMNS) + ScreenTextLayout.wrapAll(GUIDE, COLUMNS)
+        val input = ScreenTextLayout.wrapAll("> " + commands.currentLine(), COLUMNS)
+        val result = ScreenTextLayout.wrapAll(commands.lastMessage(), COLUMNS)
+        val lines = ScreenTextLayout.fit(head, input, result, MAX_LINES)
         spriteBatch.begin()
         lines.forEachIndexed { index, text -> bitmapFont.draw(spriteBatch, text, LEFT, top - LINE_GAP * index) }
         spriteBatch.end()
