@@ -61,6 +61,14 @@ final class CommandSession(
 
     /*
     {
+      "責務": { "currentLine": "入力中の一行を返す（読み取りのみ。画面の入力欄に出す）" },
+      "戻り値": { "line": "入力中の文字列" }
+    }
+    */
+    fun currentLine(): String = line.text()
+
+    /*
+    {
       "責務": { "lastMessage": "直前の結果の文字を返す（読み取りのみ）" },
       "戻り値": { "message": "直前の結果（まだ無ければ空）" }
     }

@@ -4,6 +4,8 @@ import com.badlogic.gdx.ApplicationListener
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.Input
 import com.badlogic.gdx.InputAdapter
+import com.badlogic.gdx.graphics.g2d.BitmapFont
+import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.GL20
 import com.tomiya.citybuilder.process.SimulationClock
 
@@ -29,6 +31,8 @@ final class CityBuilderApp(
 
     private val overlay = ClockOverlayText(clock)
     private var renderedFrames = 0
+    private var font: BitmapFont? = null
+    private var batch: SpriteBatch? = null
 
     /*
     {
@@ -37,6 +41,9 @@ final class CityBuilderApp(
     }
     */
     override fun create() {
+        // 日本語の文字を描くフォントと描画の箱を用意する
+        font = JapaneseFontLoader().load()
+        batch = SpriteBatch()
         // 打った文字と削除・確定を一行の入力へ渡す（結果は標準出力へ出す）
         Gdx.input.inputProcessor = object : InputAdapter() {
             override fun keyTyped(character: Char): Boolean {
@@ -77,6 +84,7 @@ final class CityBuilderApp(
         // 背景を黒でクリアする
         Gdx.gl.glClearColor(0f, 0f, 0f, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
+        drawScreenText()
         // 起動試験で描画が進んだことを確認できるよう時刻を出力する
         println(overlay.label())
         renderedFrames++
@@ -84,6 +92,27 @@ final class CityBuilderApp(
         if (exitAfterFrames != null && renderedFrames >= exitAfterFrames) {
             Gdx.app.exit()
         }
+    }
+
+    /*
+    {
+      "責務": { "drawScreenText": "時刻・操作の案内・入力中の一行・直前の結果を画面の上から順に描く" },
+      "処理": ["時刻の表示を一行目に描く", "操作の案内を二行目に描く", "入力中の一行を三行目に描く", "直前の結果を四行目に描く"],
+      "副作用": { "GPU": "文字を描画する（描く箱とフォントは create で用意済み）" },
+      "補足": ["都市は未接続のため、案内の文字は操作の方法だけを示す"]
+    }
+    */
+    private fun drawScreenText() {
+        val spriteBatch = batch ?: return
+        val bitmapFont = font ?: return
+        // 上の端から一行目を置き、行ごとに同じ間隔で下へ並べる
+        // 画面の大きさが変わっても文字が見切れないよう、毎回現在の大きさで座標を作る
+        spriteBatch.projectionMatrix.setToOrtho2D(0f, 0f, Gdx.graphics.width.toFloat(), Gdx.graphics.height.toFloat())
+        val top = Gdx.graphics.height.toFloat() - TOP_MARGIN
+        val lines = listOf(overlay.label(), GUIDE, "> " + commands.currentLine(), commands.lastMessage())
+        spriteBatch.begin()
+        lines.forEachIndexed { index, text -> bitmapFont.draw(spriteBatch, text, LEFT, top - LINE_GAP * index) }
+        spriteBatch.end()
     }
 
     /*
@@ -113,6 +142,17 @@ final class CityBuilderApp(
     }
     */
     override fun dispose() {
-        // 最小構成で解放するリソースがない
+        // 描画の箱とフォントを解放する（テクスチャを残さない）
+        batch?.dispose()
+        font?.dispose()
+    }
+
+    private companion object {
+        // 画面の文字の左端と行の間隔（ピクセル）
+        const val LEFT = 16f
+        const val TOP_MARGIN = 24f
+        const val LINE_GAP = 32f
+        // 操作の案内（都市は未接続。撤去の入力の形を示す）
+        const val GUIDE = "操作: 撤去 <建物番号> と入力して Enter（都市は未接続）"
     }
 }
