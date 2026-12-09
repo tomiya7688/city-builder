@@ -4,6 +4,9 @@ import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.badlogic.gdx.utils.GdxRuntimeException
 import com.tomiya.citybuilder.process.CityBalanceReader
+import com.tomiya.citybuilder.process.CityBoard
+import com.tomiya.citybuilder.process.CityBoardSnapshot
+import com.tomiya.citybuilder.process.CityWorld
 import com.tomiya.citybuilder.process.SettingsText
 import com.tomiya.citybuilder.process.SimulationClock
 import com.tomiya.citybuilder.process.SimulationSettings
@@ -39,12 +42,15 @@ fun main(args: Array<String>) {
     val smokeFrames = System.getenv(SMOKE_FRAMES_ENV)?.toIntOrNull()
     // 都市の時計と操作の入り口は、GPUの画面と文字の画面で同じものを使う
     val clock = SimulationClock()
-    val commands = try {
-        cityCommands(clock)
+    val city = try {
+        cityRuntime(clock)
     } catch (error: IllegalArgumentException) {
         System.err.println("バランスの設定が不正です（起動しません）: ${error.message}")
         exitProcess(1)
     }
+    val commands = city.commands
+    // 盤面は、都市がある時だけ写しを作って描く（未接続の時は盤面を出さない）
+    val board: () -> CityBoardSnapshot? = { city.world?.let { CityBoard.snapshot(it) } }
     // 文字だけの画面を指定された時は、GPUの画面を作らずに起動する
     if (System.getenv(UI_MODE_ENV) == "text") {
         exitProcess(runTextFrontEnd(clock, commands))
@@ -57,7 +63,7 @@ fun main(args: Array<String>) {
         useVsync(graphics.vsync)
     }
     try {
-        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics), config)
+        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board), config)
     } catch (error: GdxRuntimeException) {
         // GPU の画面（OpenGL）を作れない環境でも、文字だけの画面で同じ操作ができるようにする
         exitProcess(fallBackToText(error, clock, commands))
@@ -119,25 +125,38 @@ private fun runTextFrontEnd(clock: SimulationClock, commands: CommandSession): I
 
 /*
 {
-  "責務": { "cityCommands": "バランスの設定（環境変数 CITY_BUILDER_BALANCE、無ければ ./city-builder.balance）から都市を組み立て、操作の入り口を作る" },
+  "責務": { "CityRuntime": "起動時に組み立てた都市の入り口と、盤面の供給元を一組にして渡す" },
+  "フィールド": {
+    "commands": "一行の入力を処理する入り口",
+    "world": "盤面の写しを作る元の都市（未接続の時は null）"
+  },
+  "補足": ["画面と文字の画面は、この一組を共有する"]
+}
+*/
+private final class CityRuntime(val commands: CommandSession, val world: CityWorld?)
+
+/*
+{
+  "責務": { "cityRuntime": "バランスの設定（環境変数 CITY_BUILDER_BALANCE、無ければ ./city-builder.balance）から都市を組み立て、操作の入り口と盤面の供給元を作る" },
   "処理": [
-    "設定が無ければ、都市は未接続の応答を返す入り口を作る",
+    "設定が無ければ、都市は未接続の応答を返す入り口を作り、盤面は出さない",
     "設定があれば読み、この時計を持つ都市を組み立てる",
     "一行の操作は CityCommandText（解析と実行）へ渡す"
   ],
   "引数": { "clock": "都市の時計（画面と操作で共有する）" },
-  "戻り値": { "commands": "一行の入力を処理する入り口" },
+  "戻り値": { "runtime": "入り口と都市の組" },
   "エラー": { "IllegalArgumentException": "設定の内容が不正（起動前に止める）" },
   "副作用": { "ファイル": "読むだけ" }
 }
 */
-private fun cityCommands(clock: SimulationClock): CommandSession {
+private fun cityRuntime(clock: SimulationClock): CityRuntime {
     val path = System.getenv("CITY_BUILDER_BALANCE") ?: "city-builder.balance"
     val file = java.io.File(path)
     if (!file.isFile) {
-        return CommandSession { "都市は未接続です（バランスの設定 $path がありません）: $it" }
+        return CityRuntime(CommandSession { "都市は未接続です（バランスの設定 $path がありません）: $it" }, null)
     }
     val balance = CityBalanceReader.parse(file.readText(Charsets.UTF_8))
-    val text = CityCommandText(OperationRunner(balance.newWorld(clock)))
-    return CommandSession { text.run(it) }
+    val world = balance.newWorld(clock)
+    val text = CityCommandText(OperationRunner(world))
+    return CityRuntime(CommandSession { text.run(it) }, world)
 }

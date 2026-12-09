@@ -4,9 +4,12 @@ import com.badlogic.gdx.ApplicationListener
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.Input
 import com.badlogic.gdx.InputAdapter
+import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.g2d.BitmapFont
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.badlogic.gdx.graphics.GL20
+import com.tomiya.citybuilder.process.CityBoardSnapshot
 import com.tomiya.citybuilder.process.SimulationClock
 
 /*
@@ -28,12 +31,15 @@ final class CityBuilderApp(
     private val exitAfterFrames: Int?,
     private val commands: CommandSession = CommandSession { "操作は未接続です: $it" },
     private val graphics: GraphicsSettings = GraphicsSettings(),
+    private val board: () -> CityBoardSnapshot? = { null },
 ) : ApplicationListener {
 
     private val overlay = ClockOverlayText(clock)
     private var renderedFrames = 0
     private var font: BitmapFont? = null
     private var batch: SpriteBatch? = null
+    private var shape: ShapeRenderer? = null
+    private var boardRenderer: CityBoardRenderer? = null
 
     /*
     {
@@ -47,7 +53,12 @@ final class CityBuilderApp(
         // 描く箱の生成に失敗した時は、読み込んだフォントを残さない
         try {
             batch = SpriteBatch()
+            val boxes = ShapeRenderer()
+            shape = boxes
+            boardRenderer = CityBoardRenderer(boxes)
         } catch (error: Throwable) {
+            batch?.dispose()
+            shape?.dispose()
             loaded.dispose()
             throw error
         }
@@ -92,6 +103,10 @@ final class CityBuilderApp(
         // 背景を黒でクリアする
         Gdx.gl.glClearColor(0f, 0f, 0f, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
+        // 盤面を下の領域に描き、文字の帯を上に敷いてから文字を重ねる
+        projectScreen()
+        drawBoard()
+        drawTextBackdrop()
         drawScreenText()
         // 起動試験で描画が進んだことを確認できるよう時刻を出力する
         println(overlay.label())
@@ -114,8 +129,7 @@ final class CityBuilderApp(
         val spriteBatch = batch ?: return
         val bitmapFont = font ?: return
         // 上の端から一行目を置き、行ごとに同じ間隔で下へ並べる
-        // 画面の大きさが変わっても文字が見切れないよう、毎回現在の大きさで座標を作る
-        spriteBatch.projectionMatrix.setToOrtho2D(0f, 0f, Gdx.graphics.width.toFloat(), Gdx.graphics.height.toFloat())
+        // 画面の大きさが変わっても文字が見切れないよう、毎回現在の大きさで座標を作る（投影は projectScreen で設定済み）
         val top = Gdx.graphics.height.toFloat() - TOP_MARGIN
         val lines = ScreenTextFrame.lines(overlay.label(), commands.currentLine(), commands.lastMessage())
         spriteBatch.begin()
@@ -152,7 +166,62 @@ final class CityBuilderApp(
     override fun dispose() {
         // 描画の箱とフォントを解放する（テクスチャを残さない）
         batch?.dispose()
+        shape?.dispose()
         font?.dispose()
+    }
+
+    /*
+    {
+      "責務": { "projectScreen": "文字と図形の両方を、現在の画面の大きさに合わせて投影する" },
+      "処理": ["画面の大きさを読み、文字の投影と図形の投影を同じ座標系にする"],
+      "副作用": { "GPU": "投影行列を設定する" }
+    }
+    */
+    private fun projectScreen() {
+        val width = Gdx.graphics.width.toFloat()
+        val height = Gdx.graphics.height.toFloat()
+        val spriteBatch = batch ?: return
+        spriteBatch.projectionMatrix.setToOrtho2D(0f, 0f, width, height)
+        shape?.projectionMatrix = spriteBatch.projectionMatrix
+    }
+
+    /*
+    {
+      "責務": { "drawBoard": "都市の盤面を、文字の帯の下の領域に収めて描く" },
+      "処理": [
+        "盤面の写しを読む（無ければ何もしない）",
+        "文字の帯の下の領域に、盤面を整数倍のセルで収める",
+        "盤面を描く"
+      ],
+      "副作用": { "GPU": "図形を描画する" },
+      "補足": ["盤面は都市の状態を変えない写しを描く"]
+    }
+    */
+    private fun drawBoard() {
+        val snapshot = board() ?: return
+        val renderer = boardRenderer ?: return
+        val width = Gdx.graphics.width.toFloat()
+        val areaHeight = Gdx.graphics.height.toFloat() - TEXT_BLOCK_HEIGHT
+        if (areaHeight <= 0f) return
+        val geometry = BoardFit.fit(snapshot.width, snapshot.height, 0f, 0f, width, areaHeight)
+        renderer.draw(snapshot, geometry)
+    }
+
+    /*
+    {
+      "責務": { "drawTextBackdrop": "文字の帯の領域を半透明の黒で覆い、盤面の上でも文字を読めるようにする" },
+      "処理": ["画面の上端から文字の帯の高さまでを、半透明の黒で塗る"],
+      "副作用": { "GPU": "図形を描画する" }
+    }
+    */
+    private fun drawTextBackdrop() {
+        val boxes = shape ?: return
+        val width = Gdx.graphics.width.toFloat()
+        val top = Gdx.graphics.height.toFloat()
+        boxes.begin(ShapeRenderer.ShapeType.Filled)
+        boxes.color = BACKDROP
+        boxes.rect(0f, top - TEXT_BLOCK_HEIGHT, width, TEXT_BLOCK_HEIGHT)
+        boxes.end()
     }
 
     private companion object {
@@ -160,5 +229,9 @@ final class CityBuilderApp(
         const val LEFT = 16f
         const val TOP_MARGIN = 24f
         const val LINE_GAP = 32f
+        // 上端の文字の帯の高さ（ピクセル）。この下に盤面を描く
+        const val TEXT_BLOCK_HEIGHT = 160f
+        // 文字の帯の後ろの半透明の黒
+        val BACKDROP = Color(0f, 0f, 0f, 0.6f)
     }
 }

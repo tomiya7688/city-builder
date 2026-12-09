@@ -38,6 +38,9 @@
 
 ## GUI の都市描画
 - 盤面は、セルの格子で描く。道路、区画（用途の色）、建物を層で重ねる。
+- 描く順番: 地面、敷地（用途の色。未定は灰色）、建物（状態の色。敷地の中を少し縮めて描く）、道路。
+- 配置: 上端の文字の帯（高さ 160 ピクセル）の下に、盤面を整数倍のセルで中央に収める（`BoardFit`）。文字の帯は半透明の黒で覆い、盤面の上でも読めるようにする。
+- 盤面の中身は `CityBoard.snapshot` の写し（読み取り専用の値）から描く。描画は都市の状態を変えない。
 - 情報の表示は、CLI の `状態` と `経済` と同じ文言を使う。
 - 操作は、入力欄（CLI と同じ操作の文法）と、マウス（区画の範囲の指定）の二つで行う。マウスの操作は、同じ `OperationParser` の結果に変換してから `process` を呼ぶ。
 - GPU がない時は、CLI の経路で全部の操作ができる（GUI は使えなくても、操作の欠けがない）。
@@ -89,6 +92,7 @@
 
 - 完了: 文法の解析（`OperationParser`、全角と半角の空白に対応）、操作の型（`Operation` と各操作）、操作の実行（`OperationRunner`、道路・区画・用途・建設・撤去・時刻・経済・状態・ヘルプ）、一行の入り口（`CityCommandText`）。テストは ui の `OperationParserTest`、`OperationRunnerTest`、`CityCommandTextTest`。
 - 完了（起動の接続）: `city-builder.balance` の読み込み（`CityBalanceReader`、`CityBalance`）と、起動時の都市の組み立て。CLI と画面は同じ都市と時計を使う。文字の画面で、道路・区画・用途・状態・時刻を動かして確かめた。
-- 未完了: GUI の盤面描画。UIA の状態ファイルと要素。Wine での UIA の検証。
+- 完了（盤面の描画）: `CityBoard`（写しの作成）、`BoardFit`（配置）、`CityBoardRenderer`（層の描画）、`CityBuilderApp` への組み込み。テストは `CityBoardTest` と `BoardGeometryTest`。
+- 未完了: マウスの範囲指定（区画の指定を `OperationParser` の結果へ変換する）。UIA の状態ファイルと要素。Wine での UIA の検証。
 - 時刻の単位は、`WorldStepRunner.advanceTo` と `SimulationClock.tick` の値（ミリ秒として表示）に合わせている。単位の確認は、接続の区切りで行う。
 
