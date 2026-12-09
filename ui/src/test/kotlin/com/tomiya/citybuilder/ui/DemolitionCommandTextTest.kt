@@ -32,6 +32,22 @@ final class DemolitionCommandTextTest {
         val recorder = Recorder(CommandResult.rejected("在学が残る枠を超えるため"))
         val text = DemolitionCommandText(recorder::demolish)
         assertEquals("撤去できません: 在学が残る枠を超えるため", text.run("撤去 3"))
+        assertEquals(listOf(BuildingId(3L)), recorder.calls)
+    }
+
+    // 番号の境界（1、先頭0、Long の上限）と、上限を超えた番号を確かめる
+    @Test
+    fun numberBoundariesAreRespected() {
+        val recorder = Recorder(CommandResult.success())
+        val text = DemolitionCommandText(recorder::demolish)
+        assertEquals("撤去を始めました（建物 1）", text.run("撤去 1"))
+        assertEquals("撤去を始めました（建物 7）", text.run("撤去 007"))
+        assertEquals("撤去を始めました（建物 9223372036854775807）", text.run("撤去 9223372036854775807"))
+        assertEquals("建物番号が大きすぎます: 9223372036854775808", text.run("撤去 9223372036854775808"))
+        assertEquals(
+            listOf(BuildingId(1L), BuildingId(7L), BuildingId(Long.MAX_VALUE)),
+            recorder.calls,
+        )
     }
 
     // 形が違う入力や 0 の番号は、撤去の操作を呼ばずに使い方や理由を返すことを確かめる
@@ -41,6 +57,8 @@ final class DemolitionCommandTextTest {
         val text = DemolitionCommandText(recorder::demolish)
         assertEquals("使い方: 撤去 <建物番号>", text.run("壊す 3"))
         assertEquals("使い方: 撤去 <建物番号>", text.run("撤去"))
+        assertEquals("使い方: 撤去 <建物番号>", text.run("撤去 -1"))
+        assertEquals("使い方: 撤去 <建物番号>", text.run("撤去12"))
         assertEquals("建物番号は 1 以上です: 0", text.run("撤去 0"))
         assertEquals("建物番号が大きすぎます: 99999999999999999999", text.run("撤去 99999999999999999999"))
         assertEquals(emptyList<BuildingId>(), recorder.calls)
