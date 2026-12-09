@@ -98,12 +98,17 @@ object OperationParser {
         if (args.size != 5) return badUsage(usage, args)
         val n = ints(args) ?: return badUsage(usage, args)
         val id = n[0].takeIf { it >= 1 } ?: return ParseRejected("区画の番号は 1 以上です: ${n[0]}")
-        val x1 = n[1]
-        val y1 = n[2]
-        val width = n[3] - x1 + 1
-        val height = n[4] - y1 + 1
+        if (n[1] < 0 || n[2] < 0 || n[3] < 0 || n[4] < 0) return ParseRejected("座標は 0 以上で指定してください")
+        // 幅と高さは Long で数えて溢れを防ぐ（両端を含む）
+        val width = n[3].toLong() - n[1] + 1
+        val height = n[4].toLong() - n[2] + 1
         if (width < 1 || height < 1) return ParseRejected("区画の範囲は左上から右下の順で指定してください")
-        return ParsedOperation(PlotOperation(PlotId(id.toLong()), PlotRect(CellPos(x1, y1), width, height)))
+        if (width > MAX_PLOT_SIDE || height > MAX_PLOT_SIDE) {
+            return ParseRejected("区画の一辺は $MAX_PLOT_SIDE セル以下にしてください（${width}x$height）")
+        }
+        return ParsedOperation(
+            PlotOperation(PlotId(id.toLong()), PlotRect(CellPos(n[1], n[2]), width.toInt(), height.toInt())),
+        )
     }
 
     /*
@@ -206,6 +211,9 @@ object OperationParser {
     }
     */
     private fun positive(word: String): Int? = word.toIntOrNull()?.takeIf { it >= 1 }
+
+    // 区画の一辺の上限（セル）。CLI の一行で極端に大きい矩形を作らないための入力の上限
+    private const val MAX_PLOT_SIDE = 64L
 
     private val SEPARATOR = Regex("[\\s　]+")
     private const val HELP_HINT = "操作: 道路 区画 用途 建設 撤去 経済 時刻 状態 ヘルプ（ヘルプ で書き方）"

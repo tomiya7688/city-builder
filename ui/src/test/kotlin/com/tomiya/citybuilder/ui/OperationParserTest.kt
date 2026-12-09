@@ -142,6 +142,30 @@ final class OperationParserTest {
 
     /*
     {
+      "責務": { "rejectsNegativeAndHugePlots": "負の座標と、一辺が上限を超える区画を拒否する（溢れも起きない）" }
+    }
+    */
+    @Test
+    fun rejectsNegativeAndHugePlots() {
+        assertRejected(OperationParser.parse("区画 1 -5 -5 -3 -3"))
+        assertRejected(OperationParser.parse("区画 1 0 0 2147483647 0"))
+        assertRejected(OperationParser.parse("区画 1 0 0 2147483647 2147483647"))
+        assertRejected(OperationParser.parse("区画 1 0 0 64 0"))
+    }
+
+    /*
+    {
+      "責務": { "acceptsZeroOriginAtMaxSide": "x1 が 0 で一辺が上限ちょうどの区画は受理する" }
+    }
+    */
+    @Test
+    fun acceptsZeroOriginAtMaxSide() {
+        val parsed = OperationParser.parse("区画 1 0 0 63 63") as ParsedOperation
+        assertEquals(PlotOperation(PlotId(1L), PlotRect(CellPos(0, 0), 64, 64)), parsed.operation)
+    }
+
+    /*
+    {
       "責務": { "rejectsNonPositiveIdsAndBadUse": "番号が 0 以下、用途が未知、期間が負なら拒否する" }
     }
     */
