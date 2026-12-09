@@ -11,6 +11,8 @@ dependencies {
     implementation(libs.gdx.backend.lwjgl3)
     // デスクトップ向けネイティブライブラリ（Linux/Windows/macOS の各OS用を含む）
     runtimeOnly("com.badlogicgames.gdx:gdx-platform:${libs.versions.gdx.get()}:natives-desktop")
+    // FreeType のデスクトップ向けネイティブライブラリ
+    runtimeOnly("com.badlogicgames.gdx:gdx-freetype-platform:${libs.versions.gdx.get()}:natives-desktop")
 }
 
 application {
