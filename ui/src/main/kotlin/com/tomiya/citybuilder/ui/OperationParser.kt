@@ -1,0 +1,219 @@
+package com.tomiya.citybuilder.ui
+
+import com.tomiya.citybuilder.process.BuildingId
+import com.tomiya.citybuilder.process.CellPos
+import com.tomiya.citybuilder.process.PlotId
+import com.tomiya.citybuilder.process.PlotRect
+import com.tomiya.citybuilder.process.ZoneUse
+
+/*
+{
+  "責務": { "ParseResult": "一行の解析の結果（操作か、理由つきの拒否）" },
+  "補足": ["操作（ParsedOperation）と拒否の理由（ParseRejected）の二つだけを持つ"]
+}
+*/
+sealed interface ParseResult
+
+/*
+{
+  "責務": { "ParsedOperation": "解析に成功した操作を持つ" },
+  "フィールド": { "operation": "解析した操作" }
+}
+*/
+final data class ParsedOperation(val operation: Operation) : ParseResult
+
+/*
+{
+  "責務": { "ParseRejected": "解析できなかった理由を持つ" },
+  "フィールド": { "reason": "利用者に見せる理由の文字" }
+}
+*/
+final data class ParseRejected(val reason: String) : ParseResult
+
+/*
+{
+  "責務": { "OperationParser": "一行の文字（CLI の文法）を、都市の操作（Operation）へ直す。実行はしない" },
+  "処理": [
+    "全角と半角の空白で区切る",
+    "先頭の語で操作を決め、引数を数と用途の語として読む",
+    "形や範囲が違えば、どこが違うかを一行の理由で返す"
+  ],
+  "補足": [
+    "Process の状態へは触れない（純粋な解析）",
+    "数は十進の整数だけ受け付ける。範囲の最終的な検査は Process の操作が行う",
+    "建物番号と区画番号は1以上、時刻は0以上、容量は1以上の整数だけ受け付ける"
+  ]
+}
+*/
+object OperationParser {
+    /*
+    {
+      "責務": { "parse": "一行を解析して、操作か理由のどちらかを返す" },
+      "引数": { "line": "利用者が入力した一行" },
+      "戻り値": { "Operation or String": "操作、または使い方を含む理由の文字" },
+      "副作用": { "なし": "状態を変えない" }
+    }
+    */
+    fun parse(line: String): ParseResult {
+        val words = line.trim().split(SEPARATOR).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return ParseRejected(HELP_HINT)
+        val args = words.drop(1)
+        return when (words[0]) {
+            "道路" -> road(args)
+            "区画" -> plot(args)
+            "用途" -> zone(args)
+            "建設" -> build(args)
+            "撤去" -> demolish(args)
+            "経済" -> exact(args, EconomyOperation, "経済")
+            "時刻" -> advance(args)
+            "状態" -> exact(args, StatusOperation, "状態")
+            "ヘルプ" -> exact(args, HelpOperation, "ヘルプ")
+            else -> ParseRejected("不明な操作です: ${words[0]}。$HELP_HINT")
+        }
+    }
+
+    /*
+    {
+      "責務": { "road": "道路の引数（始点と終点の x y）を読む" },
+      "引数": { "args": "操作名の後の語" },
+      "戻り値": { "ParseResult": "道路の操作、または理由" }
+    }
+    */
+    private fun road(args: List<String>): ParseResult {
+        if (args.size != 4) return badUsage("道路 <x1> <y1> <x2> <y2>", args)
+        val n = ints(args) ?: return badUsage("道路 <x1> <y1> <x2> <y2>", args)
+        return ParsedOperation(RoadOperation(CellPos(n[0], n[1]), CellPos(n[2], n[3])))
+    }
+
+    /*
+    {
+      "責務": { "plot": "区画の引数（番号と範囲）を読む" },
+      "引数": { "args": "操作名の後の語" },
+      "戻り値": { "ParseResult": "区画の操作、または理由" },
+      "補足": ["番号は1以上", "幅と高さは1以上（PlotRect の検査と同じ）"]
+    }
+    */
+    private fun plot(args: List<String>): ParseResult {
+        val usage = "区画 <番号> <x1> <y1> <x2> <y2>"
+        if (args.size != 5) return badUsage(usage, args)
+        val n = ints(args) ?: return badUsage(usage, args)
+        val id = n[0].takeIf { it >= 1 } ?: return ParseRejected("区画の番号は 1 以上です: ${n[0]}")
+        val x1 = n[1]
+        val y1 = n[2]
+        val width = n[3] - x1 + 1
+        val height = n[4] - y1 + 1
+        if (width < 1 || height < 1) return ParseRejected("区画の範囲は左上から右下の順で指定してください")
+        return ParsedOperation(PlotOperation(PlotId(id.toLong()), PlotRect(CellPos(x1, y1), width, height)))
+    }
+
+    /*
+    {
+      "責務": { "zone": "用途の引数（区画と用途の語）を読む" },
+      "引数": { "args": "操作名の後の語" },
+      "戻り値": { "ParseResult": "用途の操作、または理由" }
+    }
+    */
+    private fun zone(args: List<String>): ParseResult {
+        val usage = "用途 <区画番号> <住宅|商業|工業|オフィス|学校>"
+        if (args.size != 2) return badUsage(usage, args)
+        val id = positive(args[0]) ?: return ParseRejected("区画の番号は 1 以上の整数です: ${args[0]}")
+        val use = USES[args[1]] ?: return ParseRejected("用途は 住宅・商業・工業・オフィス・学校 のいずれかです: ${args[1]}")
+        return ParsedOperation(ZoneOperation(PlotId(id.toLong()), use))
+    }
+
+    /*
+    {
+      "責務": { "build": "建設の引数（番号、区画、用途、期間、容量）を読む" },
+      "引数": { "args": "操作名の後の語" },
+      "戻り値": { "ParseResult": "建設の操作、または理由" }
+    }
+    */
+    private fun build(args: List<String>): ParseResult {
+        val usage = "建設 <建物番号> <区画番号> <用途> <期間ms> <容量>"
+        if (args.size != 5) return badUsage(usage, args)
+        val id = positive(args[0]) ?: return ParseRejected("建物の番号は 1 以上の整数です: ${args[0]}")
+        val plot = positive(args[1]) ?: return ParseRejected("区画の番号は 1 以上の整数です: ${args[1]}")
+        val use = USES[args[2]] ?: return ParseRejected("用途は 住宅・商業・工業・オフィス・学校 のいずれかです: ${args[2]}")
+        val duration = args[3].toLongOrNull()?.takeIf { it >= 0L } ?: return ParseRejected("期間は 0 以上の整数（ミリ秒）です: ${args[3]}")
+        val capacity = positive(args[4]) ?: return ParseRejected("容量は 1 以上の整数です: ${args[4]}")
+        return ParsedOperation(
+            BuildOperation(BuildingId(id.toLong()), PlotId(plot.toLong()), use, duration, capacity),
+        )
+    }
+
+    /*
+    {
+      "責務": { "demolish": "撤去の引数（建物番号）を読む" },
+      "引数": { "args": "操作名の後の語" },
+      "戻り値": { "ParseResult": "撤去の操作、または理由" }
+    }
+    */
+    private fun demolish(args: List<String>): ParseResult {
+        if (args.size != 1) return badUsage("撤去 <建物番号>", args)
+        val id = positive(args[0]) ?: return ParseRejected("建物番号は 1 以上の整数です: ${args[0]}")
+        return ParsedOperation(DemolishOperation(BuildingId(id.toLong())))
+    }
+
+    /*
+    {
+      "責務": { "advance": "時刻の引数（ミリ秒）を読む" },
+      "引数": { "args": "操作名の後の語" },
+      "戻り値": { "ParseResult": "時刻の操作、または理由" }
+    }
+    */
+    private fun advance(args: List<String>): ParseResult {
+        if (args.size != 1) return badUsage("時刻 <ミリ秒>", args)
+        val ms = args[0].toLongOrNull()?.takeIf { it >= 0L } ?: return ParseRejected("時刻は 0 以上の整数（ミリ秒）です: ${args[0]}")
+        return ParsedOperation(AdvanceOperation(ms))
+    }
+
+    /*
+    {
+      "責務": { "exact": "引数のない操作（経済・状態・ヘルプ）を確かめる" },
+      "引数": { "args": "操作名の後の語", "op": "引数がない時の操作", "name": "操作名" },
+      "戻り値": { "ParseResult": "操作、または引数があった時の理由" }
+    }
+    */
+    private fun exact(args: List<String>, op: Operation, name: String): ParseResult =
+        if (args.isEmpty()) ParsedOperation(op) else ParseRejected("$name は引数を取りません")
+
+    /*
+    {
+      "責務": { "badUsage": "形が違う時の使い方の理由を作る" },
+      "引数": { "form": "正しい形", "args": "受け取った語" },
+      "戻り値": { "ParseResult": "使い方を含む拒否" }
+    }
+    */
+    private fun badUsage(form: String, args: List<String>): ParseRejected =
+        ParseRejected("使い方: $form（受け取った引数は ${args.size} 個です）")
+
+    /*
+    {
+      "責務": { "ints": "全ての語を十進の整数に直す" },
+      "引数": { "args": "語の並び" },
+      "戻り値": { "List<Int>?": "全て整数なら並び、一つでも違えば null" }
+    }
+    */
+    private fun ints(args: List<String>): List<Int>? {
+        return args.map { it.toIntOrNull() ?: return null }
+    }
+
+    /*
+    {
+      "責務": { "positive": "1以上の整数の語を読む" },
+      "引数": { "word": "語" },
+      "戻り値": { "Int?": "1以上の整数、または null" }
+    }
+    */
+    private fun positive(word: String): Int? = word.toIntOrNull()?.takeIf { it >= 1 }
+
+    private val SEPARATOR = Regex("[\\s　]+")
+    private const val HELP_HINT = "操作: 道路 区画 用途 建設 撤去 経済 時刻 状態 ヘルプ（ヘルプ で書き方）"
+    private val USES = mapOf(
+        "住宅" to ZoneUse.RESIDENTIAL,
+        "商業" to ZoneUse.COMMERCIAL,
+        "工業" to ZoneUse.INDUSTRIAL,
+        "オフィス" to ZoneUse.OFFICE,
+        "学校" to ZoneUse.SCHOOL,
+    )
+}

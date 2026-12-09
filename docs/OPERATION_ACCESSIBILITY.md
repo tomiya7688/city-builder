@@ -77,3 +77,10 @@
 - UIA の要素の名前の付け方（日本語の名前を、どこまで読み上げ用に分けるか）。
 - マウスの範囲指定の操作（ドラッグの開始と終了の扱い）。
 - Wine の UIA 対応の範囲。確かめた結果で、設計を変える可能性がある。
+
+## 実装の状況
+
+- 完了: 文法の解析（`OperationParser`、全角と半角の空白に対応）、操作の型（`Operation` と各操作）、操作の実行（`OperationRunner`、道路・区画・用途・建設・撤去・時刻・経済・状態・ヘルプ）、一行の入り口（`CityCommandText`）。テストは ui の `OperationParserTest`、`OperationRunnerTest`、`CityCommandTextTest`。
+- 未完了: 起動時に都市を作る接続（財政の期間、税、建設費、地形の大きさの値を、バランスの設定へ加える必要がある）。デスクトップ版の入り口を `CityCommandText` へつなぐ。GUI の盤面描画。UIA の状態ファイルと要素。Wine での UIA の検証。
+- 時刻の単位は、`WorldStepRunner.advanceTo` と `SimulationClock.tick` の値（ミリ秒として表示）に合わせている。単位の確認は、接続の区切りで行う。
+

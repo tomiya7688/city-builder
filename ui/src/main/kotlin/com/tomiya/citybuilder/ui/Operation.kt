@@ -1,0 +1,91 @@
+package com.tomiya.citybuilder.ui
+
+import com.tomiya.citybuilder.process.BuildingId
+import com.tomiya.citybuilder.process.CellPos
+import com.tomiya.citybuilder.process.PlotId
+import com.tomiya.citybuilder.process.PlotRect
+import com.tomiya.citybuilder.process.ZoneUse
+
+/*
+{
+  "責務": { "Operation": "CLI と GUI が共有する、都市の操作の一つを表す（解析の結果）" },
+  "処理": ["一行の文字を解析した結果として、操作の種類と引数を持つ", "実行は持たない（Process の操作を呼ぶ側が行う）"],
+  "補足": ["種類ごとに値を持つ。増やす時は OperationParser と同じ変更で対応する"]
+}
+*/
+sealed interface Operation
+
+/*
+{
+  "責務": { "RoadOperation": "道路を引く操作（CityCommands.placeRoad）" },
+  "フィールド": { "from": "始点", "to": "終点" }
+}
+*/
+final data class RoadOperation(val from: CellPos, val to: CellPos) : Operation
+
+/*
+{
+  "責務": { "PlotOperation": "区画を置く操作（CityCommands.placePlot）" },
+  "フィールド": { "id": "区画の番号", "rect": "敷地の範囲" }
+}
+*/
+final data class PlotOperation(val id: PlotId, val rect: PlotRect) : Operation
+
+/*
+{
+  "責務": { "ZoneOperation": "区画の用途を決める操作（CityCommands.zonePlot）" },
+  "フィールド": { "plot": "区画の番号", "use": "用途" }
+}
+*/
+final data class ZoneOperation(val plot: PlotId, val use: ZoneUse) : Operation
+
+/*
+{
+  "責務": { "BuildOperation": "建設を始める操作（CityCommands.startBuilding）" },
+  "フィールド": { "id": "建物の番号", "plot": "区画の番号", "use": "用途", "durationMs": "建設の期間（ミリ秒）", "capacity": "容量" }
+}
+*/
+final data class BuildOperation(
+    val id: BuildingId,
+    val plot: PlotId,
+    val use: ZoneUse,
+    val durationMs: Long,
+    val capacity: Int,
+) : Operation
+
+/*
+{
+  "責務": { "DemolishOperation": "建物を撤去する操作（CityCommands.demolishBuilding）" },
+  "フィールド": { "id": "建物の番号" }
+}
+*/
+final data class DemolishOperation(val id: BuildingId) : Operation
+
+/*
+{
+  "責務": { "EconomyOperation": "商品ごとの在庫・不足・輸送中を表示する操作" }
+}
+*/
+data object EconomyOperation : Operation
+
+/*
+{
+  "責務": { "AdvanceOperation": "論理時刻を指定の時刻まで進める操作（WorldStepRunner.advanceTo）" },
+  "フィールド": { "targetMs": "進める先の時刻（ミリ秒）" }
+}
+*/
+final data class AdvanceOperation(val targetMs: Long) : Operation
+
+/*
+{
+  "責務": { "StatusOperation": "時刻、建物の数、住民の数を表示する操作" }
+}
+*/
+data object StatusOperation : Operation
+
+/*
+{
+  "責務": { "HelpOperation": "操作の書き方を表示する操作" }
+}
+*/
+data object HelpOperation : Operation
