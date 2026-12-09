@@ -137,4 +137,18 @@ final class EconomyBalanceReaderTest {
             EconomyBalanceReader.parse(validText().replace("recipe.INDUSTRIAL_MATERIAL.DAILY_GOODS", "recipe.GOLD.DAILY_GOODS"))
         }
     }
+
+    /*
+    {
+      "責務": { "sameInputAndOutputIsRejected": "原料と製品が同じ式が拒否されることを確かめる" },
+      "処理": ["原料と製品が同じ式を読み、例外を確かめる"],
+      "エラー": { "IllegalArgumentException": "期待どおり発生する" }
+    }
+    */
+    @Test
+    fun sameInputAndOutputIsRejected() {
+        assertThrows(IllegalArgumentException::class.java) {
+            EconomyBalanceReader.parse(validText().replace("recipe.INDUSTRIAL_MATERIAL.DAILY_GOODS", "recipe.DAILY_GOODS.DAILY_GOODS"))
+        }
+    }
 }
