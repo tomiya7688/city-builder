@@ -27,6 +27,7 @@ final class CityBuilderApp(
     private val clock: SimulationClock,
     private val exitAfterFrames: Int?,
     private val commands: CommandSession = CommandSession { "操作は未接続です: $it" },
+    private val graphics: GraphicsSettings = GraphicsSettings(),
 ) : ApplicationListener {
 
     private val overlay = ClockOverlayText(clock)
@@ -42,7 +43,7 @@ final class CityBuilderApp(
     */
     override fun create() {
         // 日本語の文字を描くフォントと描画の箱を用意する
-        val loaded = JapaneseFontLoader().load()
+        val loaded = JapaneseFontLoader().load(graphics.fontSize)
         // 描く箱の生成に失敗した時は、読み込んだフォントを残さない
         try {
             batch = SpriteBatch()

@@ -34,11 +34,11 @@ final class JapaneseFontLoader {
       "エラー": { "GdxRuntimeException": "フォントが無い、読めない場合" }
     }
     */
-    fun load(): BitmapFont {
+    fun load(fontSize: Int = FONT_SIZE): BitmapFont {
         val generator = FreeTypeFontGenerator(Gdx.files.classpath(FONT_PATH))
         try {
             val parameter = FreeTypeFontParameter().apply {
-                size = FONT_SIZE
+                size = fontSize
                 characters = glyphCharacters()
             }
             return generator.generateFont(parameter)

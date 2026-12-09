@@ -1,0 +1,100 @@
+package com.tomiya.citybuilder.ui
+
+import com.tomiya.citybuilder.process.SettingsText
+
+/*
+{
+  "責務": { "GraphicsSettings": "画面の設定（大きさ・フレームの上限・垂直同期・文字の大きさ）を持つ" },
+  "フィールド": {
+    "width": "ウィンドウの幅（ピクセル）",
+    "height": "ウィンドウの高さ（ピクセル）",
+    "fpsLimit": "フレームの上限（0 は上限なし）",
+    "vsync": "垂直同期の有無",
+    "fontSize": "文字の大きさ（ピクセル）"
+  },
+  "処理": ["設定の値を検証して作る", "設定のキーは graphics. で始まる"],
+  "補足": ["GPUが無い環境では、フレームの上限を下げると負荷を抑えられる", "文字の大きさは生成する字形の大きさに効く"]
+}
+*/
+final data class GraphicsSettings(
+    val width: Int = 960,
+    val height: Int = 540,
+    val fpsLimit: Int = 60,
+    val vsync: Boolean = false,
+    val fontSize: Int = 22,
+) {
+    init {
+        require(width in 320..7680) { "graphics.width は 320 から 7680 の範囲にしてください: $width" }
+        require(height in 240..4320) { "graphics.height は 240 から 4320 の範囲にしてください: $height" }
+        require(fpsLimit in 0..240) { "graphics.fps は 0（上限なし）から 240 の範囲にしてください: $fpsLimit" }
+        require(fontSize in 12..48) { "graphics.font_size は 12 から 48 の範囲にしてください: $fontSize" }
+    }
+
+    companion object {
+        // 設定のキーの接頭辞（この型が読むキーの範囲）
+        const val PREFIX = "graphics."
+        private val KEYS = setOf("width", "height", "fps", "vsync", "font_size")
+
+        /*
+        {
+          "責務": { "from": "キーと値のマップから画面の設定を作る（接頭辞の無いキーは無視する）" },
+          "処理": ["graphics. のキーを集める", "未知のキーを拒否する", "値を型に直して検証する"],
+          "引数": { "pairs": "設定ファイルのキーと値" },
+          "戻り値": "画面の設定。キーが無ければ既定値",
+          "エラー": { "IllegalArgumentException": "未知のキー、数値・真偽値でない、範囲外" }
+        }
+        */
+        fun from(pairs: Map<String, String>): GraphicsSettings {
+            val own = pairs.filterKeys { it.startsWith(PREFIX) }.mapKeys { it.key.removePrefix(PREFIX) }
+            val unknown = own.keys - KEYS
+            require(unknown.isEmpty()) { "未知の画面の設定があります: ${unknown.sorted().joinToString(", ")}" }
+            val defaults = GraphicsSettings()
+            return GraphicsSettings(
+                width = intOf(own, "width") ?: defaults.width,
+                height = intOf(own, "height") ?: defaults.height,
+                fpsLimit = intOf(own, "fps") ?: defaults.fpsLimit,
+                vsync = boolOf(own, "vsync") ?: defaults.vsync,
+                fontSize = intOf(own, "font_size") ?: defaults.fontSize,
+            )
+        }
+
+        /*
+        {
+          "責務": { "intOf": "キーの値を整数にする（無ければ null）" },
+          "引数": { "own": "接頭辞を外したキーと値", "key": "キー" },
+          "戻り値": "整数。キーが無ければ null",
+          "エラー": { "IllegalArgumentException": "整数でない" }
+        }
+        */
+        private fun intOf(own: Map<String, String>, key: String): Int? {
+            val text = own[key] ?: return null
+            return text.toIntOrNull() ?: throw IllegalArgumentException("数値ではありません: graphics.$key=$text")
+        }
+
+        /*
+        {
+          "責務": { "boolOf": "キーの値を真偽値にする（無ければ null）" },
+          "引数": { "own": "接頭辞を外したキーと値", "key": "キー" },
+          "戻り値": "真偽値。キーが無ければ null",
+          "エラー": { "IllegalArgumentException": "true か false でない" }
+        }
+        */
+        private fun boolOf(own: Map<String, String>, key: String): Boolean? {
+            val text = own[key] ?: return null
+            return when (text) {
+                "true" -> true
+                "false" -> false
+                else -> throw IllegalArgumentException("true か false にしてください: graphics.$key=$text")
+            }
+        }
+
+        /*
+        {
+          "責務": { "fromText": "設定ファイルの文字列から画面の設定を作る" },
+          "引数": { "text": "設定ファイルの中身" },
+          "戻り値": "画面の設定"
+        }
+        */
+        fun fromText(text: String): GraphicsSettings = from(SettingsText.parse(text))
+    }
+}

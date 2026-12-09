@@ -3,7 +3,10 @@ package com.tomiya.citybuilder.desktop
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.badlogic.gdx.utils.GdxRuntimeException
+import com.tomiya.citybuilder.process.SettingsText
 import com.tomiya.citybuilder.process.SimulationClock
+import com.tomiya.citybuilder.process.SimulationSettings
+import com.tomiya.citybuilder.ui.GraphicsSettings
 import com.tomiya.citybuilder.ui.CityBuilderApp
 import com.tomiya.citybuilder.ui.CommandSession
 import com.tomiya.citybuilder.ui.TextFrontEnd
@@ -35,12 +38,15 @@ fun main(args: Array<String>) {
     if (System.getenv(UI_MODE_ENV) == "text") {
         exitProcess(runTextFrontEnd())
     }
+    val graphics = loadGraphicsSettings()
     val config = Lwjgl3ApplicationConfiguration().apply {
         setTitle("City Builder")
-        setWindowedMode(960, 540)
+        setWindowedMode(graphics.width, graphics.height)
+        setForegroundFPS(graphics.fpsLimit)
+        useVsync(graphics.vsync)
     }
     try {
-        Lwjgl3Application(CityBuilderApp(SimulationClock(), smokeFrames), config)
+        Lwjgl3Application(CityBuilderApp(SimulationClock(), smokeFrames, graphics = graphics), config)
     } catch (error: GdxRuntimeException) {
         // GPU の画面（OpenGL）を作れない環境でも、文字だけの画面で同じ操作ができるようにする
         exitProcess(fallBackToText(error))
@@ -48,6 +54,27 @@ fun main(args: Array<String>) {
         // ネイティブライブラリの読み込みに失敗した時（UnsatisfiedLinkError など）も同じ退避先へ回す
         exitProcess(fallBackToText(error))
     }
+}
+
+/*
+{
+  "責務": { "loadGraphicsSettings": "設定ファイル（環境変数 CITY_BUILDER_SETTINGS、無ければ ./city-builder.settings）から画面の設定を読む" },
+  "処理": ["ファイルが無ければ既定値を使う", "読んだ内容を画面の設定として検証する", "未知の接頭辞のキーは拒否する"],
+  "戻り値": "画面の設定",
+  "エラー": { "IllegalArgumentException": "設定の内容が不正（起動前に止める）" },
+  "副作用": { "ファイル": "読むだけ" }
+}
+*/
+private fun loadGraphicsSettings(): GraphicsSettings {
+    val path = System.getenv("CITY_BUILDER_SETTINGS") ?: "city-builder.settings"
+    val file = java.io.File(path)
+    if (!file.isFile) return GraphicsSettings()
+    val pairs = SettingsText.parse(file.readText(Charsets.UTF_8))
+    val unknown = pairs.keys.filterNot { it.startsWith(GraphicsSettings.PREFIX) || it.startsWith(SimulationSettings.PREFIX) }
+    require(unknown.isEmpty()) { "未知の設定があります: ${unknown.sorted().joinToString(", ")}" }
+    // 処理の設定は検証のみ（一歩の長さは論理時刻の刻みが入る時に使う）
+    SimulationSettings.from(pairs)
+    return GraphicsSettings.from(pairs)
 }
 
 /*
