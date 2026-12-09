@@ -99,6 +99,19 @@ final class OperationRunnerTest {
 
     /*
     {
+      "責務": { "advanceRefusesHugeJump": "一回の時刻の指定が上限を超えると、進めずに理由を返す" }
+    }
+    */
+    @Test
+    fun advanceRefusesHugeJump() {
+        val city = newCity()
+        val message = OperationRunner(city).run(AdvanceOperation(Long.MAX_VALUE))
+        assertTrue(message.startsWith("一度に進められるのは"), message)
+        assertEquals(0L, city.parts.clock.tick)
+    }
+
+    /*
+    {
       "責務": { "economyListsEveryGood": "経済の表示は商品ごとに一行ずつ出す" }
     }
     */

@@ -64,6 +64,9 @@ final class OperationRunner(private val world: CityWorld) {
     */
     private fun advance(targetMs: Long): String {
         if (targetMs < world.parts.clock.tick) return "時刻は現在（${world.parts.clock.tick} ms）より前に戻せません"
+        if (targetMs - world.parts.clock.tick > MAX_ADVANCE_MS) {
+            return "一度に進められるのは ${MAX_ADVANCE_MS} ms までです（指定は ${targetMs - world.parts.clock.tick} ms 先）"
+        }
         val steps = world.runner.advanceTo(targetMs)
         return "時刻を $targetMs ms まで進めました（処理 $steps 回）"
     }
@@ -94,6 +97,9 @@ final class OperationRunner(private val world: CityWorld) {
     }
 
     private companion object {
+        // 一回の「時刻」で進められる最大の長さ（ミリ秒）。大きすぎると入力が長く止まるため上限を置く
+        const val MAX_ADVANCE_MS = 86_400_000L
+
         // 操作の書き方（ヘルプ）
         const val HELP = "道路 <x1> <y1> <x2> <y2> / 区画 <番号> <x1> <y1> <x2> <y2> / 用途 <区画> <住宅|商業|工業|オフィス|学校> / " +
             "建設 <建物> <区画> <用途> <期間ms> <容量> / 撤去 <建物> / 経済 / 時刻 <ミリ秒> / 状態"
