@@ -32,6 +32,7 @@ final class CityBuilderApp(
     private val commands: CommandSession = CommandSession { "操作は未接続です: $it" },
     private val graphics: GraphicsSettings = GraphicsSettings(),
     private val board: () -> CityBoardSnapshot? = { null },
+    private val uiaState: UiaStateFile? = null,
 ) : ApplicationListener {
 
     private val overlay = ClockOverlayText(clock)
@@ -153,6 +154,7 @@ final class CityBuilderApp(
         drawBoard(blockHeight)
         drawTextBackdrop(blockHeight)
         drawScreenText(lines)
+        publishUiaState()
         // 起動試験で描画が進んだことを確認できるよう時刻を出力する
         println(overlay.label())
         renderedFrames++
@@ -172,6 +174,30 @@ final class CityBuilderApp(
     */
     private fun screenLines(): List<String> =
         ScreenTextFrame.lines(overlay.label(), commands.currentLine(), commands.lastMessage())
+
+    /*
+    {
+      "責務": { "publishUiaState": "UIA が読む状態ファイルへ、画面の内容と盤面の数を書く（状態ファイルが設定されている時だけ）" },
+      "処理": ["設定が無ければ何もしない", "時刻・案内・入力・結果と、盤面の道路・区画・建物の数を一つにまとめて書く"],
+      "副作用": { "ファイル": "状態ファイルを書く（内容が変わった時だけ）" },
+      "補足": ["盤面の数は、盤面の写しがある時だけ数える"]
+    }
+    */
+    private fun publishUiaState() {
+        val file = uiaState ?: return
+        val snapshot = board()
+        file.publish(
+            UiaState(
+                clock = overlay.label(),
+                guide = ScreenTextFrame.GUIDE,
+                input = commands.currentLine(),
+                result = commands.lastMessage(),
+                roads = snapshot?.roads?.size ?: 0,
+                plots = snapshot?.plots?.size ?: 0,
+                buildings = snapshot?.buildings?.size ?: 0,
+            ),
+        )
+    }
 
     /*
     {

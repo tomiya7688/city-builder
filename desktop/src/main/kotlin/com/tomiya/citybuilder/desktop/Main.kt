@@ -3,6 +3,7 @@ package com.tomiya.citybuilder.desktop
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.badlogic.gdx.utils.GdxRuntimeException
+import com.tomiya.citybuilder.ui.UiaStateFile
 import com.tomiya.citybuilder.process.CityBalanceReader
 import com.tomiya.citybuilder.process.CityBoard
 import com.tomiya.citybuilder.process.CityBoardSnapshot
@@ -63,7 +64,9 @@ fun main(args: Array<String>) {
         useVsync(graphics.vsync)
     }
     try {
-        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board), config)
+        // UIA が読む状態ファイル（環境変数で場所を指定した時だけ書く）
+        val uiaState = System.getenv("CITY_BUILDER_UIA_STATE")?.takeIf { it.isNotBlank() }?.let { UiaStateFile(java.nio.file.Paths.get(it)) }
+        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState), config)
     } catch (error: GdxRuntimeException) {
         // GPU の画面（OpenGL）を作れない環境でも、文字だけの画面で同じ操作ができるようにする
         exitProcess(fallBackToText(error, clock, commands))
