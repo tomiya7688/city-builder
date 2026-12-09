@@ -27,6 +27,10 @@ Cities: Skylines に近い街づくり体験を目指しつつ、人口や都市
 
 ## ドキュメント
 
+### 既存ゲーム比較・新機能提案
+
+- [既存ゲーム比較と機能提案 — 第1回（2026-12）](docs/FEATURE_PROPOSALS_2026-12.md) — 既存設計との重複確認、5つの新機能候補、優先案と受入条件。提案Issue: [#99](https://github.com/tomiya7688/city-builder/issues/99) / [#100](https://github.com/tomiya7688/city-builder/issues/100) / [#101](https://github.com/tomiya7688/city-builder/issues/101) / [#102](https://github.com/tomiya7688/city-builder/issues/102) / [#103](https://github.com/tomiya7688/city-builder/issues/103)。**採用・実装は未決定**。
+
 ### 正式な詳細設計書（実装者向け）
 
 - **[Software Design Description — 詳細設計書（全8章）](docs/design/README.md)** — 要求・システム構成・データ・計算アルゴリズム・都市機能統合・API/保存・試験・設計判断。
