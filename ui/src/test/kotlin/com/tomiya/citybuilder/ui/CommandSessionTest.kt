@@ -41,4 +41,16 @@ final class CommandSessionTest {
         assertEquals(listOf("撤去 1"), received)
         assertNull(session.enter())
     }
+
+    // 同じキーが文字としても届いても（削除・確定の制御文字）、一行に入らないことを確かめる
+    @Test
+    fun controlCharactersFromKeyTypedAreNotInTheLine() {
+        val received = mutableListOf<String>()
+        val session = CommandSession { received += it; "ok" }
+        "撤去 1".forEach { session.typed(it) }
+        session.typed('\b')
+        session.typed('\n')
+        session.enter()
+        assertEquals(listOf("撤去 1"), received)
+    }
 }
