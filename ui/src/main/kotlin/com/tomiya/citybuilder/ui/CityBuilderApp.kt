@@ -38,6 +38,10 @@ final class CityBuilderApp(
 ) : ApplicationListener {
 
     private val overlay = ClockOverlayText(clock)
+    // Tab で切り替える道路モード（true の時は、ドラッグの始点と終点で道路を引く）
+    private var roadMode = false
+    // 道路モードでドラッグを始めたセル
+    private var roadStart: BoardCell? = null
     private var renderedFrames = 0
     private var font: BitmapFont? = null
     private var batch: SpriteBatch? = null
@@ -81,28 +85,51 @@ final class CityBuilderApp(
                 when (keycode) {
                     Input.Keys.BACKSPACE -> commands.backspace()
                     Input.Keys.ENTER -> commands.enter()?.let { println(it) }
+                    // Tab で、ドラッグを区画から道路に切り替える
+                    Input.Keys.TAB -> roadMode = !roadMode
                     else -> return false
                 }
                 return true
             }
 
             override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
-                cellAt(screenX, screenY)?.let { plotDrag.begin(it) }
+                val cell = cellAt(screenX, screenY) ?: return true
+                if (roadMode) roadStart = cell else plotDrag.begin(cell)
                 return true
             }
 
             override fun touchDragged(screenX: Int, screenY: Int, pointer: Int): Boolean {
-                cellAt(screenX, screenY)?.let { plotDrag.drag(it) }
+                if (!roadMode) cellAt(screenX, screenY)?.let { plotDrag.drag(it) }
                 return true
             }
 
             override fun touchUp(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
+                if (roadMode) {
+                    val from = roadStart ?: return true
+                    val to = cellAt(screenX, screenY) ?: return true
+                    roadStart = null
+                    submitLine("道路 ${from.x} ${from.y} ${to.x} ${to.y}")
+                    return true
+                }
                 val line = plotDrag.finish(nextPlotId()) ?: return true
-                // 入力欄に何か打ちかけている時は、上書きせず入れない（確定は Enter で行う）
-                if (commands.currentLine().isEmpty()) line.forEach { commands.typed(it) }
+                submitLine(line)
                 return true
             }
         }
+    }
+
+    /*
+    {
+      "責務": { "submitLine": "操作の文字を、入力欄を通して確定する（マウス操作の結果を Enter なしで実行する）" },
+      "引数": { "line": "実行する操作の文字" },
+      "副作用": "操作を実行し、結果を直前の結果として残す",
+      "補足": ["入力欄に打ちかけの文字がある時は、上書きしないため何もしない"]
+    }
+    */
+    private fun submitLine(line: String) {
+        if (commands.currentLine().isNotEmpty()) return
+        line.forEach { commands.typed(it) }
+        commands.enter()
     }
 
     /*
