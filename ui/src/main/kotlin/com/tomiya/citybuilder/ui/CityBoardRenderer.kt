@@ -130,9 +130,10 @@ final class CityBoardRenderer(private val shape: ShapeRenderer) {
         BuildingState.ABANDONED -> ABANDONED
     }
 
-    private companion object {
+    // テストから色を確かめられるよう、同じモジュールの中だけに公開する
+    internal companion object {
         // 盤面の色（用途・状態ごとに一つ）
-        val GROUND = Color(0.10f, 0.12f, 0.10f, 1f)
+        internal val GROUND = Color(0.10f, 0.12f, 0.10f, 1f)
         val ROAD = Color(0.55f, 0.55f, 0.55f, 1f)
         val UNZONED = Color(0.30f, 0.27f, 0.22f, 1f)
         val RESIDENTIAL = Color(0.30f, 0.55f, 0.30f, 1f)

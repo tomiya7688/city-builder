@@ -363,14 +363,15 @@ final class CityBuilderApp(
         boxes.end()
     }
 
-    private companion object {
+    // テストから余白と帯の色を確かめられるよう、同じモジュールの中だけに公開する
+    internal companion object {
         // 画面の文字の左端と行の間隔（ピクセル）
-        const val LEFT = 16f
+        internal const val LEFT = 16f
         const val TOP_MARGIN = 24f
         const val LINE_GAP = 32f
         // 文字の帯の下の余白（ピクセル）。帯の高さに足す
         const val BLOCK_PADDING = 8f
         // 文字の帯の後ろの半透明の黒
-        val BACKDROP = Color(0f, 0f, 0f, 0.6f)
+        internal val BACKDROP = Color(0f, 0f, 0f, 0.6f)
     }
 }
