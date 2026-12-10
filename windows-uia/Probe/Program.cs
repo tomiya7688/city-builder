@@ -1,0 +1,29 @@
+// 確認用の UIA クライアント。引数のプロセス番号のウィンドウを探し、名前と案内と種類を一行で表示する
+using System.Windows.Automation;
+
+namespace CityBuilder.UiaProbe;
+
+internal static class Program
+{
+    // 終了コード: 0 は見つかった、1 は見つからなかった
+    private static int Main(string[] args)
+    {
+        var processId = args.Length > 0 ? int.Parse(args[0]) : -1;
+        // 窓の起動を待つため、最大 60 回（約 30 秒）まで探し直す
+        for (var attempt = 0; attempt < 60; attempt++)
+        {
+            var windows = AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition);
+            foreach (AutomationElement window in windows)
+            {
+                if (window.Current.ProcessId != processId) continue;
+                Console.WriteLine($"name={window.Current.Name}");
+                Console.WriteLine($"help={window.Current.HelpText}");
+                Console.WriteLine($"type={window.Current.ControlType.ProgrammaticName}");
+                return 0;
+            }
+            Thread.Sleep(500);
+        }
+        Console.WriteLine("not found");
+        return 1;
+    }
+}
