@@ -3,6 +3,8 @@ package com.tomiya.citybuilder.desktop
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.badlogic.gdx.utils.GdxRuntimeException
+import com.tomiya.citybuilder.ui.RealtimeStepper
+import com.tomiya.citybuilder.ui.UiaStateFile
 import com.tomiya.citybuilder.process.CityBalanceReader
 import com.tomiya.citybuilder.process.CityBoard
 import com.tomiya.citybuilder.process.CityBoardSnapshot
@@ -63,7 +65,9 @@ fun main(args: Array<String>) {
         useVsync(graphics.vsync)
     }
     try {
-        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board), config)
+        // UIA が読む状態ファイル（環境変数で場所を指定した時だけ書く）
+        val uiaState = System.getenv("CITY_BUILDER_UIA_STATE")?.takeIf { it.isNotBlank() }?.let { UiaStateFile(java.nio.file.Paths.get(it)) }
+        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState, onFrame = city.onFrame), config)
     } catch (error: GdxRuntimeException) {
         // GPU の画面（OpenGL）を作れない環境でも、文字だけの画面で同じ操作ができるようにする
         exitProcess(fallBackToText(error, clock, commands))
@@ -83,15 +87,28 @@ fun main(args: Array<String>) {
 }
 */
 private fun loadGraphicsSettings(): GraphicsSettings {
+    val pairs = settingsPairs()
+    // 処理の設定の検証（一歩の長さは cityRuntime で都市の操作に渡す）
+    SimulationSettings.from(pairs)
+    return GraphicsSettings.from(pairs)
+}
+
+/*
+{
+  "責務": { "settingsPairs": "設定ファイルの組（キーと値）を読み、未知のキーを拒否する" },
+  "処理": ["環境変数 CITY_BUILDER_SETTINGS（無ければ ./city-builder.settings）を読む", "未知のキーがあれば起動前に拒否する"],
+  "戻り値": { "pairs": "設定の組。ファイルが無ければ空" },
+  "エラー": { "IllegalArgumentException": "未知の設定がある" }
+}
+*/
+private fun settingsPairs(): Map<String, String> {
     val path = System.getenv("CITY_BUILDER_SETTINGS") ?: "city-builder.settings"
     val file = java.io.File(path)
-    if (!file.isFile) return GraphicsSettings()
+    if (!file.isFile) return emptyMap()
     val pairs = SettingsText.parse(file.readText(Charsets.UTF_8))
     val unknown = pairs.keys.filterNot { it.startsWith(GraphicsSettings.PREFIX) || it.startsWith(SimulationSettings.PREFIX) }
     require(unknown.isEmpty()) { "未知の設定があります: ${unknown.sorted().joinToString(", ")}" }
-    // 処理の設定は検証のみ（一歩の長さは論理時刻の刻みが入る時に使う）
-    SimulationSettings.from(pairs)
-    return GraphicsSettings.from(pairs)
+    return pairs
 }
 
 /*
@@ -133,7 +150,11 @@ private fun runTextFrontEnd(clock: SimulationClock, commands: CommandSession): I
   "補足": ["画面と文字の画面は、この一組を共有する"]
 }
 */
-private final class CityRuntime(val commands: CommandSession, val world: CityWorld?)
+private final class CityRuntime(
+    val commands: CommandSession,
+    val world: CityWorld?,
+    val onFrame: ((Long) -> Unit)? = null,
+)
 
 /*
 {
@@ -157,6 +178,20 @@ private fun cityRuntime(clock: SimulationClock): CityRuntime {
     }
     val balance = CityBalanceReader.parse(file.readText(Charsets.UTF_8))
     val world = balance.newWorld(clock)
-    val text = CityCommandText(OperationRunner(world))
-    return CityRuntime(CommandSession { text.run(it) }, world)
+    // 一歩の長さは設定の simulation.step_ms から決める
+    val simulation = SimulationSettings.from(settingsPairs())
+    val runner = OperationRunner(world, simulation.stepMillis)
+    val text = CityCommandText(runner)
+    // 自動の時刻の進みは設定で有効にした時だけ、毎フレームの経過時間で一歩ずつ進める
+    val onFrame: ((Long) -> Unit)? = if (simulation.realtime) {
+        val stepper = RealtimeStepper(simulation.stepMillis)
+        val advance: (Long) -> Unit = { elapsed ->
+            val steps = stepper.add(elapsed)
+            if (steps > 0) runner.advanceSteps(steps)
+        }
+        advance
+    } else {
+        null
+    }
+    return CityRuntime(CommandSession { text.run(it) }, world, onFrame)
 }

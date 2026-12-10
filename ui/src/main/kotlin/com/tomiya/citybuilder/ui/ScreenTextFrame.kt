@@ -12,7 +12,8 @@ object ScreenTextFrame {
     const val GUIDE = "操作: 道路 区画 用途 建設 撤去 経済 時刻 状態 ヘルプ（ヘルプで書き方）"
     // 一行に置く桁数と、画面に出す行数の上限（全角一文字を一桁として数える）
     const val COLUMNS = 40
-    const val MAX_LINES = 12
+    // 文字の帯に出す行数の上限（帯が窓の高さの半分を超えないため）
+    const val MAX_LINES = 8
 
     /*
     {

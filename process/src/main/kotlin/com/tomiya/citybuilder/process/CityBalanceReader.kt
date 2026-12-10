@@ -37,6 +37,7 @@ object CityBalanceReader {
             businessTaxPerBuilding = long(city, "city.tax.businessPerBuilding"),
             buildCost = long(city, "city.build.cost"),
             notificationCapacity = int(city, "city.notification.capacity"),
+            startingFunds = long(city, "city.treasury.start"),
         )
     }
 
@@ -91,6 +92,7 @@ object CityBalanceReader {
         "city.tax.perResident",
         "city.tax.businessPerBuilding",
         "city.build.cost",
+        "city.treasury.start",
         "city.notification.capacity",
     )
 }

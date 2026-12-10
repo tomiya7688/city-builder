@@ -29,6 +29,7 @@ final data class CityBalance(
     val businessTaxPerBuilding: Long,
     val buildCost: Long,
     val notificationCapacity: Int,
+    val startingFunds: Long,
 ) {
     init {
         require(terrainWidth in TERRAIN_RANGE && terrainHeight in TERRAIN_RANGE) {
@@ -64,6 +65,7 @@ final data class CityBalance(
         businessTaxPerBuilding = businessTaxPerBuilding,
         buildCost = buildCost,
         notificationCapacity = notificationCapacity,
+        startingFunds = startingFunds,
     )
 
     private companion object {
