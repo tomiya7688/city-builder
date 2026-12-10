@@ -10,6 +10,8 @@ trap 'kill $XVFB_PID 2>/dev/null || true' EXIT
 sleep 2
 # setsid で別のプロセスグループにして、終了時に Java の子プロセスまで止める
 CITY_BUILDER_BALANCE=config/city-builder.balance.example \
+CITY_BUILDER_SCRIPT=tools/gui/scenes/city_with_buildings.txt \
+JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Dstderr.encoding=UTF-8 -Dstdout.encoding=UTF-8" \
 CITY_BUILDER_UIA_STATE="$OUT/uia.json" \
   setsid desktop/build/install/desktop/bin/desktop > "$OUT/app.log" 2>&1 &
 APP_PID=$!
@@ -17,10 +19,7 @@ trap 'kill -- -$APP_PID 2>/dev/null || true; kill $XVFB_PID 2>/dev/null || true'
 for _ in $(seq 1 40); do [ -s "$OUT/uia.json" ] && break; sleep 1; done
 # 起動できなかった時は、操作をせずに失敗にする（空の画面を基準と比べないため）
 [ -s "$OUT/uia.json" ] || { echo "ゲームが起動しませんでした（$OUT/app.log を確認）"; exit 1; }
-python3 tools/gui/gui_input.py tab
-python3 tools/gui/gui_input.py drag 428 436 548 436
-sleep 1
-python3 tools/gui/gui_input.py drag 468 444 500 468
+# 盤面は起動時の操作の文書で作る（日本語の文字は XTest で打てないため、マウスの操作は行わない）
 sleep 1
 import -window root "$OUT/screen.png"
 kill -- -"$APP_PID" 2>/dev/null || true

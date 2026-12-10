@@ -32,6 +32,7 @@ final class WorldStepRunner(
     private val fiscalPeriodMs: Long,
     private val economy: EconomyPulse? = null,
     private val education: EducationLedger? = null,
+    private val arrivals: ResidentArrivals? = null,
 ) {
     init {
         // 財政の期間は1以上
@@ -106,6 +107,8 @@ final class WorldStepRunner(
         // 締めていない期間をまとめて一度に締める（その間に建物の状態は変わらない）
         if (due > settledPeriods) {
             fiscalRunner.apply(due - settledPeriods)
+            // 締めた期間ごとに、来る住民を受け入れる
+            for (period in settledPeriods until due) arrivals?.admitForPeriod(period)
             settledPeriods = due
         }
     }

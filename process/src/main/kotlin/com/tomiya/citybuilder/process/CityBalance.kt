@@ -32,6 +32,8 @@ final data class CityBalance(
     val startingFunds: Long,
     // 非住宅の建物一棟あたりの雇用数（需要の表示に使う。仮の値）
     val jobsPerBuilding: Int = CityBalanceReader.DEFAULT_JOBS_PER_BUILDING,
+    // 一期間に来る住民の数（仮の値。0 なら受け入れない）
+    val arrivalsPerPeriod: Int = CityBalanceReader.DEFAULT_ARRIVALS_PER_PERIOD,
 ) {
     init {
         require(terrainWidth in TERRAIN_RANGE && terrainHeight in TERRAIN_RANGE) {
@@ -68,6 +70,7 @@ final data class CityBalance(
         buildCost = buildCost,
         notificationCapacity = notificationCapacity,
         startingFunds = startingFunds,
+        population = PopulationRules(jobsPerBuilding = jobsPerBuilding, arrivalsPerPeriod = arrivalsPerPeriod),
     )
 
     private companion object {

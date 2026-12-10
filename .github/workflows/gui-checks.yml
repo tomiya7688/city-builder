@@ -27,6 +27,14 @@ jobs:
 
       - name: Read the screen text with Japanese OCR
         run: python3 tools/gui/ocr_check.py "$RUNNER_TEMP/gui/screen.png"
+      - name: Test the judge logic (no model)
+        run: python3 -m unittest discover -s tools/gui -p 'test_vlm_judge.py'
+      - name: Install the judge model runtime (CPU, no API key)
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install transformers pillow
+      - name: Score the screen with an open vision-language model
+        run: python3 tools/gui/vlm_judge.py --image "$RUNNER_TEMP/gui/screen.png" --backend transformers --model HuggingFaceTB/SmolVLM-256M-Instruct --threshold 6 --out "$RUNNER_TEMP/gui/judge.json"
       - name: Keep screenshots and logs
         if: always()
         uses: actions/upload-artifact@v4

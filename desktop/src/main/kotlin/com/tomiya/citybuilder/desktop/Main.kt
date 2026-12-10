@@ -204,5 +204,25 @@ private fun cityRuntime(clock: SimulationClock): CityRuntime {
         DemandReport(world.parts.lifecycle, balance.jobsPerBuilding),
         world.parts.treasury,
     )
+    // 起動時に、設定された操作の文を順に実行する（撮影と検査の準備に使う）
+    startupScriptLines().forEach { line -> System.err.println("起動時の操作: ${text.run(line)}") }
     return CityRuntime(CommandSession { text.run(it) }, world, onFrame, statistics = { view.render() })
+}
+
+/*
+{
+  "責務": { "startupScriptLines": "環境変数 CITY_BUILDER_SCRIPT の文書から、起動時に実行する操作の文を読む" },
+  "処理": [
+    "環境変数が無ければ何もしない",
+    "空行と # で始まる行を飛ばし、残りを上から順に返す"
+  ],
+  "戻り値": { "lines": "実行する操作の文" },
+  "エラー": { "IllegalStateException": "環境変数で指された文書が読めない" }
+}
+*/
+private fun startupScriptLines(): List<String> {
+    val path = System.getenv("CITY_BUILDER_SCRIPT") ?: return emptyList()
+    val file = java.io.File(path)
+    check(file.isFile) { "起動時の操作の文書が見つかりません: $path" }
+    return file.readLines(Charsets.UTF_8).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
 }

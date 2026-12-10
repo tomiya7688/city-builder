@@ -28,7 +28,7 @@ internal final data class FaceRect(val x: Float, val y: Float, val width: Float,
 */
 internal object BuildingFaces {
     // 建物の高さを、セルの一辺に対する割合で表す
-    const val HEIGHT_FACTOR = 0.45f
+    const val HEIGHT_FACTOR = 1.2f
     // 側面の明るさ（上面の色に掛ける係数）
     const val SIDE_SHADE = 0.6f
 

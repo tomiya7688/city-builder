@@ -31,6 +31,8 @@ final class CityWorld(
     val inventory: InventoryLedger,
     val runner: WorldStepRunner,
     val commands: CityCommands,
+    // 非住宅の勤務先の登録（住民の勤務先を保つ）
+    val employment: EmploymentRegistry,
 ) {
     companion object {
         /*
@@ -74,13 +76,15 @@ final class CityWorld(
             buildCost: Long,
             notificationCapacity: Int,
             startingFunds: Long = 0L,
+            population: PopulationRules = PopulationRules(),
         ): CityWorld {
             val parts = WorldParts.empty(clock, GroupRegistry(), EventQueue(), terrain, treasury = Treasury(startingFunds))
             return assemble(
                 parts, EducationLedger(schoolSeats = 0L), InventoryLedger(),
+                EmploymentRegistry(parts.lifecycle, population.jobsPerBuilding),
                 recipes, productionSlotUnits, purchaseQuantities, storeSlotUnits,
                 economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding,
-                buildCost, notificationCapacity,
+                buildCost, notificationCapacity, population,
             )
         }
 
@@ -125,16 +129,18 @@ final class CityWorld(
             businessTaxPerBuilding: Long,
             buildCost: Long,
             notificationCapacity: Int,
+            population: PopulationRules = PopulationRules(),
         ): CityWorld {
             val snapshotter = WorldSnapshotter()
             val parts = snapshotter.restore(snapshot, graph)
             val education = snapshotter.restoreEducation(snapshot, SchoolSeats(parts.lifecycle).count())
             val inventory = snapshotter.restoreInventory(snapshot)
+            val employment = snapshotter.restoreEmployment(snapshot, parts, population.jobsPerBuilding)
             return assemble(
-                parts, education, inventory,
+                parts, education, inventory, employment,
                 recipes, productionSlotUnits, purchaseQuantities, storeSlotUnits,
                 economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding,
-                buildCost, notificationCapacity,
+                buildCost, notificationCapacity, population,
             )
         }
 
@@ -168,6 +174,7 @@ final class CityWorld(
             parts: WorldParts,
             education: EducationLedger,
             inventory: InventoryLedger,
+            employment: EmploymentRegistry,
             recipes: List<ProductionRecipe>,
             productionSlotUnits: Long,
             purchaseQuantities: PurchaseQuantities,
@@ -178,6 +185,7 @@ final class CityWorld(
             businessTaxPerBuilding: Long,
             buildCost: Long,
             notificationCapacity: Int,
+            population: PopulationRules,
         ): CityWorld {
             val manufacturing = Manufacturing(parts.lifecycle, inventory, recipes, productionSlotUnits)
             val purchases = PurchasePlan(parts.lifecycle, inventory, storeSlotUnits, purchaseQuantities)
@@ -190,9 +198,10 @@ final class CityWorld(
                 fiscalPeriodMs,
                 economy,
                 education,
+                ResidentArrivals(PopulationGrowth(parts.lifecycle, employment), parts.lifecycle, population.jobsPerBuilding, population.arrivalsPerPeriod),
             )
             val commands = CityCommands(parts, parts.treasury, buildCost, education)
-            return CityWorld(parts, education, inventory, runner, commands)
+            return CityWorld(parts, education, inventory, runner, commands, employment)
         }
     }
 }

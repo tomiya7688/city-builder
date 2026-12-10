@@ -14,6 +14,8 @@ city.notification.capacity=200
 city.treasury.start=1000
 # 雇用の仮の値（一棟あたりの人数）。省略時は 10。右側の統計パネルの「雇用」に使う。
 city.jobs.perBuilding=10
+# 一期間に来る住民の数（仮の値）。住宅と雇用に空きがある時だけ入居する。省略時は 2。
+city.population.arrivalsPerPeriod=2
 
 # 経済
 economy.periodMs=10000
