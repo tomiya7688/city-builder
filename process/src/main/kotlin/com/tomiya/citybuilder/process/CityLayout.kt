@@ -94,7 +94,7 @@ final class CityLayout(private val terrain: TerrainGrid) {
             if (reason != null) return reason
         }
         // 道路に接していない土地は、接道できないため置けない
-        if (!hasFrontage(rect)) return "道路に接していません（接道なし）"
+        if (!hasFrontage(rect)) return "道路に接していません（接道なし）。区画は道路に接する位置に置いてください"
         return null
     }
 

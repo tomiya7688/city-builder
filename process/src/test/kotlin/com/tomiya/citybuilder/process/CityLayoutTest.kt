@@ -54,7 +54,7 @@ final class CityLayoutTest {
         val layout = CityLayout(terrain)
         layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
         val rect = PlotRect(CellPos(3, 8), 2, 2)
-        assertEquals("道路に接していません（接道なし）", layout.checkPlot(PlotId(1L), rect))
+        assertEquals("道路に接していません（接道なし）。区画は道路に接する位置に置いてください", layout.checkPlot(PlotId(1L), rect))
         assertThrows(IllegalArgumentException::class.java) { layout.placePlot(PlotId(1L), rect) }
     }
 

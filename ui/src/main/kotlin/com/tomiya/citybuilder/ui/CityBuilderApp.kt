@@ -109,6 +109,8 @@ final class CityBuilderApp(
                     val to = cellAt(screenX, screenY) ?: return true
                     roadStart = null
                     submitLine("道路 ${from.x} ${from.y} ${to.x} ${to.y}")
+                    // 道路を引いたら区画モードに戻す（続けて区画を置けるように）
+                    roadMode = false
                     return true
                 }
                 val line = plotDrag.finish(nextPlotId()) ?: return true
