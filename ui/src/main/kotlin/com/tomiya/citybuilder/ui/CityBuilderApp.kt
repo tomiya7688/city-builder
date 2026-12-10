@@ -33,6 +33,8 @@ final class CityBuilderApp(
     private val graphics: GraphicsSettings = GraphicsSettings(),
     private val board: () -> CityBoardSnapshot? = { null },
     private val uiaState: UiaStateFile? = null,
+    // 毎フレームの経過時間（ミリ秒）を受ける。自動の時刻の進みを有効にした時だけ指定する
+    private val onFrame: ((Long) -> Unit)? = null,
 ) : ApplicationListener {
 
     private val overlay = ClockOverlayText(clock)
@@ -143,6 +145,8 @@ final class CityBuilderApp(
     }
     */
     override fun render() {
+        // 自動の時刻の進みが有効なら、経過時間を渡して時刻を進める
+        onFrame?.invoke((Gdx.graphics.deltaTime * 1000f).toLong())
         // 背景を黒でクリアする
         Gdx.gl.glClearColor(0f, 0f, 0f, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)

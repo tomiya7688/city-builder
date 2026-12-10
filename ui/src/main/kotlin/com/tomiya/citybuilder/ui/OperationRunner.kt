@@ -68,7 +68,7 @@ final class OperationRunner(
       "補足": ["歩数の上限は一度に進められる時間（MAX_ADVANCE_MS）から決める"]
     }
     */
-    private fun advanceSteps(steps: Long): String {
+    fun advanceSteps(steps: Long): String {
         val maxSteps = MAX_ADVANCE_MS / stepMillis
         if (steps > maxSteps) return "一度に進められるのは $maxSteps 歩までです（指定は $steps 歩）"
         return advance(world.parts.clock.tick + steps * stepMillis)

@@ -3,6 +3,7 @@ package com.tomiya.citybuilder.desktop
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.badlogic.gdx.utils.GdxRuntimeException
+import com.tomiya.citybuilder.ui.RealtimeStepper
 import com.tomiya.citybuilder.ui.UiaStateFile
 import com.tomiya.citybuilder.process.CityBalanceReader
 import com.tomiya.citybuilder.process.CityBoard
@@ -66,7 +67,7 @@ fun main(args: Array<String>) {
     try {
         // UIA が読む状態ファイル（環境変数で場所を指定した時だけ書く）
         val uiaState = System.getenv("CITY_BUILDER_UIA_STATE")?.takeIf { it.isNotBlank() }?.let { UiaStateFile(java.nio.file.Paths.get(it)) }
-        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState), config)
+        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState, onFrame = city.onFrame), config)
     } catch (error: GdxRuntimeException) {
         // GPU の画面（OpenGL）を作れない環境でも、文字だけの画面で同じ操作ができるようにする
         exitProcess(fallBackToText(error, clock, commands))
@@ -149,7 +150,11 @@ private fun runTextFrontEnd(clock: SimulationClock, commands: CommandSession): I
   "補足": ["画面と文字の画面は、この一組を共有する"]
 }
 */
-private final class CityRuntime(val commands: CommandSession, val world: CityWorld?)
+private final class CityRuntime(
+    val commands: CommandSession,
+    val world: CityWorld?,
+    val onFrame: ((Long) -> Unit)? = null,
+)
 
 /*
 {
@@ -174,7 +179,19 @@ private fun cityRuntime(clock: SimulationClock): CityRuntime {
     val balance = CityBalanceReader.parse(file.readText(Charsets.UTF_8))
     val world = balance.newWorld(clock)
     // 一歩の長さは設定の simulation.step_ms から決める
-    val stepMillis = SimulationSettings.from(settingsPairs()).stepMillis
-    val text = CityCommandText(OperationRunner(world, stepMillis))
-    return CityRuntime(CommandSession { text.run(it) }, world)
+    val simulation = SimulationSettings.from(settingsPairs())
+    val runner = OperationRunner(world, simulation.stepMillis)
+    val text = CityCommandText(runner)
+    // 自動の時刻の進みは設定で有効にした時だけ、毎フレームの経過時間で一歩ずつ進める
+    val onFrame: ((Long) -> Unit)? = if (simulation.realtime) {
+        val stepper = RealtimeStepper(simulation.stepMillis)
+        val advance: (Long) -> Unit = { elapsed ->
+            val steps = stepper.add(elapsed)
+            if (steps > 0) runner.advanceSteps(steps)
+        }
+        advance
+    } else {
+        null
+    }
+    return CityRuntime(CommandSession { text.run(it) }, world, onFrame)
 }
