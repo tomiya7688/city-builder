@@ -67,7 +67,7 @@ fun main(args: Array<String>) {
     try {
         // UIA が読む状態ファイル（環境変数で場所を指定した時だけ書く）
         val uiaState = System.getenv("CITY_BUILDER_UIA_STATE")?.takeIf { it.isNotBlank() }?.let { UiaStateFile(java.nio.file.Paths.get(it)) }
-        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState, onFrame = city.onFrame), config)
+        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState, onFrame = city.onFrame, balance = { city.world?.parts?.treasury?.balance() ?: 0L }), config)
     } catch (error: GdxRuntimeException) {
         // GPU の画面（OpenGL）を作れない環境でも、文字だけの画面で同じ操作ができるようにする
         exitProcess(fallBackToText(error, clock, commands))

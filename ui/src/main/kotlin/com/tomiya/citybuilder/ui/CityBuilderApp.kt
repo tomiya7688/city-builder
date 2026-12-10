@@ -35,6 +35,8 @@ final class CityBuilderApp(
     private val uiaState: UiaStateFile? = null,
     // 毎フレームの経過時間（ミリ秒）を受ける。自動の時刻の進みを有効にした時だけ指定する
     private val onFrame: ((Long) -> Unit)? = null,
+    // 上部バーに出す残高。文字だけの画面や未接続の時は 0
+    private val balance: () -> Long = { 0L },
 ) : ApplicationListener {
 
     private val overlay = ClockOverlayText(clock)
@@ -235,8 +237,9 @@ final class CityBuilderApp(
         // 文字の行は一度だけ組み立て、帯の高さと描画の両方に同じ行数を使う
         val lines = screenLines()
         val blockHeight = textBlockHeight(lines.size)
-        drawBoard(blockHeight)
+        drawBoard(blockHeight + HUD_HEIGHT)
         drawTextBackdrop(blockHeight)
+        drawHud()
         drawScreenText(lines)
         publishUiaState()
         // 起動試験で描画が進んだことを確認できるよう時刻を出力する
@@ -257,7 +260,8 @@ final class CityBuilderApp(
     }
     */
     private fun screenLines(): List<String> =
-        ScreenTextFrame.lines(overlay.label(), commands.currentLine(), commands.lastMessage())
+        // 時刻は上部バーに出しているため、文字の行には入れない
+        ScreenTextFrame.lines("", commands.currentLine(), commands.lastMessage())
 
     /*
     {
@@ -297,7 +301,7 @@ final class CityBuilderApp(
         val bitmapFont = font ?: return
         // 上の端から一行目を置き、行ごとに同じ間隔で下へ並べる
         // 画面の大きさが変わっても文字が見切れないよう、毎回現在の大きさで座標を作る（投影は projectScreen で設定済み）
-        val top = Gdx.graphics.height.toFloat() - TOP_MARGIN
+        val top = Gdx.graphics.height.toFloat() - HUD_HEIGHT - TOP_MARGIN
         spriteBatch.begin()
         lines.forEachIndexed { index, text -> bitmapFont.draw(spriteBatch, text, LEFT, top - LINE_GAP * index) }
         spriteBatch.end()
@@ -392,11 +396,36 @@ final class CityBuilderApp(
     private fun drawTextBackdrop(blockHeight: Float) {
         val boxes = shape ?: return
         val width = Gdx.graphics.width.toFloat()
-        val top = Gdx.graphics.height.toFloat()
+        val top = Gdx.graphics.height.toFloat() - HUD_HEIGHT
         boxes.begin(ShapeRenderer.ShapeType.Filled)
         boxes.color = BACKDROP
         boxes.rect(0f, top - blockHeight, width, blockHeight)
         boxes.end()
+    }
+
+    /*
+    {
+      "責務": { "drawHud": "画面の一番上に上部バーを敷き、時刻・残高・操作モードを一行で出す" },
+      "処理": ["上端に HUD_HEIGHT の帯を塗る", "HudText で作った一行を帯の中に描く"],
+      "副作用": { "画面": "上端に上部バーを描く" },
+      "補足": ["残高は balance から、操作モードは道路モードの状態から求める"]
+    }
+    */
+    private fun drawHud() {
+        val boxes = shape ?: return
+        val spriteBatch = batch ?: return
+        val bitmapFont = font ?: return
+        val width = Gdx.graphics.width.toFloat()
+        val top = Gdx.graphics.height.toFloat()
+        boxes.begin(ShapeRenderer.ShapeType.Filled)
+        boxes.color = HUD_BAR
+        boxes.rect(0f, top - HUD_HEIGHT, width, HUD_HEIGHT)
+        boxes.end()
+        val mode = if (roadMode) "道路" else "区画"
+        val text = HudText.line(overlay.label(), balance(), mode)
+        spriteBatch.begin()
+        bitmapFont.draw(spriteBatch, text, LEFT, top - 6f)
+        spriteBatch.end()
     }
 
     // テストから余白と帯の色を確かめられるよう、同じモジュールの中だけに公開する
@@ -427,5 +456,9 @@ final class CityBuilderApp(
         const val MAX_BAND_LINES = 8
         // 文字の帯の後ろの半透明の黒
         internal val BACKDROP = Color(0f, 0f, 0f, 0.6f)
+
+        // 画面の上部バーの高さ（ピクセル）と、その背景の色
+        const val HUD_HEIGHT = 36f
+        internal val HUD_BAR = Color(0.05f, 0.05f, 0.08f, 0.95f)
     }
 }
