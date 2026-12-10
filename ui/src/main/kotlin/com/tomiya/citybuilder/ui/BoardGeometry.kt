@@ -39,10 +39,6 @@ final data class BoardGeometry(
     */
     fun cellBottom(y: Int): Float = originY + y * cell
 
-    private companion object {
-        // 格子とそれを置く範囲の余白は使わない（範囲いっぱいに合わせる）
-        const val MIN_CELL = 1f
-    }
 }
 
 /*

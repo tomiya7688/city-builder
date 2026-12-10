@@ -43,7 +43,9 @@ private const val UI_MODE_ENV = "CITY_BUILDER_UI"
 */
 fun main(args: Array<String>) {
     // 起動試験用の終了フレーム数。未設定なら null のままにして通常どおり動かし続ける
-    val smokeFrames = System.getenv(SMOKE_FRAMES_ENV)?.toIntOrNull()
+    val smokeFrames = System.getenv(SMOKE_FRAMES_ENV)?.let { text ->
+        text.toIntOrNull() ?: throw NumberFormatException("環境変数 $SMOKE_FRAMES_ENV は整数で指定してください: $text")
+    }
     // 都市の時計と操作の入り口は、GPUの画面と文字の画面で同じものを使う
     val clock = SimulationClock()
     val city = try {
