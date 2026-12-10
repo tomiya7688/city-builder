@@ -133,7 +133,7 @@ final class CityWorld(
             upkeepPerBuilding: Long = 0L,
             buildCost: Long,
             notificationCapacity: Int,
-            population: PopulationRules = PopulationRules(),
+            population: PopulationRules,
         ): CityWorld {
             val snapshotter = WorldSnapshotter()
             val parts = snapshotter.restore(snapshot, graph)

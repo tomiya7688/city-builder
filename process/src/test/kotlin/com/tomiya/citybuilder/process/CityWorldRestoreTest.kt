@@ -78,6 +78,7 @@ final class CityWorldRestoreTest {
             businessTaxPerBuilding = 0L,
             buildCost = 0L,
             notificationCapacity = 10,
+            population = PopulationRules(),
         )
 
         assertEquals(35, restored.education.enrolledCount())
@@ -121,6 +122,7 @@ final class CityWorldRestoreTest {
             businessTaxPerBuilding = 0L,
             buildCost = 0L,
             notificationCapacity = 10,
+            population = PopulationRules(),
         )
 
         val result = restored.commands.demolishBuilding(BuildingId(1L))
