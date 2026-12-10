@@ -176,7 +176,11 @@ final class CityBuilderApp(
     }
     */
     private fun submitLine(line: String) {
-        if (commands.currentLine().isNotEmpty()) return
+        // 入力欄に文字が残っていると、マウスの操作は実行されない。黙って捨てず、結果の行で知らせる
+        if (commands.currentLine().isNotEmpty()) {
+            commands.notice("入力欄に文字があるため、マウスの操作は行いません。Enter で確定するか、消してから操作してください")
+            return
+        }
         line.forEach { commands.typed(it) }
         commands.enter()
     }

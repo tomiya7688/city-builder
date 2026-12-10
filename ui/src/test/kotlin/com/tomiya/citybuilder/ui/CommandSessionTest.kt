@@ -53,4 +53,18 @@ final class CommandSessionTest {
         session.enter()
         assertEquals(listOf("撤去 1"), received)
     }
+
+    /*
+    {
+      "責務": { "noticeShowsMessageAndKeepsInput": "案内の文字は結果の行に出て、入力欄の文字は変わらない" }
+    }
+    */
+    @Test
+    fun noticeShowsMessageAndKeepsInput() {
+        val session = CommandSession { "" }
+        session.typed('a')
+        session.notice("案内")
+        assertEquals("案内", session.lastMessage())
+        assertEquals("a", session.currentLine())
+    }
 }

@@ -69,6 +69,18 @@ final class CommandSession(
 
     /*
     {
+      "責務": { "notice": "操作を行わずに、画面の結果の行へ案内の文字を出す" },
+      "引数": { "message": "出す案内の文字" },
+      "副作用": { "last": "結果の行を案内の文字にする" },
+      "補足": ["入力欄の文字は変えない"]
+    }
+    */
+    fun notice(message: String) {
+        last = message
+    }
+
+    /*
+    {
       "責務": { "lastMessage": "直前の結果の文字を返す（読み取りのみ）" },
       "戻り値": { "message": "直前の結果（まだ無ければ空）" }
     }

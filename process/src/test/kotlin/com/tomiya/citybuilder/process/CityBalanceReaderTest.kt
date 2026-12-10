@@ -66,4 +66,15 @@ final class CityBalanceReaderTest {
         val text = exampleText().replace("city.terrain.width=64", "city.terrain.width=2")
         assertThrows(IllegalArgumentException::class.java) { CityBalanceReader.parse(text) }
     }
+
+    /*
+    {
+      "責務": { "startingFundsDefaultsWhenTheKeyIsMissing": "開始資金の行がない既存の設定でも、既定の開始資金で読める" }
+    }
+    */
+    @Test
+    fun startingFundsDefaultsWhenTheKeyIsMissing() {
+        val text = exampleText().lines().filterNot { it.startsWith("city.treasury.start") }.joinToString("\n")
+        assertEquals(CityBalanceReader.DEFAULT_STARTING_FUNDS, CityBalanceReader.parse(text).startingFunds)
+    }
 }

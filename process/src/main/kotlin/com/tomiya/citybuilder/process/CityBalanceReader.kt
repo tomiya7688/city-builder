@@ -23,7 +23,7 @@ object CityBalanceReader {
     fun parse(text: String): CityBalance {
         val all = SettingsText.parse(text)
         val city = all.filterKeys { it.startsWith(CITY_PREFIX) }
-        val unknown = city.keys - REQUIRED
+        val unknown = city.keys - REQUIRED - OPTIONAL
         require(unknown.isEmpty()) { "未知の都市のキーがあります: ${unknown.sorted().joinToString(", ")}" }
         val missing = REQUIRED - city.keys
         require(missing.isEmpty()) { "必須の都市のキーがありません: ${missing.sorted().joinToString(", ")}" }
@@ -37,7 +37,7 @@ object CityBalanceReader {
             businessTaxPerBuilding = long(city, "city.tax.businessPerBuilding"),
             buildCost = long(city, "city.build.cost"),
             notificationCapacity = int(city, "city.notification.capacity"),
-            startingFunds = long(city, "city.treasury.start"),
+            startingFunds = city["city.treasury.start"]?.let { long(city, "city.treasury.start") } ?: DEFAULT_STARTING_FUNDS,
         )
     }
 
@@ -92,7 +92,12 @@ object CityBalanceReader {
         "city.tax.perResident",
         "city.tax.businessPerBuilding",
         "city.build.cost",
-        "city.treasury.start",
         "city.notification.capacity",
     )
+
+    // 省略できる都市のキー。省略時は DEFAULT_STARTING_FUNDS を使い、既存の設定ファイルも起動できるようにする
+    private val OPTIONAL = setOf("city.treasury.start")
+
+    // 開始資金の既定値（仮の値。住宅を二棟建てられる額）
+    const val DEFAULT_STARTING_FUNDS = 1000L
 }
