@@ -182,7 +182,8 @@ final class CityBuilderApp(
         // 盤面を下の領域に描き、文字の帯を上に敷いてから文字を重ねる
         projectScreen()
         // 文字の行は一度だけ組み立て、帯の高さと描画の両方に同じ行数を使う
-        val lines = screenLines()
+        // 帯が窓の半分を超えないよう、新しい行から MAX_BAND_LINES 行までに絞る
+        val lines = ScreenTextLayout.limitLines(screenLines(), MAX_BAND_LINES)
         val blockHeight = textBlockHeight(lines.size)
         drawBoard(blockHeight)
         drawTextBackdrop(blockHeight)
@@ -230,21 +231,6 @@ final class CityBuilderApp(
                 buildings = snapshot?.buildings?.size ?: 0,
             ),
         )
-    }
-
-    /*
-    {
-      "責務": { "textBlockHeight": "行数から文字の帯の高さ（ピクセル）を求める" },
-      "処理": ["上の余白と行の間隔と下の余白で高さを合わせる"],
-      "引数": { "lineCount": "帯に描く行数（0以上）" },
-      "戻り値": "帯の高さ（ピクセル）",
-      "補足": ["行数が増えても、帯は行を全部含む高さになるため、盤面の上に文字がはみ出さない"]
-    }
-    */
-    private fun textBlockHeight(lineCount: Int): Float {
-        // 文字の行がなければ帯を描かない（高さ 0）
-        if (lineCount <= 0) return 0f
-        return TOP_MARGIN + LINE_GAP * (lineCount - 1) + BLOCK_PADDING
     }
 
     /*
@@ -365,12 +351,30 @@ final class CityBuilderApp(
 
     // テストから余白と帯の色を確かめられるよう、同じモジュールの中だけに公開する
     internal companion object {
+
+    /*
+    {
+      "責務": { "textBlockHeight": "行数から文字の帯の高さ（ピクセル）を求める" },
+      "処理": ["上の余白と行の間隔と下の余白で高さを合わせる"],
+      "引数": { "lineCount": "帯に描く行数（0以上）" },
+      "戻り値": "帯の高さ（ピクセル）",
+      "補足": ["行数が増えても、帯は行を全部含む高さになるため、盤面の上に文字がはみ出さない"]
+    }
+    */
+    internal fun textBlockHeight(lineCount: Int): Float {
+        // 文字の行がなければ帯を描かない（高さ 0）
+        if (lineCount <= 0) return 0f
+        return TOP_MARGIN + LINE_GAP * (lineCount - 1) + BLOCK_PADDING
+    }
         // 画面の文字の左端と行の間隔（ピクセル）
         internal const val LEFT = 16f
         const val TOP_MARGIN = 24f
         const val LINE_GAP = 32f
         // 文字の帯の下の余白（ピクセル）。帯の高さに足す
         const val BLOCK_PADDING = 8f
+
+        // 文字の帯に出せる最大の行数（帯が窓の高さの半分を超えないための上限）
+        const val MAX_BAND_LINES = 8
         // 文字の帯の後ろの半透明の黒
         internal val BACKDROP = Color(0f, 0f, 0f, 0.6f)
     }
