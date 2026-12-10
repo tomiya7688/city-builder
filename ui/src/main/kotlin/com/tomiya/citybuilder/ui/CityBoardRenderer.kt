@@ -36,7 +36,10 @@ final class CityBoardRenderer(private val shape: ShapeRenderer) {
         shape.begin(ShapeRenderer.ShapeType.Filled)
         drawGround(board, geometry)
         board.plots.forEach { drawPlot(it, geometry) }
-        board.buildings.forEach { drawBuilding(it, plotsById[it.plot], geometry) }
+        // 奥（用紙の上側）の建物から手前へ描き、手前の箱が奥の建物を隠すようにする
+        board.buildings
+            .sortedByDescending { plotsById[it.plot]?.rect?.origin?.y ?: 0 }
+            .forEach { drawBuilding(it, plotsById[it.plot], geometry) }
         board.roads.forEach { drawCell(it.x, it.y, ROAD, geometry) }
         shape.end()
     }
@@ -69,7 +72,7 @@ final class CityBoardRenderer(private val shape: ShapeRenderer) {
 
     /*
     {
-      "責務": { "drawBuilding": "建物を、その敷地の中央を状態の色で塗る（敷地が無ければ描かない）" },
+      "責務": { "drawBuilding": "建物を、敷地の各マスに 2.5D の箱として描く（敷地が無ければ描かない）" },
       "引数": { "building": "建物", "plot": "建物の敷地（無ければ null）", "geometry": "セルの配置" }
     }
     */
@@ -77,12 +80,18 @@ final class CityBoardRenderer(private val shape: ShapeRenderer) {
         if (plot == null) return
         val color = stateColor(building.state)
         val inset = geometry.cell * INSET
+        val size = geometry.cell - 2 * inset
         for (dx in 0 until plot.rect.width) {
             for (dy in 0 until plot.rect.height) {
                 val left = geometry.cellLeft(plot.rect.origin.x + dx) + inset
                 val bottom = geometry.cellBottom(plot.rect.origin.y + dy) + inset
+                // 側面を先に暗い色で塗り、その上に明るい上面を重ねる
+                val side = BuildingFaces.side(left, bottom, size, geometry.cell)
+                val top = BuildingFaces.top(left, bottom, size, geometry.cell)
+                shape.color = BuildingFaces.shade(color)
+                shape.rect(side.x, side.y, side.width, side.height)
                 shape.color = color
-                shape.rect(left, bottom, geometry.cell - 2 * inset, geometry.cell - 2 * inset)
+                shape.rect(top.x, top.y, top.width, top.height)
             }
         }
     }

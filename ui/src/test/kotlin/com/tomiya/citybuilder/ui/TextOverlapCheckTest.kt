@@ -57,6 +57,6 @@ final class TextOverlapCheckTest {
 
     private companion object {
         // 文字の大きさ 22px のフォントで、基準線より下にはみ出す量の上限（仮の値。フォントの計測で確かめ直す）
-        const val FONT_DESCENT_PX = 8f
+        const val FONT_DESCENT_PX = 24f
     }
 }

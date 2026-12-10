@@ -239,11 +239,11 @@ final class CityBuilderApp(
         // 文字の行は一度だけ組み立て、帯の高さと描画の両方に同じ行数を使う
         val lines = screenLines()
         val blockHeight = textBlockHeight(lines.size)
-        drawBoard(blockHeight + HUD_HEIGHT)
-        drawStatisticsPanel(blockHeight + HUD_HEIGHT)
+        drawBoard(bottomReserved = blockHeight, topReserved = HUD_HEIGHT)
+        drawStatisticsPanel(bottomReserved = blockHeight, topReserved = HUD_HEIGHT)
         drawTextBackdrop(blockHeight)
         drawHud()
-        drawScreenText(lines)
+        drawScreenText(lines, blockHeight)
         publishUiaState()
         // 起動試験で描画が進んだことを確認できるよう時刻を出力する
         println(overlay.label())
@@ -299,12 +299,11 @@ final class CityBuilderApp(
       "補足": ["都市は未接続のため、案内の文字は操作の方法だけを示す"]
     }
     */
-    private fun drawScreenText(lines: List<String>) {
+    private fun drawScreenText(lines: List<String>, blockHeight: Float) {
         val spriteBatch = batch ?: return
         val bitmapFont = font ?: return
-        // 上の端から一行目を置き、行ごとに同じ間隔で下へ並べる
-        // 画面の大きさが変わっても文字が見切れないよう、毎回現在の大きさで座標を作る（投影は projectScreen で設定済み）
-        val top = Gdx.graphics.height.toFloat() - HUD_HEIGHT - TOP_MARGIN
+        // 下の入力欄の上端から一行目を置き、行ごとに同じ間隔で上へ並べる（毎回現在の大きさで座標を作る）
+        val top = blockHeight - TOP_MARGIN
         spriteBatch.begin()
         lines.forEachIndexed { index, text -> bitmapFont.draw(spriteBatch, text, LEFT, top - LINE_GAP * index) }
         spriteBatch.end()
@@ -371,7 +370,7 @@ final class CityBuilderApp(
       "補足": ["盤面は都市の状態を変えない写しを描く"]
     }
     */
-    private fun drawBoard(blockHeight: Float) {
+    private fun drawBoard(bottomReserved: Float, topReserved: Float) {
         // 描いていない間は、マウスの操作を受けないように記録を消す
         lastGeometry = null
         lastBoard = null
@@ -379,9 +378,9 @@ final class CityBuilderApp(
         val renderer = boardRenderer ?: return
         // 盤面は右の統計パネルの左側に描く
         val width = Gdx.graphics.width.toFloat() - statisticsWidth()
-        val areaHeight = Gdx.graphics.height.toFloat() - blockHeight
+        val areaHeight = Gdx.graphics.height.toFloat() - topReserved - bottomReserved
         if (areaHeight <= 0f || width <= 0f) return
-        val geometry = BoardFit.fit(snapshot.width, snapshot.height, 0f, 0f, width, areaHeight)
+        val geometry = BoardFit.fit(snapshot.width, snapshot.height, 0f, bottomReserved, width, areaHeight)
         // 画面が小さすぎて一辺 1 ピクセルでも収まらない時は、文字の帯へはみ出さないよう盤面を描かない
         if (geometry.cell * snapshot.width > width || geometry.cell * snapshot.height > areaHeight) return
         renderer.draw(snapshot, geometry)
@@ -400,10 +399,9 @@ final class CityBuilderApp(
     private fun drawTextBackdrop(blockHeight: Float) {
         val boxes = shape ?: return
         val width = Gdx.graphics.width.toFloat()
-        val top = Gdx.graphics.height.toFloat() - HUD_HEIGHT
         boxes.begin(ShapeRenderer.ShapeType.Filled)
         boxes.color = BACKDROP
-        boxes.rect(0f, top - blockHeight, width, blockHeight)
+        boxes.rect(0f, 0f, width, blockHeight)
         boxes.end()
     }
 
@@ -424,25 +422,26 @@ final class CityBuilderApp(
       "補足": ["統計の文字は、呼び出すたびに都市の状態から作る"]
     }
     */
-    private fun drawStatisticsPanel(topReserved: Float) {
+    private fun drawStatisticsPanel(bottomReserved: Float, topReserved: Float) {
         val provider = statistics ?: return
         val boxes = shape ?: return
         val spriteBatch = batch ?: return
         val bitmapFont = font ?: return
         val width = Gdx.graphics.width.toFloat()
-        val top = Gdx.graphics.height.toFloat() - topReserved
+        val panelTop = Gdx.graphics.height.toFloat() - topReserved
+        val panelHeight = panelTop - bottomReserved
         val left = width - PANEL_WIDTH
-        if (top <= 0f) return
+        if (panelHeight <= 0f) return
         boxes.begin(ShapeRenderer.ShapeType.Filled)
         boxes.color = PANEL_BACKGROUND
-        boxes.rect(left, 0f, PANEL_WIDTH, top)
+        boxes.rect(left, bottomReserved, PANEL_WIDTH, panelHeight)
         boxes.end()
         // 下端より下（基準線が下端から一行分未満）に入る行は描かない
-        val fitting = ((top - TOP_MARGIN - LINE_GAP) / LINE_GAP).toInt() + 1
+        val fitting = ((panelHeight - TOP_MARGIN - LINE_GAP) / LINE_GAP).toInt() + 1
         val rows = ScreenTextLayout.limitLines(provider().lines(), fitting)
         spriteBatch.begin()
         rows.forEachIndexed { index, text ->
-            bitmapFont.draw(spriteBatch, text, left + PANEL_PADDING, top - TOP_MARGIN - LINE_GAP * index)
+            bitmapFont.draw(spriteBatch, text, left + PANEL_PADDING, panelTop - TOP_MARGIN - LINE_GAP * index)
         }
         spriteBatch.end()
     }
@@ -494,7 +493,7 @@ final class CityBuilderApp(
         const val TOP_MARGIN = 24f
         const val LINE_GAP = 32f
         // 文字の帯の下の余白（ピクセル）。帯の高さに足す
-        const val BLOCK_PADDING = 8f
+        const val BLOCK_PADDING = 28f
 
         // 文字の帯に出せる最大の行数（帯が窓の高さの半分を超えないための上限）
         const val MAX_BAND_LINES = 8

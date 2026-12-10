@@ -17,8 +17,8 @@ import com.tomiya.citybuilder.process.SettingsText
 }
 */
 final data class GraphicsSettings(
-    val width: Int = 960,
-    val height: Int = 540,
+    val width: Int = 1280,
+    val height: Int = 720,
     val fpsLimit: Int = 60,
     val vsync: Boolean = false,
     val fontSize: Int = 22,
