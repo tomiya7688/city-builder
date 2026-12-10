@@ -27,3 +27,9 @@
 - **作業開始・完了**: skill `start-finish-checklist`（設計書・リンク・整形・テスト・worktree・個人情報の確認）を使う。整形は `.claude/cloud-rules/FORMAT_RULES.md`、検査は `python3 tools/check_docs.py` と `python3 tools/check_links.py`、文脈が約150kを超えたら `.claude/cloud-rules/HANDOFF.md`。
 - **除外（クラウドでは適用しない）**: Eドライブのworktree規則、共通キュー、学習キュー、Codex経由のWeb調査、複数AIレビューの起動手順（これらはローカル環境の仕組み）。
 <!-- /tomiya-common-rules -->
+## このリポジトリの規則（City Builder）
+
+- **実装はサブエージェント駆動で行う**: 実装は skill `superpowers:subagent-driven-development` に従い、作業を独立した単位（一つの関数・一つの試験・一つの検査）に分けて、サブエージェントに渡す。親は、各単位の結果（テストの出力、差分の範囲）を確かめてから次へ進む。サブエージェントには、必要なファイルのパス、変更してよい範囲、完了の条件を具体的に渡す。差分の読み取りや探索は、`code-reviewer`・`Explore`・`search` に任せ、結論だけ受け取る。親が一人で全部書いてよいのは、一行の修正や、単位の分け方が自明な変更だけ。
+- **サブエージェントの結果は、親が必ず検証する**: 「完了した」という報告は根拠にしない。テストの実行、`git diff` の確認、規約検査の結果を親が見てから、完了とする。
+- **権限の自己変更は禁止**: サブエージェントを含め、`.claude/settings.json` や hooks の権限を変えない。
+
