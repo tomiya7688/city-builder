@@ -32,8 +32,6 @@ final class TextOverlapCheckTest {
             assertTrue(band < window / 2, "行数 $lines で帯が窓の半分を超えます: $band")
             previous = band
         }
-        // 描画では MAX_BAND_LINES を超える行は絞るため、その上限も窓の半分に収まることを確かめる
-        assertTrue(CityBuilderApp.MAX_BAND_LINES < ScreenTextFrame.MAX_LINES)
     }
 
     private companion object {

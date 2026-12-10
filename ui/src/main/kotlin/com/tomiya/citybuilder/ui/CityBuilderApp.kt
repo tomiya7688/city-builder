@@ -182,8 +182,7 @@ final class CityBuilderApp(
         // 盤面を下の領域に描き、文字の帯を上に敷いてから文字を重ねる
         projectScreen()
         // 文字の行は一度だけ組み立て、帯の高さと描画の両方に同じ行数を使う
-        // 帯が窓の半分を超えないよう、新しい行から MAX_BAND_LINES 行までに絞る
-        val lines = ScreenTextLayout.limitLines(screenLines(), MAX_BAND_LINES)
+        val lines = screenLines()
         val blockHeight = textBlockHeight(lines.size)
         drawBoard(blockHeight)
         drawTextBackdrop(blockHeight)
