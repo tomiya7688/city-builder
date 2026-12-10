@@ -5,15 +5,15 @@ package com.tomiya.citybuilder.process
   "責務": { "SimulationSettings": "処理の細かさの設定（論理の一歩の長さ）と、自動の時刻の進みの有無を持つ" },
   "フィールド": {
     "stepMillis": "論理の一歩の長さ（ミリ秒）。小さいほど細かく進む",
-    "realtime": "true の時、実行中の経過時間に合わせて自動で一歩ずつ進める（既定は false）"
+    "realtime": "true の時、実行中の経過時間に合わせて自動で一歩ずつ進める（既定は true）"
   },
   "処理": ["設定の値を検証して作る", "設定のキーは simulation. で始まる"],
-  "補足": ["既定値は 1000 ミリ秒で、自動の進みは無効。設定がない時はこの値を使う", "一歩の長さは処理の刻みにだけ使い、ルールの数値は変えない"]
+  "補足": ["既定値は 1000 ミリ秒で、自動の進みは有効。設定がない時はこの値を使う", "一歩の長さは処理の刻みにだけ使い、ルールの数値は変えない"]
 }
 */
 final data class SimulationSettings(
     val stepMillis: Long = DEFAULT_STEP_MILLIS,
-    val realtime: Boolean = false,
+    val realtime: Boolean = true,
 ) {
     init {
         require(stepMillis in MIN_STEP_MILLIS..MAX_STEP_MILLIS) {
@@ -30,6 +30,8 @@ final data class SimulationSettings(
         // 一歩の長さのキーと、自動の時刻の進みのキー（既定は無効）
         const val STEP_KEY = "${PREFIX}step_ms"
         const val REALTIME_KEY = "${PREFIX}realtime"
+        // 自動の時刻の進みの既定値（普通に遊ぶと時刻は自然に進む）
+        const val DEFAULT_REALTIME = true
 
         /*
         {
@@ -45,7 +47,7 @@ final data class SimulationSettings(
             val unknown = own.keys - setOf(STEP_KEY, REALTIME_KEY)
             require(unknown.isEmpty()) { "未知の処理の設定があります: ${unknown.sorted().joinToString(", ")}" }
             val step = own[STEP_KEY]?.let { parseStep(it) } ?: DEFAULT_STEP_MILLIS
-            val realtime = own[REALTIME_KEY]?.let { parseFlag(it) } ?: false
+            val realtime = own[REALTIME_KEY]?.let { parseFlag(it) } ?: DEFAULT_REALTIME
             return SimulationSettings(step, realtime)
         }
     }

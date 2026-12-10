@@ -35,10 +35,11 @@ final class SimulationSettingsTest {
         assertThrows(IllegalArgumentException::class.java) { SettingsText.parse("a=1\na=2") }
     }
 
-    // 自動の時刻の進みは既定で無効で、true と false だけを受け付けることを確かめる
+    // 自動の時刻の進みは既定で有効で、true と false だけを受け付けることを確かめる
     @Test
-    fun realtimeDefaultsOffAndOnlyAcceptsBooleans() {
-        assertEquals(false, SimulationSettings.from(emptyMap()).realtime)
+    fun realtimeDefaultsOnAndOnlyAcceptsBooleans() {
+        assertEquals(true, SimulationSettings.from(emptyMap()).realtime)
+        assertEquals(false, SimulationSettings.from(mapOf("simulation.realtime" to "false")).realtime)
         assertEquals(true, SimulationSettings.from(mapOf("simulation.realtime" to "true")).realtime)
         assertThrows(IllegalArgumentException::class.java) { SimulationSettings.from(mapOf("simulation.realtime" to "yes")) }
     }

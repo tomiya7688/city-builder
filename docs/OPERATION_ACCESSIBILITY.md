@@ -76,11 +76,11 @@
 - `city-builder.settings`（環境変数 `CITY_BUILDER_SETTINGS` で指定）の key=value（ADR-039）。
 - 画面: `graphics.width`、`graphics.height`、`graphics.fps`、`graphics.vsync`、`graphics.font_size`。
 - 処理の細かさ: `simulation.step_ms`（論理の一歩の長さ、既定 1000 ミリ秒）。時刻の操作 `時刻 <歩数>歩` が、この長さ（ミリ秒）で時刻を進める（実装済み）。
-- 自動の時刻の進み: `simulation.realtime`（既定 `false`）。`true` の時は、描画のフレームごとの経過時間を `RealtimeStepper` で一歩の整数倍の歩数に変えて進める（実装済み）。一フレームの歩数には上限（既定 100 歩）があり、固まった後の一気の進みを防ぐため、上限を超えた分は捨てる。文字だけの画面は操作を待つ仕組みのため、自動の進みは GPU の画面でだけ働く。設定の検証は起動時に行う。
+- 自動の時刻の進み: `simulation.realtime`（既定 `true`）。普通に遊ぶと時刻は自然に進み、`false` にした時だけ止まる。進みは、描画のフレームごとの経過時間を `RealtimeStepper` で一歩の整数倍の歩数に変えて進める（実装済み）。一フレームの歩数には上限（既定 100 歩）があり、固まった後の一気の進みを防ぐため、上限を超えた分は捨てる。文字だけの画面は操作を待つ仕組みのため、自動の進みは GPU の画面でだけ働く。設定の検証は起動時に行う。
 
 ## 区切り（実装の順番）
 1. `OperationParser` と CLI の操作（道路、区画、用途、建設、経済、時刻、状態、ヘルプ）。`process` の既存の操作につなぐ。
-2. 論理時刻の刻みに `simulation.step_ms` を使う（`時刻 <歩数>歩` と、`simulation.realtime=true` の自動の進みで実装済み）。
+2. 論理時刻の刻みに `simulation.step_ms` を使う（`時刻 <歩数>歩` と、`simulation.realtime` の既定有効な自動の進みで実装済み）。
 3. GUI の盤面の描画（層、用途の色、建物）と、マウスの範囲指定。
 4. `windows-uia` の状態ファイルの書き出しと、UIA の要素の公開。
 5. Wine による UIA の検証（クライアントで要素と値を読む）。
