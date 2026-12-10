@@ -96,6 +96,7 @@
 
 - 都市は `city-builder.balance`（環境変数 `CITY_BUILDER_BALANCE` で指定）から組み立てる。ファイルが無い時は、都市は未接続のまま起動し、操作には「都市は未接続です」と返す（ADR-040）。
 - 都市の値（`city.*`）: `city.terrain.width` / `city.terrain.height`（8〜512）、`city.fiscal.periodMs`（1 以上）、`city.tax.perResident`、`city.tax.businessPerBuilding`、`city.build.cost`（0 以上）、`city.notification.capacity`（1〜100000）。すべて必須で、未知の `city.` のキーは拒否する。
+- 維持費と初期値の根拠: `city.upkeep.perBuilding`（稼働中の建物一棟あたり、期間ごと、既定 5）を足し、税を下げた（住民 25、事業所 20）。建設費 500 は、住民が満員の住宅（4 人）で約 5 周期で取り戻せる（100 − 5 の差し引き）。初期資金は 1500 にし、標準の開始で 3 棟まで建てられるようにした。根拠は、Cities: Skylines II の維持費（市域の拡大で増え、収入と釣り合う）と、SimCity（2013）の税（高いと住民が入らない）。数値は仮で、遊びの確認（人が動かして待ち時間を見る）で決め直す。
 - 経済の値（`economy.periodMs`、`store.slotUnits`、`production.slotUnits`、`purchase.<商品>`、`recipe.<原料>.<製品>`）は ADR-035 の読み込みに従う。
 - 例は `config/city-builder.balance.example`。値は検証前の仮の値で、実際の値は検証のあとに決める。
 

@@ -10,6 +10,7 @@ package com.tomiya.citybuilder.process
     "fiscalPeriodMs": "財政の期間の長さ（ミリ秒）",
     "taxPerResident": "住民一人あたりの税",
     "businessTaxPerBuilding": "事業所一棟あたりの事業税",
+    "upkeepPerBuilding": "稼働中の建物一棟あたりの維持費（期間ごと）",
     "buildCost": "建設費",
     "notificationCapacity": "出来事の記録の上限"
   },
@@ -27,6 +28,7 @@ final data class CityBalance(
     val fiscalPeriodMs: Long,
     val taxPerResident: Long,
     val businessTaxPerBuilding: Long,
+    val upkeepPerBuilding: Long = CityBalanceReader.DEFAULT_UPKEEP_PER_BUILDING,
     val buildCost: Long,
     val notificationCapacity: Int,
     val startingFunds: Long,
@@ -42,6 +44,7 @@ final data class CityBalance(
         require(fiscalPeriodMs >= 1L) { "財政の期間は 1 以上である必要があります: $fiscalPeriodMs" }
         require(taxPerResident >= 0L) { "住民一人あたりの税は 0 以上である必要があります: $taxPerResident" }
         require(businessTaxPerBuilding >= 0L) { "事業税は 0 以上である必要があります: $businessTaxPerBuilding" }
+        require(upkeepPerBuilding >= 0L) { "維持費は 0 以上である必要があります: $upkeepPerBuilding" }
         require(buildCost >= 0L) { "建設費は 0 以上である必要があります: $buildCost" }
         require(notificationCapacity in NOTIFICATION_RANGE) {
             "出来事の記録の上限は ${NOTIFICATION_RANGE.first} から ${NOTIFICATION_RANGE.last} の間にしてください: $notificationCapacity"
@@ -67,6 +70,7 @@ final data class CityBalance(
         fiscalPeriodMs = fiscalPeriodMs,
         taxPerResident = taxPerResident,
         businessTaxPerBuilding = businessTaxPerBuilding,
+        upkeepPerBuilding = upkeepPerBuilding,
         buildCost = buildCost,
         notificationCapacity = notificationCapacity,
         startingFunds = startingFunds,

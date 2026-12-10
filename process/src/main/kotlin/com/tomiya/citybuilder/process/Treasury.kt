@@ -53,6 +53,32 @@ final class Treasury(initialBalance: Long) {
       "エラー": { "IllegalArgumentException": "金額が負、または残高が足りない（何も変えない）" }
     }
     */
+    /*
+    {
+      "責務": { "charge": "維持費を残高の範囲で引く。残高が足りなければ残高まで引き、借金にしない" },
+      "処理": ["金額が負でないか調べる", "残高と金額の小さい方を引く", "実際に引いた額を返す"],
+      "引数": { "amount": "維持費の金額（0以上）" },
+      "戻り値": { "Long": "実際に引いた額（0以上、金額以下）" },
+      "副作用": { "balance": "減る（0まで）" },
+      "エラー": { "IllegalArgumentException": "金額が負" }
+    }
+    */
+    fun charge(amount: Long): Long {
+        require(amount >= 0) { "維持費は 0 以上である必要があります: $amount" }
+        val taken = minOf(amount, balance)
+        balance -= taken
+        return taken
+    }
+
+    /*
+    {
+      "責務": { "spend": "残高の範囲で支出する" },
+      "処理": ["金額が負でないか調べる", "残高が足りるか調べる", "残高から引く"],
+      "引数": { "amount": "支出の金額（0以上）" },
+      "副作用": { "balance": "減る" },
+      "エラー": { "IllegalArgumentException": "金額が負、または残高が足りない（何も変えない）" }
+    }
+    */
     fun spend(amount: Long) {
         require(amount >= 0) { "支出は 0 以上である必要があります: $amount" }
         require(balance >= amount) { "資金が足りません（残高 $balance、必要 $amount）" }

@@ -35,6 +35,7 @@ object CityBalanceReader {
             fiscalPeriodMs = long(city, "city.fiscal.periodMs"),
             taxPerResident = long(city, "city.tax.perResident"),
             businessTaxPerBuilding = long(city, "city.tax.businessPerBuilding"),
+            upkeepPerBuilding = city["city.upkeep.perBuilding"]?.let { long(city, "city.upkeep.perBuilding") } ?: DEFAULT_UPKEEP_PER_BUILDING,
             buildCost = long(city, "city.build.cost"),
             notificationCapacity = int(city, "city.notification.capacity"),
             startingFunds = city["city.treasury.start"]?.let { long(city, "city.treasury.start") } ?: DEFAULT_STARTING_FUNDS,
@@ -98,14 +99,17 @@ object CityBalanceReader {
     )
 
     // 省略できる都市のキー。省略時は DEFAULT_STARTING_FUNDS を使い、既存の設定ファイルも起動できるようにする
-    private val OPTIONAL = setOf("city.treasury.start", "city.jobs.perBuilding", "city.population.arrivalsPerPeriod")
+    private val OPTIONAL = setOf("city.treasury.start", "city.jobs.perBuilding", "city.population.arrivalsPerPeriod", "city.upkeep.perBuilding")
 
     // 開始資金の既定値（仮の値。住宅を二棟建てられる額）
-    const val DEFAULT_STARTING_FUNDS = 1000L
+    const val DEFAULT_STARTING_FUNDS = 1500L
 
     // 非住宅の建物一棟あたりの雇用数の既定値（仮の値）
     const val DEFAULT_JOBS_PER_BUILDING = 10
 
     // 一期間に来る住民の数の既定値（仮の値。住宅と雇用の空きの範囲でだけ入居する）
     const val DEFAULT_ARRIVALS_PER_PERIOD = 2
+
+    // 稼働中の建物一棟あたりの維持費（期間ごと）。省略時は 5 とし、収入と釣り合う範囲で支出を作る
+    const val DEFAULT_UPKEEP_PER_BUILDING = 5L
 }

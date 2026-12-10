@@ -55,6 +55,7 @@ final class CityWorld(
             "fiscalPeriodMs": "財政の期間の長さ",
             "taxPerResident": "住民一人あたりの税",
             "businessTaxPerBuilding": "事業所一棟あたりの事業税",
+            "upkeepPerBuilding": "稼働中の建物一棟あたりの維持費（期間ごと）",
             "buildCost": "建設費",
             "notificationCapacity": "出来事の記録の上限"
           },
@@ -73,6 +74,7 @@ final class CityWorld(
             fiscalPeriodMs: Long,
             taxPerResident: Long,
             businessTaxPerBuilding: Long,
+            upkeepPerBuilding: Long = 0L,
             buildCost: Long,
             notificationCapacity: Int,
             startingFunds: Long = 0L,
@@ -83,7 +85,7 @@ final class CityWorld(
                 parts, EducationLedger(schoolSeats = 0L), InventoryLedger(),
                 EmploymentRegistry(parts.lifecycle, population.jobsPerBuilding),
                 recipes, productionSlotUnits, purchaseQuantities, storeSlotUnits,
-                economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding,
+                economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding, upkeepPerBuilding,
                 buildCost, notificationCapacity, population,
             )
         }
@@ -108,6 +110,7 @@ final class CityWorld(
             "fiscalPeriodMs": "財政の期間の長さ",
             "taxPerResident": "住民一人あたりの税",
             "businessTaxPerBuilding": "事業所一棟あたりの事業税",
+            "upkeepPerBuilding": "稼働中の建物一棟あたりの維持費（期間ごと）",
             "buildCost": "建設費",
             "notificationCapacity": "出来事の記録の上限"
           },
@@ -127,6 +130,7 @@ final class CityWorld(
             fiscalPeriodMs: Long,
             taxPerResident: Long,
             businessTaxPerBuilding: Long,
+            upkeepPerBuilding: Long = 0L,
             buildCost: Long,
             notificationCapacity: Int,
             population: PopulationRules = PopulationRules(),
@@ -139,7 +143,7 @@ final class CityWorld(
             return assemble(
                 parts, education, inventory, employment,
                 recipes, productionSlotUnits, purchaseQuantities, storeSlotUnits,
-                economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding,
+                economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding, upkeepPerBuilding,
                 buildCost, notificationCapacity, population,
             )
         }
@@ -163,6 +167,7 @@ final class CityWorld(
             "fiscalPeriodMs": "財政の期間の長さ",
             "taxPerResident": "住民一人あたりの税",
             "businessTaxPerBuilding": "事業所一棟あたりの事業税",
+            "upkeepPerBuilding": "稼働中の建物一棟あたりの維持費（期間ごと）",
             "buildCost": "建設費",
             "notificationCapacity": "出来事の記録の上限"
           },
@@ -183,6 +188,7 @@ final class CityWorld(
             fiscalPeriodMs: Long,
             taxPerResident: Long,
             businessTaxPerBuilding: Long,
+            upkeepPerBuilding: Long = 0L,
             buildCost: Long,
             notificationCapacity: Int,
             population: PopulationRules,
@@ -190,7 +196,7 @@ final class CityWorld(
             val manufacturing = Manufacturing(parts.lifecycle, inventory, recipes, productionSlotUnits)
             val purchases = PurchasePlan(parts.lifecycle, inventory, storeSlotUnits, purchaseQuantities)
             val economy = EconomyPulse(parts.lifecycle, inventory, manufacturing, purchases, storeSlotUnits, economyPeriodMs)
-            val fiscal = FiscalPeriod(parts.lifecycle, parts.treasury, taxPerResident, businessTaxPerBuilding)
+            val fiscal = FiscalPeriod(parts.lifecycle, parts.treasury, taxPerResident, businessTaxPerBuilding, upkeepPerBuilding)
             val runner = WorldStepRunner(
                 parts,
                 NotificationLog(notificationCapacity),

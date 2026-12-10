@@ -6,16 +6,18 @@
 city.terrain.width=64
 city.terrain.height=48
 city.fiscal.periodMs=60000
-city.tax.perResident=100
-city.tax.businessPerBuilding=50
+city.tax.perResident=25
+city.tax.businessPerBuilding=20
 city.build.cost=500
 city.notification.capacity=200
 # 開始時の資金（仮の値。住宅を二棟建てられる額）
-city.treasury.start=1000
+city.treasury.start=1500
 # 雇用の仮の値（一棟あたりの人数）。省略時は 10。右側の統計パネルの「雇用」に使う。
 city.jobs.perBuilding=10
 # 一期間に来る住民の数（仮の値）。住宅と雇用に空きがある時だけ入居する。省略時は 2。
 city.population.arrivalsPerPeriod=2
+# 稼働中の建物一棟あたりの維持費（財政の周期ごと）。収入と釣り合う範囲に置く
+city.upkeep.perBuilding=5
 
 # 経済
 economy.periodMs=10000

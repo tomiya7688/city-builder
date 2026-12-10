@@ -26,10 +26,11 @@ final class FiscalPeriod(
     private val treasury: Treasury,
     private val taxPerResident: Long,
     private val businessTaxPerBuilding: Long,
+    private val upkeepPerBuilding: Long = 0L,
 ) {
     init {
         // 税率は負にならない
-        require(taxPerResident >= 0 && businessTaxPerBuilding >= 0) { "税率は 0 以上である必要があります" }
+        require(taxPerResident >= 0 && businessTaxPerBuilding >= 0 && upkeepPerBuilding >= 0) { "税率と維持費は 0 以上である必要があります" }
     }
 
     /*
@@ -37,7 +38,8 @@ final class FiscalPeriod(
       "責務": { "apply": "連続する期間の税収を、期間の数だけまとめて資金に反映する" },
       "処理": [
         "稼働中の住宅の住民の数と非住宅の棟数を一度だけ数える",
-        "一期間の税収を求め、期間の数を掛けて資金に加える"
+        "一期間の税収を求め、期間の数を掛けて資金に加える",
+        "稼働中の建物の棟数に維持費を掛けた額を、残高の範囲で期間の数だけ引く"
       ],
       "引数": { "periods": "締める期間の数（0以上）。その間は建物の状態が変わらないこと" },
       "副作用": { "treasury": "税収を加える" },
@@ -52,5 +54,6 @@ final class FiscalPeriod(
         val residents = operating.filter { it.use == ZoneUse.RESIDENTIAL }.sumOf { it.residents.size }.toLong()
         val businesses = operating.count { it.use.employsWorkers }.toLong()
         treasury.earn(periods * (residents * taxPerResident + businesses * businessTaxPerBuilding))
+        treasury.charge(periods * operating.size.toLong() * upkeepPerBuilding)
     }
 }
