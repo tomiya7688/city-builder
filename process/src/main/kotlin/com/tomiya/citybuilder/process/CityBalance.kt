@@ -30,6 +30,8 @@ final data class CityBalance(
     val buildCost: Long,
     val notificationCapacity: Int,
     val startingFunds: Long,
+    // 非住宅の建物一棟あたりの雇用数（需要の表示に使う。仮の値）
+    val jobsPerBuilding: Int = CityBalanceReader.DEFAULT_JOBS_PER_BUILDING,
 ) {
     init {
         require(terrainWidth in TERRAIN_RANGE && terrainHeight in TERRAIN_RANGE) {

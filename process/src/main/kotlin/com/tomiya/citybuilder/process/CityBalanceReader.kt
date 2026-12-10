@@ -38,6 +38,7 @@ object CityBalanceReader {
             buildCost = long(city, "city.build.cost"),
             notificationCapacity = int(city, "city.notification.capacity"),
             startingFunds = city["city.treasury.start"]?.let { long(city, "city.treasury.start") } ?: DEFAULT_STARTING_FUNDS,
+            jobsPerBuilding = city["city.jobs.perBuilding"]?.let { int(city, "city.jobs.perBuilding") } ?: DEFAULT_JOBS_PER_BUILDING,
         )
     }
 
@@ -96,8 +97,11 @@ object CityBalanceReader {
     )
 
     // 省略できる都市のキー。省略時は DEFAULT_STARTING_FUNDS を使い、既存の設定ファイルも起動できるようにする
-    private val OPTIONAL = setOf("city.treasury.start")
+    private val OPTIONAL = setOf("city.treasury.start", "city.jobs.perBuilding")
 
     // 開始資金の既定値（仮の値。住宅を二棟建てられる額）
     const val DEFAULT_STARTING_FUNDS = 1000L
+
+    // 非住宅の建物一棟あたりの雇用数の既定値（仮の値）
+    const val DEFAULT_JOBS_PER_BUILDING = 10
 }

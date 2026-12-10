@@ -97,8 +97,8 @@ final class CityStatisticsView(
     }
     */
     private fun formatUse(counts: UseCounts): String =
-        "${useLabel(counts.use)}: 稼働 ${counts.operating} / 建設中 ${counts.underConstruction} / " +
-            "撤去中 ${counts.demolishing} / 空室 ${counts.vacant} / 放棄 ${counts.abandoned}"
+        "${useLabel(counts.use)} 稼働${counts.operating} 建設${counts.underConstruction} " +
+            "撤去${counts.demolishing} 空室${counts.vacant} 放棄${counts.abandoned}"
 
     /*
     {

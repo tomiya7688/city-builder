@@ -37,6 +37,8 @@ final class CityBuilderApp(
     private val onFrame: ((Long) -> Unit)? = null,
     // 上部バーに出す残高。文字だけの画面や未接続の時は 0
     private val balance: () -> Long = { 0L },
+    // 右側の統計パネルの文字。都市が無い時は null（パネルを出さない）
+    private val statistics: (() -> String)? = null,
 ) : ApplicationListener {
 
     private val overlay = ClockOverlayText(clock)
@@ -238,6 +240,7 @@ final class CityBuilderApp(
         val lines = screenLines()
         val blockHeight = textBlockHeight(lines.size)
         drawBoard(blockHeight + HUD_HEIGHT)
+        drawStatisticsPanel(blockHeight + HUD_HEIGHT)
         drawTextBackdrop(blockHeight)
         drawHud()
         drawScreenText(lines)
@@ -374,9 +377,10 @@ final class CityBuilderApp(
         lastBoard = null
         val snapshot = board() ?: return
         val renderer = boardRenderer ?: return
-        val width = Gdx.graphics.width.toFloat()
+        // 盤面は右の統計パネルの左側に描く
+        val width = Gdx.graphics.width.toFloat() - statisticsWidth()
         val areaHeight = Gdx.graphics.height.toFloat() - blockHeight
-        if (areaHeight <= 0f) return
+        if (areaHeight <= 0f || width <= 0f) return
         val geometry = BoardFit.fit(snapshot.width, snapshot.height, 0f, 0f, width, areaHeight)
         // 画面が小さすぎて一辺 1 ピクセルでも収まらない時は、文字の帯へはみ出さないよう盤面を描かない
         if (geometry.cell * snapshot.width > width || geometry.cell * snapshot.height > areaHeight) return
@@ -401,6 +405,46 @@ final class CityBuilderApp(
         boxes.color = BACKDROP
         boxes.rect(0f, top - blockHeight, width, blockHeight)
         boxes.end()
+    }
+
+    /*
+    {
+      "責務": { "statisticsWidth": "右の統計パネルの幅を求める（統計が無ければ 0）" },
+      "戻り値": "パネルの幅（ピクセル）"
+    }
+    */
+    private fun statisticsWidth(): Float = if (statistics == null) 0f else PANEL_WIDTH
+
+    /*
+    {
+      "責務": { "drawStatisticsPanel": "右側に統計パネルを敷き、集計した統計の行を上から並べる" },
+      "処理": ["統計が無ければ何もしない", "帯の下の領域の右端に背景を塗る", "統計の文字を行ごとに描く"],
+      "引数": { "topReserved": "上に予約した高さ（上部バーと文字の帯）" },
+      "副作用": { "画面": "右側に統計パネルを描く" },
+      "補足": ["統計の文字は、呼び出すたびに都市の状態から作る"]
+    }
+    */
+    private fun drawStatisticsPanel(topReserved: Float) {
+        val provider = statistics ?: return
+        val boxes = shape ?: return
+        val spriteBatch = batch ?: return
+        val bitmapFont = font ?: return
+        val width = Gdx.graphics.width.toFloat()
+        val top = Gdx.graphics.height.toFloat() - topReserved
+        val left = width - PANEL_WIDTH
+        if (top <= 0f) return
+        boxes.begin(ShapeRenderer.ShapeType.Filled)
+        boxes.color = PANEL_BACKGROUND
+        boxes.rect(left, 0f, PANEL_WIDTH, top)
+        boxes.end()
+        // 下端より下（基準線が下端から一行分未満）に入る行は描かない
+        val fitting = ((top - TOP_MARGIN - LINE_GAP) / LINE_GAP).toInt() + 1
+        val rows = ScreenTextLayout.limitLines(provider().lines(), fitting)
+        spriteBatch.begin()
+        rows.forEachIndexed { index, text ->
+            bitmapFont.draw(spriteBatch, text, left + PANEL_PADDING, top - TOP_MARGIN - LINE_GAP * index)
+        }
+        spriteBatch.end()
     }
 
     /*
@@ -459,6 +503,11 @@ final class CityBuilderApp(
 
         // 画面の上部バーの高さ（ピクセル）と、その背景の色
         const val HUD_HEIGHT = 36f
+
+        // 右の統計パネルの幅と余白（ピクセル）、その背景の色
+        const val PANEL_WIDTH = 440f
+        const val PANEL_PADDING = 12f
+        internal val PANEL_BACKGROUND = Color(0.08f, 0.09f, 0.11f, 1f)
         internal val HUD_BAR = Color(0.05f, 0.05f, 0.08f, 0.95f)
     }
 }

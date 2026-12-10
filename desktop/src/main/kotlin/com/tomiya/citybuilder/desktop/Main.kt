@@ -3,9 +3,11 @@ package com.tomiya.citybuilder.desktop
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.badlogic.gdx.utils.GdxRuntimeException
+import com.tomiya.citybuilder.ui.CityStatisticsView
 import com.tomiya.citybuilder.ui.RealtimeStepper
 import com.tomiya.citybuilder.ui.UiaStateFile
 import com.tomiya.citybuilder.process.CityBalanceReader
+import com.tomiya.citybuilder.process.DemandReport
 import com.tomiya.citybuilder.process.CityBoard
 import com.tomiya.citybuilder.process.CityBoardSnapshot
 import com.tomiya.citybuilder.process.CityWorld
@@ -67,7 +69,7 @@ fun main(args: Array<String>) {
     try {
         // UIA が読む状態ファイル（環境変数で場所を指定した時だけ書く）
         val uiaState = System.getenv("CITY_BUILDER_UIA_STATE")?.takeIf { it.isNotBlank() }?.let { UiaStateFile(java.nio.file.Paths.get(it)) }
-        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState, onFrame = city.onFrame, balance = { city.world?.parts?.treasury?.balance() ?: 0L }), config)
+        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState, onFrame = city.onFrame, balance = { city.world?.parts?.treasury?.balance() ?: 0L }, statistics = city.statistics, ), config)
     } catch (error: GdxRuntimeException) {
         // GPU の画面（OpenGL）を作れない環境でも、文字だけの画面で同じ操作ができるようにする
         exitProcess(fallBackToText(error, clock, commands))
@@ -154,6 +156,8 @@ private final class CityRuntime(
     val commands: CommandSession,
     val world: CityWorld?,
     val onFrame: ((Long) -> Unit)? = null,
+    // 右側の統計パネルの文字。都市が無い時は null
+    val statistics: (() -> String)? = null,
 )
 
 /*
@@ -193,5 +197,12 @@ private fun cityRuntime(clock: SimulationClock): CityRuntime {
     } else {
         null
     }
-    return CityRuntime(CommandSession { text.run(it) }, world, onFrame)
+    // 右側の統計パネルは、都市の状態から毎フレーム集計する
+    val view = CityStatisticsView(
+        world.parts.lifecycle,
+        world.parts.households,
+        DemandReport(world.parts.lifecycle, balance.jobsPerBuilding),
+        world.parts.treasury,
+    )
+    return CityRuntime(CommandSession { text.run(it) }, world, onFrame, statistics = { view.render() })
 }
