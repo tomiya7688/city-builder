@@ -53,6 +53,7 @@ final class WorldParts(
             queue: EventQueue,
             terrain: TerrainGrid = TerrainGrid(1, 1, emptySet()),
             abandonAfterMs: Long = DEFAULT_ABANDON_AFTER_MS,
+            treasury: Treasury = Treasury(0L),
         ): WorldParts {
             val graph = TrafficGraph.create(emptyList(), emptyList(), emptySet())
             val layout = CityLayout(terrain)
@@ -69,6 +70,7 @@ final class WorldParts(
                 TripRouteTable(),
                 CapacityLedger(graph),
                 HouseholdRegistry(),
+                treasury,
             )
         }
     }

@@ -73,8 +73,9 @@ final class CityWorld(
             businessTaxPerBuilding: Long,
             buildCost: Long,
             notificationCapacity: Int,
+            startingFunds: Long = 0L,
         ): CityWorld {
-            val parts = WorldParts.empty(clock, GroupRegistry(), EventQueue(), terrain)
+            val parts = WorldParts.empty(clock, GroupRegistry(), EventQueue(), terrain, treasury = Treasury(startingFunds))
             return assemble(
                 parts, EducationLedger(schoolSeats = 0L), InventoryLedger(),
                 recipes, productionSlotUnits, purchaseQuantities, storeSlotUnits,
