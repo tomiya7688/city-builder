@@ -3,6 +3,7 @@ package com.tomiya.citybuilder.ui
 import com.tomiya.citybuilder.process.CommandResult
 import com.tomiya.citybuilder.process.CityWorld
 import com.tomiya.citybuilder.process.GoodCategory
+import com.tomiya.citybuilder.process.SimulationSettings
 import com.tomiya.citybuilder.process.ZoneUse
 
 /*
@@ -20,7 +21,11 @@ import com.tomiya.citybuilder.process.ZoneUse
   ]
 }
 */
-final class OperationRunner(private val world: CityWorld) {
+final class OperationRunner(
+    private val world: CityWorld,
+    // 一歩の長さ（ミリ秒）。設定の simulation.step_ms を入れる
+    private val stepMillis: Long = SimulationSettings.DEFAULT_STEP_MILLIS,
+) {
     /*
     {
       "責務": { "run": "一つの操作を実行し、結果の文字を返す" },
@@ -39,6 +44,7 @@ final class OperationRunner(private val world: CityWorld) {
         )
         is DemolishOperation -> report("撤去を始めました（建物 ${operation.id.raw}）", world.commands.demolishBuilding(operation.id))
         is AdvanceOperation -> advance(operation.targetMs)
+        is AdvanceStepsOperation -> advanceSteps(operation.steps)
         EconomyOperation -> economy()
         StatusOperation -> status()
         HelpOperation -> HELP
@@ -53,6 +59,20 @@ final class OperationRunner(private val world: CityWorld) {
     */
     private fun report(success: String, result: CommandResult): String =
         if (result.ok) success else "できません: ${result.reason}"
+
+    /*
+    {
+      "責務": { "advanceSteps": "歩数を時刻に直して進める（一歩は stepMillis）" },
+      "引数": { "steps": "進める歩数" },
+      "戻り値": { "message": "時刻と進めた回数の文字、または拒否の理由" },
+      "補足": ["歩数の上限は一度に進められる時間（MAX_ADVANCE_MS）から決める"]
+    }
+    */
+    private fun advanceSteps(steps: Long): String {
+        val maxSteps = MAX_ADVANCE_MS / stepMillis
+        if (steps > maxSteps) return "一度に進められるのは $maxSteps 歩までです（指定は $steps 歩）"
+        return advance(world.parts.clock.tick + steps * stepMillis)
+    }
 
     /*
     {
@@ -107,7 +127,7 @@ final class OperationRunner(private val world: CityWorld) {
 
         // 操作の書き方（ヘルプ）
         const val HELP = "道路 <x1> <y1> <x2> <y2> / 区画 <番号> <x1> <y1> <x2> <y2> / 用途 <区画> <住宅|商業|工業|オフィス|学校> / " +
-            "建設 <建物> <区画> <用途> <期間ms> <容量> / 撤去 <建物> / 経済 / 時刻 <ミリ秒> / 状態"
+            "建設 <建物> <区画> <用途> <期間ms> <容量> / 撤去 <建物> / 経済 / 時刻 <ミリ秒> または 時刻 <歩数>歩 / 状態"
 
         // 商品と用途の表示名
         val GOOD_LABELS = mapOf(

@@ -86,15 +86,28 @@ fun main(args: Array<String>) {
 }
 */
 private fun loadGraphicsSettings(): GraphicsSettings {
+    val pairs = settingsPairs()
+    // 処理の設定の検証（一歩の長さは cityRuntime で都市の操作に渡す）
+    SimulationSettings.from(pairs)
+    return GraphicsSettings.from(pairs)
+}
+
+/*
+{
+  "責務": { "settingsPairs": "設定ファイルの組（キーと値）を読み、未知のキーを拒否する" },
+  "処理": ["環境変数 CITY_BUILDER_SETTINGS（無ければ ./city-builder.settings）を読む", "未知のキーがあれば起動前に拒否する"],
+  "戻り値": { "pairs": "設定の組。ファイルが無ければ空" },
+  "エラー": { "IllegalArgumentException": "未知の設定がある" }
+}
+*/
+private fun settingsPairs(): Map<String, String> {
     val path = System.getenv("CITY_BUILDER_SETTINGS") ?: "city-builder.settings"
     val file = java.io.File(path)
-    if (!file.isFile) return GraphicsSettings()
+    if (!file.isFile) return emptyMap()
     val pairs = SettingsText.parse(file.readText(Charsets.UTF_8))
     val unknown = pairs.keys.filterNot { it.startsWith(GraphicsSettings.PREFIX) || it.startsWith(SimulationSettings.PREFIX) }
     require(unknown.isEmpty()) { "未知の設定があります: ${unknown.sorted().joinToString(", ")}" }
-    // 処理の設定は検証のみ（一歩の長さは論理時刻の刻みが入る時に使う）
-    SimulationSettings.from(pairs)
-    return GraphicsSettings.from(pairs)
+    return pairs
 }
 
 /*
@@ -160,6 +173,8 @@ private fun cityRuntime(clock: SimulationClock): CityRuntime {
     }
     val balance = CityBalanceReader.parse(file.readText(Charsets.UTF_8))
     val world = balance.newWorld(clock)
-    val text = CityCommandText(OperationRunner(world))
+    // 一歩の長さは設定の simulation.step_ms から決める
+    val stepMillis = SimulationSettings.from(settingsPairs()).stepMillis
+    val text = CityCommandText(OperationRunner(world, stepMillis))
     return CityRuntime(CommandSession { text.run(it) }, world)
 }

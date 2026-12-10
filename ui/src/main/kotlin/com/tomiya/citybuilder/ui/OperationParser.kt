@@ -167,7 +167,12 @@ object OperationParser {
     }
     */
     private fun advance(args: List<String>): ParseResult {
-        if (args.size != 1) return badUsage("時刻 <ミリ秒>", args)
+        if (args.size != 1) return badUsage("時刻 <ミリ秒> または 時刻 <歩数>歩", args)
+        if (args[0].endsWith("歩")) {
+            val steps = args[0].dropLast(1).toLongOrNull()?.takeIf { it >= 1L }
+                ?: return ParseRejected("歩数は 1 以上の整数です: ${args[0]}")
+            return ParsedOperation(AdvanceStepsOperation(steps))
+        }
         val ms = args[0].toLongOrNull()?.takeIf { it >= 0L } ?: return ParseRejected("時刻は 0 以上の整数（ミリ秒）です: ${args[0]}")
         return ParsedOperation(AdvanceOperation(ms))
     }

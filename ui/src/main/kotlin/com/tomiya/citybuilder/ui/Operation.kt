@@ -78,6 +78,15 @@ final data class AdvanceOperation(val targetMs: Long) : Operation
 
 /*
 {
+  "責務": { "AdvanceStepsOperation": "一歩の長さ（simulation.step_ms）の、指定の歩数ぶん時刻を進める操作" },
+  "フィールド": { "steps": "進める歩数（1 以上）" },
+  "補足": ["一歩の長さは実行の時に決まるため、この操作は歩数だけを持つ"]
+}
+*/
+final data class AdvanceStepsOperation(val steps: Long) : Operation
+
+/*
+{
   "責務": { "StatusOperation": "時刻、建物の数、住民の数を表示する操作" }
 }
 */

@@ -75,11 +75,11 @@
 ## 設定
 - `city-builder.settings`（環境変数 `CITY_BUILDER_SETTINGS` で指定）の key=value（ADR-039）。
 - 画面: `graphics.width`、`graphics.height`、`graphics.fps`、`graphics.vsync`、`graphics.font_size`。
-- 処理の細かさ: `simulation.step_ms`（論理の一歩の長さ、既定 1000 ミリ秒）。この値は論理時刻の刻みに使う（未実装、次の区切りで実装する）。
+- 処理の細かさ: `simulation.step_ms`（論理の一歩の長さ、既定 1000 ミリ秒）。時刻の操作 `時刻 <歩数>歩` が、この長さ（ミリ秒）で時刻を進める（実装済み）。実行中に一定の間隔で自動的に進む仕組みは未実装。設定の検証は起動時に行う。
 
 ## 区切り（実装の順番）
 1. `OperationParser` と CLI の操作（道路、区画、用途、建設、経済、時刻、状態、ヘルプ）。`process` の既存の操作につなぐ。
-2. 論理時刻の刻みに `simulation.step_ms` を使う。
+2. 論理時刻の刻みに `simulation.step_ms` を使う（`時刻 <歩数>歩` で実装済み。自動で進む仕組みは未実装）。
 3. GUI の盤面の描画（層、用途の色、建物）と、マウスの範囲指定。
 4. `windows-uia` の状態ファイルの書き出しと、UIA の要素の公開。
 5. Wine による UIA の検証（クライアントで要素と値を読む）。
