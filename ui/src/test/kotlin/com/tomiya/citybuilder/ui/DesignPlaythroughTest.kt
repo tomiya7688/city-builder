@@ -16,6 +16,13 @@ import org.junit.jupiter.api.Test
 
 // ゲームデザインの評価: 標準の操作を順に行い、遊びが成り立つかを数値で確かめる（AI を使わない）。
 // 住民の入居がまだ自動で起きないため、税収が増えることは検査せず、設計書に未実装として残す
+/*
+{
+  "責務": {
+    "DesignPlaythroughTest": "標準の開始手順で、遊びが成り立つかを数値で確かめる（AI を使わない）"
+  }
+}
+*/
 final class DesignPlaythroughTest {
 
     /*

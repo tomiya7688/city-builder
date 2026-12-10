@@ -3,6 +3,13 @@ using System.Windows.Automation;
 
 namespace CityBuilder.UiaProbe;
 
+/*
+{
+  "責務": {
+    "Program": "起動したプロバイダの窓を UIA で探し、名前・案内・種類を表示する確認用のクライアント"
+  }
+}
+*/
 internal static class Program
 {
     // 終了コード: 0 は見つかった、1 は見つからなかった

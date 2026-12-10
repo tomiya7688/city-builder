@@ -5,9 +5,23 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // 画面の見やすさを、描画の定数から計算して確かめる（AI を使わない検査）
+/*
+{
+  "責務": {
+    "GuiLayoutCheckTest": "文字の色の比と、文字の幅が窓に収まることを計算で確かめる（AI を使わない）"
+  }
+}
+*/
 final class GuiLayoutCheckTest {
 
     // 文字（白）が、帯の色を重ねた背景の上で、WCAG の 4.5:1 以上のコントラストを持つことを確かめる
+    /*
+    {
+      "責務": {
+        "textContrastOverBandMeetsWcagAa": "帯を重ねた背景の上の白い文字が、WCAG AA（4.5:1）を満たすことを確かめる"
+      }
+    }
+    */
     @Test
     fun textContrastOverBandMeetsWcagAa() {
         val background = composite(CityBuilderApp.BACKDROP, CityBoardRenderer.GROUND)
@@ -16,6 +30,13 @@ final class GuiLayoutCheckTest {
     }
 
     // 最も幅の広い文字（全角で、列数の上限いっぱい）でも、既定の窓の幅に収まることを確かめる
+    /*
+    {
+      "責務": {
+        "widestTextLineFitsTheDefaultWindow": "列数の上限いっぱいの文字が、既定の窓の幅に収まることを確かめる"
+      }
+    }
+    */
     @Test
     fun widestTextLineFitsTheDefaultWindow() {
         val graphics = GraphicsSettings()

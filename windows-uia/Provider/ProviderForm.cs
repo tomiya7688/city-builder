@@ -5,6 +5,13 @@ using System.Windows.Forms;
 
 namespace CityBuilder.Uia;
 
+/*
+{
+  "責務": {
+    "ProviderForm": "UIA が見つける対象の窓を持つ（閉じるまで表示を保つ）"
+  }
+}
+*/
 internal sealed class ProviderForm : Form
 {
     private const int WmGetObject = 0x003D;

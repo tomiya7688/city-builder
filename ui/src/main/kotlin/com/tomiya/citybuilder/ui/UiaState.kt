@@ -78,6 +78,13 @@ final data class UiaState(
     }
 }
 
+/*
+{
+  "責務": {
+    "UiaStateFile": "UIA の状態を、指定された場所へ JSON として書く（内容が変わった時だけ書く）"
+  }
+}
+*/
 final class UiaStateFile(private val target: Path) {
     // 直前に書いた内容（同じ内容なら書き直さない）
     private var lastWritten: String? = null

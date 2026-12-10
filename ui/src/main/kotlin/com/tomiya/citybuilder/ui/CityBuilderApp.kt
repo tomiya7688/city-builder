@@ -92,17 +92,64 @@ final class CityBuilderApp(
                 return true
             }
 
+            /*
+            {
+              "責務": {
+                "touchDown": "マウスの押下で、道路の始点か区画の範囲の始点を記録する"
+              },
+              "引数": {
+                "screenX": "画面の横の位置",
+                "screenY": "画面の縦の位置",
+                "pointer": "指の番号",
+                "button": "押されたボタン"
+              },
+              "戻り値": {
+                "handled": "常に真（扱った）"
+              }
+            }
+            */
             override fun touchDown(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
                 val cell = cellAt(screenX, screenY) ?: return true
                 if (roadMode) roadStart = cell else plotDrag.begin(cell)
                 return true
             }
 
+            /*
+            {
+              "責務": {
+                "touchDragged": "ドラッグ中の位置を、区画の範囲の途中経過として記録する"
+              },
+              "引数": {
+                "screenX": "画面の横の位置",
+                "screenY": "画面の縦の位置",
+                "pointer": "指の番号"
+              },
+              "戻り値": {
+                "handled": "常に真（扱った）"
+              }
+            }
+            */
             override fun touchDragged(screenX: Int, screenY: Int, pointer: Int): Boolean {
                 if (!roadMode) cellAt(screenX, screenY)?.let { plotDrag.drag(it) }
                 return true
             }
 
+            /*
+            {
+              "責務": {
+                "touchUp": "マウスの解放で、道路か区画の操作を入力欄に送って確定する"
+              },
+              "引数": {
+                "screenX": "画面の横の位置",
+                "screenY": "画面の縦の位置",
+                "pointer": "指の番号",
+                "button": "離されたボタン"
+              },
+              "戻り値": {
+                "handled": "常に真（扱った）"
+              }
+            }
+            */
             override fun touchUp(screenX: Int, screenY: Int, pointer: Int, button: Int): Boolean {
                 if (roadMode) {
                     val from = roadStart ?: return true

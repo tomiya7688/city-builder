@@ -16,6 +16,13 @@ import org.junit.jupiter.api.Test
   "補足": ["一歩の長さは 500 ミリ秒として、設定の値が使われることを確かめる"]
 }
 */
+/*
+{
+  "責務": {
+    "AdvanceStepsTest": "時刻の歩数の指定を解析し、一歩の長さで時刻に直して進むことを確かめる"
+  }
+}
+*/
 final class AdvanceStepsTest {
 
     /*
@@ -39,6 +46,13 @@ final class AdvanceStepsTest {
         notificationCapacity = 10,
     )
 
+    /*
+    {
+      "責務": {
+        "parsesStepsAndRejectsZeroAndNonNumbers": "歩数を解析し、0 と数でない値を拒否することを確かめる"
+      }
+    }
+    */
     @Test
     fun `歩数は解析されて、0歩と数でない歩数は拒否される`() {
         assertEquals(2L, (OperationParser.parse("時刻 2歩") as ParsedOperation).operation.let { (it as AdvanceStepsOperation).steps })
@@ -46,6 +60,13 @@ final class AdvanceStepsTest {
         assertTrue(OperationParser.parse("時刻 x歩") is ParseRejected)
     }
 
+    /*
+    {
+      "責務": {
+        "advancesByStepLength": "歩数を一歩の長さで時刻に直して進むことを確かめる"
+      }
+    }
+    */
     @Test
     fun `歩数は一歩の長さで時刻に直して進む`() {
         val city = newCity()
@@ -54,6 +75,13 @@ final class AdvanceStepsTest {
         assertTrue(message.contains("1000 ms"), message)
     }
 
+    /*
+    {
+      "責務": {
+        "rejectsStepsAboveLimitWithoutMoving": "上限を超える歩数は拒否し、時刻を変えないことを確かめる"
+      }
+    }
+    */
     @Test
     fun `一度に進められる上限を超える歩数は拒否し、時刻は変えない`() {
         val city = newCity()

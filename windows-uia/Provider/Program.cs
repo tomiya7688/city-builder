@@ -3,6 +3,13 @@ using System.Windows.Forms;
 
 namespace CityBuilder.Uia;
 
+/*
+{
+  "責務": {
+    "Program": "UIA のプロバイダを起動し、指定された窓と状態ファイルで公開する"
+  }
+}
+*/
 internal static class Program
 {
     // 起動の引数: 状態ファイルの場所（省略時は環境変数 CITY_BUILDER_UIA_STATE）

@@ -5,6 +5,13 @@ using System.Windows.Forms;
 
 namespace CityBuilder.Uia;
 
+/*
+{
+  "責務": {
+    "RootProvider": "窓の要素を UIA に公開し、名前と案内を状態ファイルから読んで返す"
+  }
+}
+*/
 internal sealed class RootProvider(Form form, StateFile state) : IRawElementProviderSimple
 {
     public ProviderOptions ProviderOptions => ProviderOptions.ServerSideProvider;

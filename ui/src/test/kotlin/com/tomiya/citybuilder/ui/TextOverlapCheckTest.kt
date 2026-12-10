@@ -4,9 +4,23 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // 文字の帯と盤面が重ならず、文字が帯の中に収まることを確かめる（AI を使わない検査）
+/*
+{
+  "責務": {
+    "TextOverlapCheckTest": "文字の帯と盤面が重ならず、文字が帯の中に収まることを確かめる（AI を使わない）"
+  }
+}
+*/
 final class TextOverlapCheckTest {
 
     // どの行数でも、最後の行の下端が帯の下端より上にあり、帯が文字を覆うことを確かめる
+    /*
+    {
+      "責務": {
+        "everyLineCountFitsInsideTheBand": "どの行数でも、最後の行の下端が帯の中に収まることを確かめる"
+      }
+    }
+    */
     @Test
     fun everyLineCountFitsInsideTheBand() {
         for (lines in 1..ScreenTextFrame.MAX_LINES) {
@@ -22,6 +36,13 @@ final class TextOverlapCheckTest {
     }
 
     // 帯は、行数が増えるほど高くなり、盤面を押し潰さない上限の中に収まることを確かめる
+    /*
+    {
+      "責務": {
+        "bandGrowsWithLinesAndStaysWithinTheWindow": "帯は行数とともに高くなり、窓の半分に収まることを確かめる"
+      }
+    }
+    */
     @Test
     fun bandGrowsWithLinesAndStaysWithinTheWindow() {
         val window = GraphicsSettings().height.toFloat()
