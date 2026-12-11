@@ -107,6 +107,27 @@ class StubBackend:
         return value
 
 
+def _image_text_model_class():
+    """画像と文章を扱う自動読み込みクラスを、利用できるものから返す。
+
+    引数:
+        なし。
+    戻り値:
+        transformers の自動読み込みクラス。
+    エラー:
+        どの候補も無い場合は ImportError を投げる。
+    注意:
+        transformers 4 系は AutoModelForVision2Seq、5 系は AutoModelForImageTextToText を使う。
+    """
+    import transformers
+
+    for name in ("AutoModelForImageTextToText", "AutoModelForVision2Seq"):
+        cls = getattr(transformers, name, None)
+        if cls is not None:
+            return cls
+    raise ImportError("画像と文章を扱うモデルクラスが transformers にありません")
+
+
 class TransformersBackend:
     """Hugging Face の視覚言語モデルで採点する。CPU で動く小さいモデルを想定する。
 
@@ -123,12 +144,15 @@ class TransformersBackend:
         # 重いライブラリは、このバックエンドを使う時だけ読み込む。
         import torch
         from PIL import Image
-        from transformers import AutoModelForVision2Seq, AutoProcessor
+        from transformers import AutoProcessor
+
+        # transformers 5 では AutoModelForVision2Seq が消えたため、画像と文章を扱うクラスを順に試す。
+        model_cls = _image_text_model_class()
 
         self._torch = torch
         self._image_cls = Image
         self._processor = AutoProcessor.from_pretrained(model_id)
-        self._model = AutoModelForVision2Seq.from_pretrained(model_id)
+        self._model = model_cls.from_pretrained(model_id)
         self._model.eval()
 
     def answer(self, image_path, question):
