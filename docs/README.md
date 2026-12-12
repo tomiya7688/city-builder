@@ -73,3 +73,7 @@
 
 - [設計判断（ADR）と未確定事項](design/08_DECISIONS.md)
 - [詳細設計書（CB-SDD）の目次](design/README.md)
+
+## テンプレート
+
+- [仕様駆動テンプレート](templates/spec-driven/README.md) — 要件・設計・作業計画・不具合の文書の雛形
