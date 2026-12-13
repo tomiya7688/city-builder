@@ -19,14 +19,15 @@ final class ScreenLayoutAudit {
     /*
     {
       "責務": { "boxes": "検査する画面の要素を、描画と同じ位置から作る" },
-      "処理": ["既定の窓の大きさを使う", "パネルの上端と帯の高さを、描画と同じ式で求める", "各文字の位置から、余白と高さを作る"],
+      "処理": ["窓の大きさを引数で受ける（省略時は既定の窓）", "パネルの上端と帯の高さを、描画と同じ式で求める", "各文字の位置から、余白と高さを作る"],
+      "引数": { "windowWidth": "窓の幅（px）", "windowHeight": "窓の高さ（px）" },
       "戻り値": { "List<LayoutChecker.Box>": "検査の入力" },
       "副作用": { "なし": "定数を読むだけ" }
     }
     */
-    fun boxes(): List<LayoutChecker.Box> {
-        val width = GraphicsSettings().width.toFloat()
-        val height = GraphicsSettings().height.toFloat()
+    fun boxes(windowWidth: Float = DEFAULT_WIDTH, windowHeight: Float = DEFAULT_HEIGHT): List<LayoutChecker.Box> {
+        val width = windowWidth
+        val height = windowHeight
         val text = rgb(Color.WHITE)
         val panelTop = height - CityBuilderApp.HUD_HEIGHT
         val blockHeight = CityBuilderApp.textBlockHeight(BAND_CHECKED_LINES).toFloat()
@@ -79,6 +80,9 @@ final class ScreenLayoutAudit {
         Triple((color.r * 255).toInt(), (color.g * 255).toInt(), (color.b * 255).toInt())
 
     private companion object {
+        // 既定の窓の大きさ（GraphicsSettings の既定値と同じ）
+        val DEFAULT_WIDTH = GraphicsSettings().width.toFloat()
+        val DEFAULT_HEIGHT = GraphicsSettings().height.toFloat()
         // 統計パネルの先頭から検査する行数
         const val PANEL_CHECKED_LINES = 3
         // 文字の帯の先頭から検査する行数
