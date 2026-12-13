@@ -109,7 +109,8 @@
 - 完了（盤面の描画）: `CityBoard`（写しの作成）、`BoardFit`（配置）、`CityBoardRenderer`（層の描画）、`CityBuilderApp` への組み込み。テストは `CityBoardTest` と `BoardGeometryTest`。
 - 完了（マウスの範囲指定）: 盤面の上で押して動かして離すと、区画の操作（`区画 <番号> x1 y1 x2 y2`）を、Enter なしで確定する（`BoardPointer`、`PlotDrag`）。CLI と同じ解析を通る。入力欄に打ちかけている時は何もしない。
 - 完了（道路のマウス操作）: Tab で道路モードに切り替え、盤面の上で始点から終点へドラッグすると、`道路 x1 y1 x2 y2` を確定する。もう一度 Tab で区画モードに戻る。
-- 未完了: UIA の状態ファイルと要素。Wine での UIA の検証。
+- 完了（状態ファイルの要素の契約）: 状態ファイルの JSON に `elements`（role と name の配列）を入れる。Kotlin（`UiaState`）が書き、C#（`StateFile`）が読む。試験は `UiaStateTest`（6 件）と、C# のビルド（警告 0・エラー 0）。
+- 未完了: UIA の要素の木を Windows に公開する処理（`RootProvider`）と、Wine での UIA の検証。
 - 時刻の単位は、`WorldStepRunner.advanceTo` と `SimulationClock.tick` の値（ミリ秒として表示）に合わせている。単位の確認は、接続の区切りで行う。
 
 ## 決めたこと（GUI の見た目と表示）

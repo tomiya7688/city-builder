@@ -1,6 +1,7 @@
 package com.tomiya.citybuilder.ui
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -27,7 +28,57 @@ final class UiaStateTest {
     fun `JSON は固定の順番で、値を正しく書く`() {
         val state = UiaState("12:00", "操作: 道路", "> 道路 0 0", "道路を置きました", 1, 0, 0)
         assertEquals(
-            "{\"clock\":\"12:00\",\"guide\":\"操作: 道路\",\"input\":\"> 道路 0 0\",\"result\":\"道路を置きました\",\"roads\":1,\"plots\":0,\"buildings\":0}",
+            "{\"clock\":\"12:00\",\"guide\":\"操作: 道路\",\"input\":\"> 道路 0 0\",\"result\":\"道路を置きました\",\"roads\":1,\"plots\":0,\"buildings\":0,\"elements\":[]}",
+            state.toJson(),
+        )
+    }
+
+    /*
+    {
+      "責務": {
+        "emptyElementsKeepsShape": "要素が空の時は、追加前と同じ形で末尾が \"elements\":[] になることを確かめる"
+      }
+    }
+    */
+    @Test
+    fun `要素が空なら elements は空の配列で末尾に出る`() {
+        val state = UiaState("12:00", "g", "", "", 0, 0, 0, emptyList())
+        assertTrue(state.toJson().endsWith("\"buildings\":0,\"elements\":[]}"))
+    }
+
+    /*
+    {
+      "責務": {
+        "writesElementsRoleAndName": "要素を二つ入れた時、role と name が順番どおり JSON に出ることを確かめる"
+      }
+    }
+    */
+    @Test
+    fun `要素の role と name を順番どおりに書く`() {
+        val state = UiaState(
+            "12:00", "g", "", "", 0, 0, 0,
+            listOf(UiaElement("button", "道路"), UiaElement("text", "残り 3")),
+        )
+        assertEquals(
+            "{\"clock\":\"12:00\",\"guide\":\"g\",\"input\":\"\",\"result\":\"\",\"roads\":0,\"plots\":0,\"buildings\":0," +
+                "\"elements\":[{\"role\":\"button\",\"name\":\"道路\"},{\"role\":\"text\",\"name\":\"残り 3\"}]}",
+            state.toJson(),
+        )
+    }
+
+    /*
+    {
+      "責務": {
+        "escapesElementName": "要素の名前に引用符が含まれる時、JSON の正しい形でエスケープされることを確かめる"
+      }
+    }
+    */
+    @Test
+    fun `要素の名前の引用符をエスケープする`() {
+        val state = UiaState("", "", "", "", 0, 0, 0, listOf(UiaElement("button", "a\"b")))
+        assertEquals(
+            "{\"clock\":\"\",\"guide\":\"\",\"input\":\"\",\"result\":\"\",\"roads\":0,\"plots\":0,\"buildings\":0," +
+                "\"elements\":[{\"role\":\"button\",\"name\":\"a\\\"b\"}]}",
             state.toJson(),
         )
     }
@@ -42,7 +93,7 @@ final class UiaStateTest {
     @Test
     fun `引用符と改行と制御文字をエスケープする`() {
         val state = UiaState("", "", "a\"b\\c\nd\u0001", "", 0, 0, 0)
-        assertEquals("{\"clock\":\"\",\"guide\":\"\",\"input\":\"a\\\"b\\\\c\\nd\\u0001\",\"result\":\"\",\"roads\":0,\"plots\":0,\"buildings\":0}", state.toJson())
+        assertEquals("{\"clock\":\"\",\"guide\":\"\",\"input\":\"a\\\"b\\\\c\\nd\\u0001\",\"result\":\"\",\"roads\":0,\"plots\":0,\"buildings\":0,\"elements\":[]}", state.toJson())
     }
 
     /*

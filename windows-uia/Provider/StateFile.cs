@@ -8,11 +8,20 @@ namespace CityBuilder.Uia;
 /*
 {
   "責務": {
-    "UiaSnapshot": "状態ファイルの一回分の内容（時刻・案内・入力・結果・道路・区画・建物の数）"
+    "UiaElementInfo": "状態ファイルの elements 配列の一要素（役割と名前）"
   }
 }
 */
-internal sealed record UiaSnapshot(string Clock, string Guide, string Input, string Result, int Roads, int Plots, int Buildings);
+internal sealed record UiaElementInfo(string Role, string Name);
+
+/*
+{
+  "責務": {
+    "UiaSnapshot": "状態ファイルの一回分の内容（時刻・案内・入力・結果・道路・区画・建物の数・要素一覧）"
+  }
+}
+*/
+internal sealed record UiaSnapshot(string Clock, string Guide, string Input, string Result, int Roads, int Plots, int Buildings, IReadOnlyList<UiaElementInfo> Elements);
 
 /*
 {
@@ -32,11 +41,12 @@ internal sealed class StateFile(string path)
             var root = doc.RootElement;
             return new UiaSnapshot(
                 Text(root, "clock"), Text(root, "guide"), Text(root, "input"), Text(root, "result"),
-                Number(root, "roads"), Number(root, "plots"), Number(root, "buildings"));
+                Number(root, "roads"), Number(root, "plots"), Number(root, "buildings"),
+                Elements(root));
         }
         catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException)
         {
-            return new UiaSnapshot("", "", "", "", 0, 0, 0);
+            return new UiaSnapshot("", "", "", "", 0, 0, 0, Array.Empty<UiaElementInfo>());
         }
     }
 
@@ -45,4 +55,29 @@ internal sealed class StateFile(string path)
 
     private static int Number(JsonElement root, string key) =>
         root.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetInt32() : 0;
+
+    // "elements" 配列を読む。配列でない時は空の一覧、role か name が無い（文字列でない）要素は飛ばす
+    private static IReadOnlyList<UiaElementInfo> Elements(JsonElement root)
+    {
+        var list = new List<UiaElementInfo>();
+        if (!root.TryGetProperty("elements", out var array) || array.ValueKind != JsonValueKind.Array)
+        {
+            return list;
+        }
+
+        foreach (var item in array.EnumerateArray())
+        {
+            // オブジェクトでない要素、キーが欠けた要素は、落とさず飛ばす
+            if (item.ValueKind != JsonValueKind.Object
+                || !item.TryGetProperty("role", out var role) || role.ValueKind != JsonValueKind.String
+                || !item.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String)
+            {
+                continue;
+            }
+
+            list.Add(new UiaElementInfo(role.GetString() ?? "", name.GetString() ?? ""));
+        }
+
+        return list;
+    }
 }
