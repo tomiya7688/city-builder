@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""サブエージェントの模型の使用割合を数え、目安（既定: haiku が 80% 以上）を下回ったら失敗にする。
+"""サブエージェントの模型の使用割合を数え、目安（既定: haiku が 90% 以上）を下回ったら失敗にする。
 
 データの元: セッションの作業ディレクトリにある tasks/*.output（各サブエージェントの記録）。
 各記録の "requestedModel" を数える。haiku の割合が目安未満なら終了コードを 1 にする。
-使い方: python3 tools/agent_model_usage.py --tasks-dir <tasks> [--min-haiku-share 0.8]
+使い方: python3 tools/agent_model_usage.py --tasks-dir <tasks> [--min-haiku-share 0.9]
 """
 import argparse
 import glob
@@ -39,7 +39,7 @@ def main() -> int:
     """引数を読み、割合を表示して、目安を下回ったら 1 を返す。"""
     parser = argparse.ArgumentParser()
     parser.add_argument("--tasks-dir", required=True)
-    parser.add_argument("--min-haiku-share", type=float, default=0.8)
+    parser.add_argument("--min-haiku-share", type=float, default=0.9)
     args = parser.parse_args()
     counts = count_models(args.tasks_dir)
     share = haiku_share(counts)
