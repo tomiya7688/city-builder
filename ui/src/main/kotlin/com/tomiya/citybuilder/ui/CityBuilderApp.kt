@@ -303,9 +303,8 @@ final class CityBuilderApp(
         val spriteBatch = batch ?: return
         val bitmapFont = font ?: return
         // 下の入力欄の上端から一行目を置き、行ごとに同じ間隔で上へ並べる（毎回現在の大きさで座標を作る）
-        val top = blockHeight - TOP_MARGIN
         spriteBatch.begin()
-        lines.forEachIndexed { index, text -> bitmapFont.draw(spriteBatch, text, LEFT, top - LINE_GAP * index) }
+        TextPlacements.band(blockHeight, lines).forEach { bitmapFont.draw(spriteBatch, it.text, it.x, it.y) }
         spriteBatch.end()
     }
 
@@ -440,9 +439,7 @@ final class CityBuilderApp(
         val fitting = ((panelHeight - TOP_MARGIN - LINE_GAP) / LINE_GAP).toInt() + 1
         val rows = ScreenTextLayout.limitLines(provider().lines(), fitting)
         spriteBatch.begin()
-        rows.forEachIndexed { index, text ->
-            bitmapFont.draw(spriteBatch, text, left + PANEL_PADDING, panelTop - TOP_MARGIN - LINE_GAP * index)
-        }
+        TextPlacements.panel(width, panelTop, rows).forEach { bitmapFont.draw(spriteBatch, it.text, it.x, it.y) }
         spriteBatch.end()
     }
 
@@ -467,7 +464,7 @@ final class CityBuilderApp(
         val mode = if (roadMode) "道路" else "区画"
         val text = HudText.line(overlay.label(), balance(), mode)
         spriteBatch.begin()
-        bitmapFont.draw(spriteBatch, text, LEFT, top - 6f)
+        TextPlacements.hud(top, text).let { bitmapFont.draw(spriteBatch, it.text, it.x, it.y) }
         spriteBatch.end()
     }
 

@@ -1,54 +1,70 @@
 package com.tomiya.citybuilder.ui
 
 import com.badlogic.gdx.graphics.Color
+import kotlin.math.roundToInt
 
-// 実際の画面の定数（余白・色・文字の大きさ）から、配置検査の入力を作る（AI を使わない検査）
+// 描画と同じ文字の位置（TextPlacements）から配置検査の入力を作る（AI を使わない検査）
 /*
 {
   "責務": {
-    "ScreenLayoutAudit": "描画で使う定数から、画面の要素を配置検査の入力へ変える"
+    "ScreenLayoutAudit": "描画が使うのと同じ文字の位置から、画面の要素を配置検査の入力へ変える"
   },
-  "処理": ["上部バーの一行と、統計パネルの行を要素にする", "色は描画で使う Color を 0 から 255 の値に直す"],
-  "補足": ["描画の処理は通らない。定数の値だけを検査する"]
+  "処理": ["既定の窓の大きさと、帯の高さから、描画と同じ位置を計算する", "文字の左の余白は、文字の x と背景の左端の差で求める"],
+  "補足": ["描画の処理は通らない。描画と同じ式で作った位置を検査する"]
 }
 */
 final class ScreenLayoutAudit {
 
-    // 画面の要素の一覧を作る（上部バーの一行と、統計パネルの行）
+    // 画面の要素の一覧を作る（上部バー・統計パネル・文字の帯の先頭の行）
     /*
     {
-      "責務": { "boxes": "検査する画面の要素を、描画の定数から作る" },
-      "処理": ["上部バーの文字を一つ作る", "統計パネルの先頭の三行を作る"],
+      "責務": { "boxes": "検査する画面の要素を、描画と同じ位置から作る" },
+      "処理": ["既定の窓の大きさを使う", "パネルの上端と帯の高さを、描画と同じ式で求める", "各文字の位置から、余白と高さを作る"],
       "戻り値": { "List<LayoutChecker.Box>": "検査の入力" },
       "副作用": { "なし": "定数を読むだけ" }
     }
     */
     fun boxes(): List<LayoutChecker.Box> {
+        val width = GraphicsSettings().width.toFloat()
+        val height = GraphicsSettings().height.toFloat()
         val text = rgb(Color.WHITE)
-        val hud = LayoutChecker.Box(
-            id = "hud-line", kind = "text", row = null, top = 0,
-            padding = CityBuilderApp.LEFT.toInt(), fontSize = JapaneseFontLoader.FONT_SIZE,
-            textRgb = text, backgroundRgb = rgb(CityBuilderApp.HUD_BAR),
-        )
-        val panel = (0 until PANEL_CHECKED_LINES).map { index ->
-            LayoutChecker.Box(
-                id = "panel-line-$index", kind = "text", row = null,
-                top = (CityBuilderApp.TOP_MARGIN + CityBuilderApp.LINE_GAP * index).toInt(),
-                padding = CityBuilderApp.PANEL_PADDING.toInt(), fontSize = JapaneseFontLoader.FONT_SIZE,
-                textRgb = text, backgroundRgb = rgb(CityBuilderApp.PANEL_BACKGROUND),
-            )
+        val panelTop = height - CityBuilderApp.HUD_HEIGHT
+        val blockHeight = CityBuilderApp.textBlockHeight(BAND_CHECKED_LINES).toFloat()
+        val hud = TextPlacements.hud(height, "時刻 残高 操作").let {
+            box("hud-line", it, 0f, text, rgb(CityBuilderApp.HUD_BAR))
         }
-        // 下端の文字の帯は、描画の背景（黒）の上に半透明の黒を重ねるので、実際の背景は黒になる
-        val band = (0 until PANEL_CHECKED_LINES).map { index ->
-            LayoutChecker.Box(
-                id = "band-line-$index", kind = "text", row = null,
-                top = (CityBuilderApp.LINE_GAP * index).toInt(),
-                padding = CityBuilderApp.LEFT.toInt(), fontSize = JapaneseFontLoader.FONT_SIZE,
-                textRgb = text, backgroundRgb = BAND_BACKGROUND,
-            )
+        val panelRows = (0 until PANEL_CHECKED_LINES).map { "統計 $it" }
+        val panel = TextPlacements.panel(width, panelTop, panelRows).mapIndexed { index, placement ->
+            box("panel-line-$index", placement, width - CityBuilderApp.PANEL_WIDTH, text, rgb(CityBuilderApp.PANEL_BACKGROUND))
+        }
+        val bandRows = (0 until BAND_CHECKED_LINES).map { "帯 $it" }
+        val band = TextPlacements.band(blockHeight, bandRows).mapIndexed { index, placement ->
+            box("band-line-$index", placement, 0f, text, BAND_BACKGROUND)
         }
         return listOf(hud) + panel + band
     }
+
+    // 文字の位置と背景から、検査の要素を一つ作る
+    /*
+    {
+      "責務": { "box": "一つの文字の位置と背景の左端から、検査の要素を作る" },
+      "処理": ["余白は文字の x から背景の左端を引いて求める", "上端は文字の y を四捨五入する"],
+      "引数": { "id": "要素の名前", "placement": "文字の位置", "backgroundLeft": "背景の左端（px）", "textRgb": "文字の色", "backgroundRgb": "背景の色" },
+      "戻り値": { "LayoutChecker.Box": "検査の要素" },
+      "副作用": { "なし": "計算だけを行う" }
+    }
+    */
+    private fun box(
+        id: String,
+        placement: TextPlacements.TextPlacement,
+        backgroundLeft: Float,
+        textRgb: Triple<Int, Int, Int>,
+        backgroundRgb: Triple<Int, Int, Int>,
+    ): LayoutChecker.Box = LayoutChecker.Box(
+        id = id, kind = "text", row = null, top = placement.y.roundToInt(),
+        padding = (placement.x - backgroundLeft).roundToInt(), fontSize = JapaneseFontLoader.FONT_SIZE,
+        textRgb = textRgb, backgroundRgb = backgroundRgb,
+    )
 
     // Color を 0 から 255 の三つ組に直す
     /*
@@ -63,9 +79,11 @@ final class ScreenLayoutAudit {
         Triple((color.r * 255).toInt(), (color.g * 255).toInt(), (color.b * 255).toInt())
 
     private companion object {
+        // 統計パネルの先頭から検査する行数
+        const val PANEL_CHECKED_LINES = 3
+        // 文字の帯の先頭から検査する行数
+        const val BAND_CHECKED_LINES = 3
         // 文字の帯の背景（黒）
         val BAND_BACKGROUND = Triple(0, 0, 0)
-        // 統計パネルの先頭から検査する行数（描画の上限と同じ考え方で、三行を代表にする）
-        const val PANEL_CHECKED_LINES = 3
     }
 }
