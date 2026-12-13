@@ -269,14 +269,31 @@ final class CityBuilderApp(
     /*
     {
       "責務": { "publishUiaState": "UIA が読む状態ファイルへ、画面の内容と盤面の数を書く（状態ファイルが設定されている時だけ）" },
-      "処理": ["設定が無ければ何もしない", "時刻・案内・入力・結果と、盤面の道路・区画・建物の数を一つにまとめて書く"],
+      "処理": ["設定が無ければ何もしない", "時刻・案内・入力・結果と、盤面の道路・区画・建物の数を一つにまとめて書く", "画面に出している行（上部バー・統計パネル・文字の帯・入力欄）を UiaElementCatalog で要素の一覧にして書く"],
       "副作用": { "ファイル": "状態ファイルを書く（内容が変わった時だけ）" },
-      "補足": ["盤面の数は、盤面の写しがある時だけ数える"]
+      "補足": ["盤面の数は、盤面の写しがある時だけ数える", "統計パネルの行は drawStatisticsPanel と同じ行数の上限で切る（パネルが描けない高さなら空）"]
     }
     */
     private fun publishUiaState() {
         val file = uiaState ?: return
         val snapshot = board()
+        // 文字の帯の行は描画と同じ関数で作る（描画の直後なので同じ内容になる）
+        val bandLines = screenLines()
+        // 統計パネルの行数の上限は drawStatisticsPanel と同じ式で求める
+        val panelTop = Gdx.graphics.height.toFloat() - HUD_HEIGHT
+        val panelHeight = panelTop - textBlockHeight(bandLines.size)
+        val fitting = ((panelHeight - TOP_MARGIN - LINE_GAP) / LINE_GAP).toInt() + 1
+        val panelLines = if (panelHeight <= 0f || fitting < 1) {
+            emptyList()
+        } else {
+            statistics?.invoke()?.lines()?.let { ScreenTextLayout.limitLines(it, fitting) }.orEmpty()
+        }
+        val elements = UiaElementCatalog().elements(
+            hudLine = HudText.line(overlay.label(), balance(), if (roadMode) "道路" else "区画"),
+            panelLines = panelLines,
+            bandLines = bandLines,
+            inputLine = commands.currentLine(),
+        )
         file.publish(
             UiaState(
                 clock = overlay.label(),
@@ -286,6 +303,7 @@ final class CityBuilderApp(
                 roads = snapshot?.roads?.size ?: 0,
                 plots = snapshot?.plots?.size ?: 0,
                 buildings = snapshot?.buildings?.size ?: 0,
+                elements = elements,
             ),
         )
     }
@@ -437,6 +455,8 @@ final class CityBuilderApp(
         boxes.end()
         // 下端より下（基準線が下端から一行分未満）に入る行は描かない
         val fitting = ((panelHeight - TOP_MARGIN - LINE_GAP) / LINE_GAP).toInt() + 1
+        // 入る行が一つも無い時は文字を描かない（limitLines は 1 以上を要求するため）
+        if (fitting < 1) return
         val rows = ScreenTextLayout.limitLines(provider().lines(), fitting)
         spriteBatch.begin()
         TextPlacements.panel(width, panelTop, rows).forEach { bitmapFont.draw(spriteBatch, it.text, it.x, it.y) }
