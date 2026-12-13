@@ -38,7 +38,16 @@ final class ScreenLayoutAudit {
                 textRgb = text, backgroundRgb = rgb(CityBuilderApp.PANEL_BACKGROUND),
             )
         }
-        return listOf(hud) + panel
+        // 下端の文字の帯は、描画の背景（黒）の上に半透明の黒を重ねるので、実際の背景は黒になる
+        val band = (0 until PANEL_CHECKED_LINES).map { index ->
+            LayoutChecker.Box(
+                id = "band-line-$index", kind = "text", row = null,
+                top = (CityBuilderApp.LINE_GAP * index).toInt(),
+                padding = CityBuilderApp.LEFT.toInt(), fontSize = JapaneseFontLoader.FONT_SIZE,
+                textRgb = text, backgroundRgb = BAND_BACKGROUND,
+            )
+        }
+        return listOf(hud) + panel + band
     }
 
     // Color を 0 から 255 の三つ組に直す
@@ -54,6 +63,8 @@ final class ScreenLayoutAudit {
         Triple((color.r * 255).toInt(), (color.g * 255).toInt(), (color.b * 255).toInt())
 
     private companion object {
+        // 文字の帯の背景（黒）
+        val BAND_BACKGROUND = Triple(0, 0, 0)
         // 統計パネルの先頭から検査する行数（描画の上限と同じ考え方で、三行を代表にする）
         const val PANEL_CHECKED_LINES = 3
     }

@@ -26,15 +26,15 @@ final class ScreenLayoutAuditTest {
         assertEquals(emptyList<LayoutChecker.Violation>(), found, "今の画面に欠点: $found")
     }
 
-    // 検査の入力が、上部バーと統計パネルの要素を全部含むことを確かめる
+    // 検査の入力が、上部バー・統計パネル・文字の帯の要素を全部含むことを確かめる
     /*
     {
-      "責務": { "auditCoversHudAndPanel": "検査の入力に上部バーと統計パネルの要素が含まれることを確かめる" }
+      "責務": { "auditCoversHudAndPanel": "検査の入力に上部バー・統計パネル・文字の帯の要素が含まれることを確かめる" }
     }
     */
     @Test
     fun auditCoversHudAndPanel() {
         val ids = ScreenLayoutAudit().boxes().map { it.id }
-        assertEquals(listOf("hud-line", "panel-line-0", "panel-line-1", "panel-line-2"), ids)
+        assertEquals(listOf("hud-line", "panel-line-0", "panel-line-1", "panel-line-2", "band-line-0", "band-line-1", "band-line-2"), ids)
     }
 }
