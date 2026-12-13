@@ -1,0 +1,40 @@
+package com.tomiya.citybuilder.ui
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+// 実際の画面の定数から作った要素に、配置の欠点が無いことを確かめる（AI を使わない検査）
+/*
+{
+  "責務": {
+    "ScreenLayoutAuditTest": "今の画面の定数で、配置検査が欠点を一つも指摘しないことを確かめる"
+  }
+}
+*/
+final class ScreenLayoutAuditTest {
+
+    // 今の画面の要素に欠点が無いことを確かめる（定数を変えて欠点が入った時に落ちる）
+    /*
+    {
+      "責務": { "currentScreenHasNoLayoutViolation": "今の定数の画面で、配置検査の指摘が空であることを確かめる" }
+    }
+    */
+    @Test
+    fun currentScreenHasNoLayoutViolation() {
+        val boxes = ScreenLayoutAudit().boxes()
+        val found = LayoutChecker().check(boxes)
+        assertEquals(emptyList<LayoutChecker.Violation>(), found, "今の画面に欠点: $found")
+    }
+
+    // 検査の入力が、上部バーと統計パネルの要素を全部含むことを確かめる
+    /*
+    {
+      "責務": { "auditCoversHudAndPanel": "検査の入力に上部バーと統計パネルの要素が含まれることを確かめる" }
+    }
+    */
+    @Test
+    fun auditCoversHudAndPanel() {
+        val ids = ScreenLayoutAudit().boxes().map { it.id }
+        assertEquals(listOf("hud-line", "panel-line-0", "panel-line-1", "panel-line-2"), ids)
+    }
+}

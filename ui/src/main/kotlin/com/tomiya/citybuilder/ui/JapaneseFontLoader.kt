@@ -63,7 +63,7 @@ final class JapaneseFontLoader {
         return builder.toString()
     }
 
-    private companion object {
+    internal companion object {
         // 同梱フォントの場所（ui の resources 配下）
         const val FONT_PATH = "fonts/NotoSansJP-Regular.ttf"
         // 画面に描く文字の大きさ（ピクセル）
