@@ -6,6 +6,7 @@ import com.badlogic.gdx.Input
 import com.badlogic.gdx.InputAdapter
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.g2d.BitmapFont
+import com.badlogic.gdx.graphics.g2d.GlyphLayout
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.badlogic.gdx.graphics.GL20
@@ -271,7 +272,7 @@ final class CityBuilderApp(
       "責務": { "publishUiaState": "UIA が読む状態ファイルへ、画面の内容と盤面の数を書く（状態ファイルが設定されている時だけ）" },
       "処理": ["設定が無ければ何もしない", "時刻・案内・入力・結果と、盤面の道路・区画・建物の数を一つにまとめて書く", "画面に出している行（上部バー・統計パネル・文字の帯・入力欄）を UiaElementCatalog で要素の一覧にして書く"],
       "副作用": { "ファイル": "状態ファイルを書く（内容が変わった時だけ）" },
-      "補足": ["盤面の数は、盤面の写しがある時だけ数える", "統計パネルの行は drawStatisticsPanel と同じ行数の上限で切る（パネルが描けない高さなら空）", "要素の位置は TextPlacements から作るが、幅と高さは未計測のため 0 にする"]
+      "補足": ["盤面の数は、盤面の写しがある時だけ数える", "統計パネルの行は drawStatisticsPanel と同じ行数の上限で切る（パネルが描けない高さなら空）", "要素の位置は TextPlacements から作るが、幅と高さは描画と同じフォントで測る（フォントが無い時は 0）"]
     }
     */
     private fun publishUiaState() {
@@ -295,8 +296,16 @@ final class CityBuilderApp(
         // 幅と高さは、まだ測っていないので 0 のまま（描画の文字の大きさを測る処理は後で足す）
         val windowHeight = Gdx.graphics.height.toFloat()
         // 描画の y は画面の下が原点なので、UIA が使う左上の原点へ直す（文字の高さは未計測のため、基線の位置）
-        fun placed(placement: TextPlacements.TextPlacement) =
-            UiaRect(placement.x.toInt(), (windowHeight - placement.y).toInt(), 0, 0)
+        // 文字の幅と高さは、描画と同じフォントで測る。フォントが無い時は 0 のまま
+        val measureFont = font
+        val layout = GlyphLayout()
+        fun placed(placement: TextPlacements.TextPlacement): UiaRect {
+            val x = placement.x.toInt()
+            if (measureFont == null) return UiaRect(x, (windowHeight - placement.y).toInt(), 0, 0)
+            layout.setText(measureFont, placement.text)
+            // 上端は、基線から文字の高さを引いた位置にする
+            return UiaRect(x, (windowHeight - placement.y - layout.height).toInt(), layout.width.toInt(), layout.height.toInt())
+        }
         val geometry = buildList {
             if (hudLine.isNotBlank()) add(placed(TextPlacements.hud(Gdx.graphics.height.toFloat(), hudLine)))
             TextPlacements.panel(width, panelTop, panelLines).filter { it.text.isNotBlank() }.forEach { add(placed(it)) }
