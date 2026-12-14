@@ -61,8 +61,11 @@ internal sealed class ElementProvider(UiaElementInfo info, int index, RootProvid
     // 実行時の識別子。窓の中の並び順から作る
     public int[]? GetRuntimeId() => [2, index];
 
-    // 位置は状態ファイルに無いので、空の矩形を返す（UIA の位置は後で扱う）
-    public Rect BoundingRectangle => Rect.Empty;
+    // 状態ファイルの位置と大きさから矩形を返す。幅か高さが 0 以下の時は、空の矩形を返す
+    public Rect BoundingRectangle =>
+        info.Width > 0 && info.Height > 0
+            ? new Rect(info.X, info.Y, info.Width, info.Height)
+            : Rect.Empty;
 
     public IRawElementProviderFragmentRoot FragmentRoot => root;
 
