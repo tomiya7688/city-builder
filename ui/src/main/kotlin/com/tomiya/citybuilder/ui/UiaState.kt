@@ -8,15 +8,26 @@ import java.nio.file.StandardCopyOption
 
 /*
 {
-  "責務": { "UiaElement": "UIA に公開する画面の要素一つ（役割と名前）を表す" },
+  "責務": { "UiaElement": "UIA に公開する画面の要素一つ（役割・名前・画面上の位置と大きさ）を表す" },
   "フィールド": {
     "role": "要素の役割（例: button）",
-    "name": "要素の名前（読み上げられる文字）"
+    "name": "要素の名前（読み上げられる文字）",
+    "x": "画面上の左端の x（px、既定は 0）",
+    "y": "画面上の y（px、既定は 0）",
+    "width": "幅（px、既定は 0）",
+    "height": "高さ（px、既定は 0）"
   },
-  "補足": ["クラスは final で、値の比較ができるように data class にする"]
+  "補足": ["クラスは final で、値の比較ができるように data class にする", "x・y・width・height は既定の 0 にしておけば、位置を渡さない呼び出しもそのまま使える"]
 }
 */
-final data class UiaElement(val role: String, val name: String)
+final data class UiaElement(
+    val role: String,
+    val name: String,
+    val x: Int = 0,
+    val y: Int = 0,
+    val width: Int = 0,
+    val height: Int = 0,
+)
 
 /*
 {
@@ -67,7 +78,12 @@ final data class UiaState(
         elements.forEachIndexed { index, element ->
             if (index > 0) append(',')
             append("{\"role\":").append(quote(element.role))
-            append(",\"name\":").append(quote(element.name)).append('}')
+            append(",\"name\":").append(quote(element.name))
+            // 画面上の位置と大きさは、name の後に x・y・width・height の順で書く
+            append(",\"x\":").append(element.x)
+            append(",\"y\":").append(element.y)
+            append(",\"width\":").append(element.width)
+            append(",\"height\":").append(element.height).append('}')
         }
         append(']')
         append('}')

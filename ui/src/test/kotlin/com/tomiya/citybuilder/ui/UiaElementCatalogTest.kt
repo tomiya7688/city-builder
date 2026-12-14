@@ -75,6 +75,42 @@ final class UiaElementCatalogTest {
     /*
     {
       "責務": {
+        "assignsGeometryInOrder": "位置を渡すと要素の順番どおりに矩形が付き、足りない分は 0、余った矩形は無視されることを確かめる"
+      }
+    }
+    */
+    @Test
+    fun `位置を渡すと要素の順番どおりに矩形を付ける`() {
+        val elements = UiaElementCatalog().elements(
+            hudLine = "HUD",
+            panelLines = listOf("P"),
+            bandLines = listOf("B"),
+            inputLine = "入力",
+            geometry = listOf(
+                UiaRect(1, 2, 3, 4),
+                UiaRect(5, 6, 7, 8),
+                UiaRect(9, 10, 11, 12),
+                UiaRect(13, 14, 15, 16),
+                UiaRect(99, 99, 99, 99),
+            ),
+        )
+        assertEquals(
+            listOf(
+                UiaElement("text", "HUD", 1, 2, 3, 4),
+                UiaElement("text", "P", 5, 6, 7, 8),
+                UiaElement("text", "B", 9, 10, 11, 12),
+                UiaElement("edit", "入力欄", 13, 14, 15, 16),
+            ),
+            elements,
+        )
+        // 矩形が足りない時は、その要素の位置は 0 のまま
+        val short = UiaElementCatalog().elements("H", emptyList(), emptyList(), "", geometry = emptyList())
+        assertEquals(listOf(UiaElement("text", "H")), short)
+    }
+
+    /*
+    {
+      "責務": {
         "bandAndPanelAreText": "文字の帯と統計パネルの行の役割が text になることを確かめる"
       }
     }

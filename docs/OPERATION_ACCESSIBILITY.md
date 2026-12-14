@@ -63,7 +63,8 @@
   役割は `text` と `edit` の二種類です。C# 側では `RoleMap` と `ElementProvider` が、この役割を UIA の型へ対応づけます。
   `RootProvider` は `IRawElementProviderFragmentRoot` を実装し、要素を窓の子として並べます（`ElementProvider` は `IRawElementProviderFragment`）。
   ビルドは通りますが、Windows の UIA での木の動作は未確認です。Wine では確かめられないため、Windows の環境で確かめます。
-  未完了: 要素の位置（矩形）と、キーボードでの移動。
+  要素の矩形は、x・y を描画の文字の位置から作ります（y は画面の上を原点にした基線の位置）。
+  幅と高さは未計測のため 0 です。未完了: 文字の幅と高さの計測、キーボードでの移動。
 - ゲームの操作を UIA から行うのは、初版では入力欄への文字の送信に限る。
 
 ## エミュレータと検証（Windows の実機がない環境）

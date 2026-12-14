@@ -271,7 +271,7 @@ final class CityBuilderApp(
       "責務": { "publishUiaState": "UIA が読む状態ファイルへ、画面の内容と盤面の数を書く（状態ファイルが設定されている時だけ）" },
       "処理": ["設定が無ければ何もしない", "時刻・案内・入力・結果と、盤面の道路・区画・建物の数を一つにまとめて書く", "画面に出している行（上部バー・統計パネル・文字の帯・入力欄）を UiaElementCatalog で要素の一覧にして書く"],
       "副作用": { "ファイル": "状態ファイルを書く（内容が変わった時だけ）" },
-      "補足": ["盤面の数は、盤面の写しがある時だけ数える", "統計パネルの行は drawStatisticsPanel と同じ行数の上限で切る（パネルが描けない高さなら空）"]
+      "補足": ["盤面の数は、盤面の写しがある時だけ数える", "統計パネルの行は drawStatisticsPanel と同じ行数の上限で切る（パネルが描けない高さなら空）", "要素の位置は TextPlacements から作るが、幅と高さは未計測のため 0 にする"]
     }
     */
     private fun publishUiaState() {
@@ -288,11 +288,28 @@ final class CityBuilderApp(
         } else {
             statistics?.invoke()?.lines()?.let { ScreenTextLayout.limitLines(it, fitting) }.orEmpty()
         }
+        val hudLine = HudText.line(overlay.label(), balance(), if (roadMode) "道路" else "区画")
+        val inputLine = commands.currentLine()
+        val width = Gdx.graphics.width.toFloat()
+        // 位置は描画と同じ TextPlacements から作る。要素の一覧と同じ順番・同じ空行の除外で並べる
+        // 幅と高さは、まだ測っていないので 0 のまま（描画の文字の大きさを測る処理は後で足す）
+        val windowHeight = Gdx.graphics.height.toFloat()
+        // 描画の y は画面の下が原点なので、UIA が使う左上の原点へ直す（文字の高さは未計測のため、基線の位置）
+        fun placed(placement: TextPlacements.TextPlacement) =
+            UiaRect(placement.x.toInt(), (windowHeight - placement.y).toInt(), 0, 0)
+        val geometry = buildList {
+            if (hudLine.isNotBlank()) add(placed(TextPlacements.hud(Gdx.graphics.height.toFloat(), hudLine)))
+            TextPlacements.panel(width, panelTop, panelLines).filter { it.text.isNotBlank() }.forEach { add(placed(it)) }
+            TextPlacements.band(textBlockHeight(bandLines.size), bandLines).filter { it.text.isNotBlank() }.forEach { add(placed(it)) }
+            // 入力欄は文字の位置を持たないので、位置は 0 にする
+            if (inputLine.isNotBlank()) add(UiaRect(0, 0, 0, 0))
+        }
         val elements = UiaElementCatalog().elements(
-            hudLine = HudText.line(overlay.label(), balance(), if (roadMode) "道路" else "区画"),
+            hudLine = hudLine,
             panelLines = panelLines,
             bandLines = bandLines,
-            inputLine = commands.currentLine(),
+            inputLine = inputLine,
+            geometry = geometry,
         )
         file.publish(
             UiaState(

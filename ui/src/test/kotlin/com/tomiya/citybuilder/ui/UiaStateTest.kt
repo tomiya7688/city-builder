@@ -61,8 +61,29 @@ final class UiaStateTest {
         )
         assertEquals(
             "{\"clock\":\"12:00\",\"guide\":\"g\",\"input\":\"\",\"result\":\"\",\"roads\":0,\"plots\":0,\"buildings\":0," +
-                "\"elements\":[{\"role\":\"button\",\"name\":\"道路\"},{\"role\":\"text\",\"name\":\"残り 3\"}]}",
+                "\"elements\":[{\"role\":\"button\",\"name\":\"道路\",\"x\":0,\"y\":0,\"width\":0,\"height\":0}," +
+                "{\"role\":\"text\",\"name\":\"残り 3\",\"x\":0,\"y\":0,\"width\":0,\"height\":0}]}",
             state.toJson(),
+        )
+    }
+
+    /*
+    {
+      "責務": {
+        "writesElementRect": "要素の位置と大きさが、name の後に x・y・width・height の順で整数として出ることを確かめる"
+      }
+    }
+    */
+    @Test
+    fun `要素の位置と大きさを name の後に x y width height の順で書く`() {
+        val state = UiaState(
+            "12:00", "g", "", "", 0, 0, 0,
+            listOf(UiaElement("text", "HUD", x = 3, y = 700, width = 120, height = 18)),
+        )
+        assertTrue(
+            state.toJson().endsWith(
+                "\"elements\":[{\"role\":\"text\",\"name\":\"HUD\",\"x\":3,\"y\":700,\"width\":120,\"height\":18}]}",
+            ),
         )
     }
 
@@ -78,7 +99,7 @@ final class UiaStateTest {
         val state = UiaState("", "", "", "", 0, 0, 0, listOf(UiaElement("button", "a\"b")))
         assertEquals(
             "{\"clock\":\"\",\"guide\":\"\",\"input\":\"\",\"result\":\"\",\"roads\":0,\"plots\":0,\"buildings\":0," +
-                "\"elements\":[{\"role\":\"button\",\"name\":\"a\\\"b\"}]}",
+                "\"elements\":[{\"role\":\"button\",\"name\":\"a\\\"b\",\"x\":0,\"y\":0,\"width\":0,\"height\":0}]}",
             state.toJson(),
         )
     }
