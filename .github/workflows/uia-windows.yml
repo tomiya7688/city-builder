@@ -1,0 +1,20 @@
+name: uia-windows
+
+# Windows の UIA の木を、プロバイダと確認用クライアントで実際に読んで確かめる
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  uia-tree:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: 窓の子要素を UIA で読む
+        shell: pwsh
+        run: ./tools/uia/uia_tree_check.ps1

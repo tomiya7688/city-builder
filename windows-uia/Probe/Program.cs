@@ -26,6 +26,12 @@ internal static class Program
                 Console.WriteLine($"name={window.Current.Name}");
                 Console.WriteLine($"help={window.Current.HelpText}");
                 Console.WriteLine($"type={window.Current.ControlType.ProgrammaticName}");
+                // 窓の子要素を、名前・種類・矩形の順に一行ずつ表示する（木の公開を確かめるため）
+                foreach (AutomationElement child in window.FindAll(TreeScope.Children, Condition.TrueCondition))
+                {
+                    var rect = child.Current.BoundingRectangle;
+                    Console.WriteLine($"child={child.Current.Name}|{child.Current.ControlType.ProgrammaticName}|{rect.Width}x{rect.Height}");
+                }
                 return 0;
             }
             Thread.Sleep(500);

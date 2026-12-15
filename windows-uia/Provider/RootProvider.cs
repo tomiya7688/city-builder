@@ -9,7 +9,7 @@ namespace CityBuilder.Uia;
 /*
 {
   "責務": {
-    "RootProvider": "窓の要素を UIA に公開し、名前と案内を状態ファイルから読んで返す。状態ファイルの要素を子として並べる"
+    "RootProvider": "窓の要素を UIA に公開し、名前と案内を状態ファイルから読んで返す。状態ファイルの要素を子として並べ、子へのフォーカスを持つ"
   },
   "フィールド": {
     "form": "UIA が見つける対象の窓",
@@ -40,6 +40,19 @@ internal sealed class RootProvider(Form form, StateFile state) : IRawElementProv
             return false;
         return null;
     }
+
+    // 窓の中でキーボードのフォーカスがある子要素の並び順。無ければ null
+    public int? FocusedIndex { get; private set; }
+
+    // 子要素にフォーカスを移す。範囲外の指定は無視する
+    public void Focus(int index)
+    {
+        if (index < 0 || index >= state.Read().Elements.Count) return;
+        FocusedIndex = index;
+    }
+
+    // 窓の中でキーボードのフォーカスがある子要素を返す。無ければ null
+    public IRawElementProviderFragment? FocusedChild() => FocusedIndex is int i ? ChildAt(i) : null;
 
     // 窓の子要素を、状態ファイルの並び順で一つ返す。範囲外は null
     public IRawElementProviderFragment? ChildAt(int index)
@@ -77,8 +90,8 @@ internal sealed class RootProvider(Form form, StateFile state) : IRawElementProv
     public IRawElementProviderFragment? ElementProviderFromPoint(double x, double y) => null;
 
     // 窓が持つフォーカスは無い
-    public IRawElementProviderFragment? GetFocus() => null;
+    public IRawElementProviderFragment? GetFocus() => FocusedChild();
 
-    // 窓にフォーカスは渡さない
+    // 窓にフォーカスを渡す。窓自体は子の中の一つを選ばないので、フォーカスの位置は変えない
     public void SetFocus() { }
 }

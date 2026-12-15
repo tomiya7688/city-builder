@@ -34,7 +34,9 @@ internal sealed class ElementProvider(UiaElementInfo info, int index, RootProvid
         if (propertyId == AutomationElementIdentifiers.ControlTypeProperty.Id)
             return RoleMap.ToControlTypeId(info.Role);
         if (propertyId == AutomationElementIdentifiers.IsKeyboardFocusableProperty.Id)
-            return false;
+            return true;
+        if (propertyId == AutomationElementIdentifiers.HasKeyboardFocusProperty.Id)
+            return root.FocusedIndex == index;
         return null;
     }
 
@@ -69,6 +71,6 @@ internal sealed class ElementProvider(UiaElementInfo info, int index, RootProvid
 
     public IRawElementProviderFragmentRoot FragmentRoot => root;
 
-    // 要素にフォーカスは渡さない（キーボードで触れない最小構成）
-    public void SetFocus() { }
+    // この要素にキーボードのフォーカスを移す
+    public void SetFocus() => root.Focus(index);
 }
