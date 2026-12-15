@@ -1,7 +1,7 @@
 # Windows で UIA の木を確かめる。状態ファイルを作り、プロバイダを起動し、確認用クライアントで子要素を読み、期待する名前が出るかを見る
 # 引数: なし。終了コード: 0 は確かめられた、1 は期待する要素が見つからなかった
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $state = Join-Path $env:TEMP 'city-builder-uia-state.json'
 $json = '{"clock":"12:00","guide":"案内","input":"","result":"","roads":0,"plots":0,"buildings":0,"elements":[{"role":"text","name":"HUDの行","x":10,"y":20,"width":100,"height":30},{"role":"edit","name":"入力欄","x":0,"y":0,"width":0,"height":0}]}'
 Set-Content -Path $state -Value $json -Encoding UTF8
