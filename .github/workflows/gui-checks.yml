@@ -25,6 +25,8 @@ jobs:
       - name: Compare with the baseline (fails above 1%)
         run: python3 tools/gui/pixel_diff.py tools/gui/baseline/screen.png "$RUNNER_TEMP/gui/screen.png" 0.01
 
+      - name: Check that each UIA text rectangle contains text pixels
+        run: python3 tools/gui/check_uia_text.py "$RUNNER_TEMP/gui/uia.json" "$RUNNER_TEMP/gui/screen.png"
       - name: Read the screen text with Japanese OCR
         run: python3 tools/gui/ocr_check.py "$RUNNER_TEMP/gui/screen.png"
       - name: Test the judge logic (no model)

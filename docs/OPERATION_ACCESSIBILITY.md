@@ -142,7 +142,7 @@
 - 確かめる手段（次に実装する）:
   1. ヘッドレスの試験では、フォントを読めないため、矩形の値を直接比べない。
   2. GUI の画面キャプチャ（`tools/gui/capture_gui.sh`）で得た画像の、矩形の範囲に文字の画素があることを確かめる。判定は、既存の画素の検査と同じ閾値の考え方に従う。
-- 実装: `tools/gui/rect_text_check.py` が、矩形の中の明るい画素の割合を求め、既定の 2% 以上なら文字ありとします（試験は `tools/gui/test_rect_text_check.py`）。CI の画面キャプチャへの接続は、次の区切りで行います。
+- 実装: `tools/gui/rect_text_check.py` が、矩形の中の明るい画素の割合を求め、既定の 2% 以上なら文字ありとします（試験は `tools/gui/test_rect_text_check.py`）。CI（`gui-checks.yml`）は、`tools/gui/check_uia_text.py` で、状態ファイルの文字の要素ごとに判定します。この接続は、CI の結果が出るまで未確認です。
 - 範囲外: 文字の矩形と描画の文字が一致する厳密な画素の比較は行わない。窓の見た目の変化は、既存の画素の差分検査（`tools/gui/pixel_diff.py`）で別に確かめる。
 
 ## GUI の自動検査（AI を使わない分）
