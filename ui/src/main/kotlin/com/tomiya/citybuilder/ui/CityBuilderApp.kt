@@ -301,10 +301,11 @@ final class CityBuilderApp(
         val layout = GlyphLayout()
         fun placed(placement: TextPlacements.TextPlacement): UiaRect {
             val x = placement.x.toInt()
-            if (measureFont == null) return UiaRect(x, (windowHeight - placement.y).toInt(), 0, 0)
+            val top = TextPlacements.screenTop(windowHeight, placement).toInt()
+            if (measureFont == null) return UiaRect(x, top, 0, 0)
             layout.setText(measureFont, placement.text)
-            // 上端は、基線から文字の高さを引いた位置にする
-            return UiaRect(x, (windowHeight - placement.y - layout.height).toInt(), layout.width.toInt(), layout.height.toInt())
+            // 上端は描画の文字の上端と同じにする（TextPlacements.screenTop が、描画の y を上端として扱う）
+            return UiaRect(x, top, layout.width.toInt(), layout.height.toInt())
         }
         val geometry = buildList {
             if (hudLine.isNotBlank()) add(placed(TextPlacements.hud(Gdx.graphics.height.toFloat(), hudLine)))

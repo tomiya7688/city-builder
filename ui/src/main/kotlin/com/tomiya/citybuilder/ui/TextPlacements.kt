@@ -20,6 +20,19 @@ object TextPlacements {
     */
     final data class TextPlacement(val text: String, val x: Float, val y: Float)
 
+    // 文字の上端の画面の y（画面の上が原点）を、描画の位置から求める
+    /*
+    {
+      "責務": { "screenTop": "描画の y（画面の下が原点・文字の上端）を、UIA の上端の y（画面の上が原点）に直す" },
+      "処理": ["窓の高さから描画の y を引く", "libGDX の BitmapFont は y を文字の上端として描くため、基線の補正をしない"],
+      "引数": { "windowHeight": "窓の高さ（px）", "placement": "描画の位置" },
+      "戻り値": "上端の y（px、画面の上が原点）",
+      "副作用": { "なし": "計算だけを行う" },
+      "補足": ["矩形の上端と描画の文字の上端を一致させるための式", "以前は文字の高さを引いていたため、矩形が文字より上にずれていた"]
+    }
+    */
+    fun screenTop(windowHeight: Float, placement: TextPlacement): Float = windowHeight - placement.y
+
     // 上部バーの一行の位置を返す
     /*
     {
