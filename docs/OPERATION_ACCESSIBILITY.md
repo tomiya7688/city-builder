@@ -71,6 +71,7 @@
   未完了: 入力欄の矩形（文字の位置を持たないため 0 のまま）。キーボードのフォーカスは実装済みで、Windows の CI で確かめます。
 - ゲームの操作を UIA から行うのは、入力欄への文字の送信に限る。
 - 要素のキーボードでのフォーカス: 要素は `IsKeyboardFocusable` を真にし、`SetFocus` でフォーカスを受ける。窓は、フォーカスのある子要素を `GetFocus` で返す。フォーカスは読み上げのためのもので、要素を押す操作は含まない。
+  Windows の CI（`uia-windows`）は、入力欄に `SetFocus` を呼び、`HasKeyboardFocus` が真になることを確かめます。
 
 ## エミュレータと検証（Windows の実機がない環境）
 - Linux で、Wine（Windows の互換層）を使う。Wine に .NET 実行環境（wine-mono か .NET Framework）を入れ、UIA のクライアント（UIAutomationClient）でゲームのウィンドウと要素を読めるかを確かめる。

@@ -32,6 +32,14 @@ internal static class Program
                     var rect = child.Current.BoundingRectangle;
                     Console.WriteLine($"child={child.Current.Name}|{child.Current.ControlType.ProgrammaticName}|{rect.Width}x{rect.Height}");
                 }
+                // 入力欄にキーボードのフォーカスを移し、フォーカスが移ったかを表示する（フォーカスの確認のため）
+                foreach (AutomationElement child in window.FindAll(TreeScope.Children, Condition.TrueCondition))
+                {
+                    if (child.Current.Name != "入力欄") continue;
+                    child.SetFocus();
+                    Thread.Sleep(200);
+                    Console.WriteLine($"focus={child.Current.Name}|{child.Current.HasKeyboardFocus}");
+                }
                 return 0;
             }
             Thread.Sleep(500);
