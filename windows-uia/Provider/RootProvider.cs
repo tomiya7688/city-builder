@@ -54,6 +54,9 @@ internal sealed class RootProvider(Form form, StateFile state) : IRawElementProv
     // 窓の中でキーボードのフォーカスがある子要素を返す。無ければ null
     public IRawElementProviderFragment? FocusedChild() => FocusedIndex is int i ? ChildAt(i) : null;
 
+    // 窓の画面上の左上の位置。子要素の位置（窓の中の座標）を画面の座標へ直すのに使う
+    public (double X, double Y) Origin => (form.Location.X, form.Location.Y);
+
     // 窓の子要素を、状態ファイルの並び順で一つ返す。範囲外は null
     public IRawElementProviderFragment? ChildAt(int index)
     {

@@ -32,6 +32,16 @@ internal static class Program
                     var rect = child.Current.BoundingRectangle;
                     Console.WriteLine($"child={child.Current.Name}|{child.Current.ControlType.ProgrammaticName}|{rect.Width}x{rect.Height}");
                 }
+                // 子要素の矩形が、窓の矩形の中に入るかを表示する（位置の座標系を確かめるため）
+                var windowRect = window.Current.BoundingRectangle;
+                foreach (AutomationElement child in window.FindAll(TreeScope.Children, Condition.TrueCondition))
+                {
+                    if (child.Current.Name != "HUDの行") continue;
+                    var c = child.Current.BoundingRectangle;
+                    var inside = c.Left >= windowRect.Left && c.Top >= windowRect.Top
+                        && c.Right <= windowRect.Right + 1 && c.Bottom <= windowRect.Bottom + 1;
+                    Console.WriteLine($"inside={child.Current.Name}|{inside}");
+                }
                 // 入力欄にキーボードのフォーカスを移し、フォーカスが移ったかを表示する（フォーカスの確認のため）
                 foreach (AutomationElement child in window.FindAll(TreeScope.Children, Condition.TrueCondition))
                 {
