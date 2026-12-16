@@ -18,7 +18,8 @@ $provider = Start-Process -FilePath $providerExe -ArgumentList @($state) -PassTh
 try {
     $probeOut = & $probeExe $provider.Id 2>&1
     $probeOut | ForEach-Object { Write-Output $_ }
-    $ok = ($probeOut | Select-String -SimpleMatch 'child=HUDの行') -and ($probeOut | Select-String -SimpleMatch 'child=入力欄')
+    # 名前だけでなく、状態ファイルの幅と高さ（100x30）が UIA の矩形に出ていることも確かめる
+    $ok = ($probeOut | Select-String -SimpleMatch 'child=HUDの行|ControlType.Text|100x30') -and ($probeOut | Select-String -SimpleMatch 'child=入力欄')
     if ($ok) { Write-Output 'UIA 木の確認: 成功'; exit 0 }
     Write-Output 'UIA 木の確認: 期待する子要素が見つからない'
     exit 1
