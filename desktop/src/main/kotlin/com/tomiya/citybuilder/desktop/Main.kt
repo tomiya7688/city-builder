@@ -67,6 +67,8 @@ fun main(args: Array<String>) {
         setWindowedMode(graphics.width, graphics.height)
         setForegroundFPS(graphics.fpsLimit)
         useVsync(graphics.vsync)
+        // UIA の座標（窓の中の座標）と撮った画面の座標を一致させるため、状態ファイルを使う時は窓を左上に置く
+        if (System.getenv("CITY_BUILDER_UIA_STATE")?.isNotBlank() == true) setWindowPosition(0, 0)
     }
     try {
         // UIA が読む状態ファイル（環境変数で場所を指定した時だけ書く）
