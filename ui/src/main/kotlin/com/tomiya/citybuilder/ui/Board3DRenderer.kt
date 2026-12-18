@@ -9,6 +9,7 @@ import com.badlogic.gdx.graphics.VertexAttributes
 import com.badlogic.gdx.graphics.g3d.Material
 import com.badlogic.gdx.graphics.g3d.ModelBatch
 import com.badlogic.gdx.graphics.g3d.Renderable
+import com.badlogic.gdx.graphics.g3d.attributes.IntAttribute
 
 /*
 {
@@ -257,7 +258,8 @@ final class Board3DRenderer(
 
         val renderable = Renderable()
         renderable.meshPart.set(id, mesh, 0, vertexCount, GL20.GL_TRIANGLES)
-        renderable.material = Material()
+        // 素材ごとの「後ろ向きの面を捨てる」設定を外す（地面は上から見る向きで作るため、捨てると消える）
+        renderable.material = Material(IntAttribute.createCullFace(GL20.GL_NONE))
         renderables.add(renderable)
     }
 

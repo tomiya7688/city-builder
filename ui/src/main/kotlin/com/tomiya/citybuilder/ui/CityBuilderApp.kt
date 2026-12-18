@@ -559,6 +559,8 @@ final class CityBuilderApp(
         // 盤面が前回と同じ時は作り直さない（メッシュは盤面が変わった時だけ作る）
         if (snapshot != board3DSnapshot) {
             renderer.setBoard(snapshot.width, snapshot.height, floorsFor(snapshot))
+            // 盤面が新しくなった時だけ、注視点と距離を盤面に合わせる
+            camera.focusBoard(snapshot.width, snapshot.height)
             board3DSnapshot = snapshot
         }
         // カメラの投影を領域の大きさに合わせ、回転・距離・注視点の状態から位置を求める
