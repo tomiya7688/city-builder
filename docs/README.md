@@ -58,6 +58,7 @@
 | 交通の縦断仕様 | 横断歩道、競合、経路と閉鎖 | [TRAFFIC_VERTICAL_SLICE](TRAFFIC_VERTICAL_SLICE.md) |
 | 都市システムの統合 | 電力・水・税などの共有率と状態変化 | [DOMAIN_INTEGRATION](DOMAIN_INTEGRATION.md) |
 | 技術構成 | Java 21、Kotlin、Gradle、libGDX | [TECH_STACK](TECH_STACK.md) |
+| 3D の都市描画 | 斜め俯瞰 3D への移行、座標、段階と完了の条件 | [CITY_3D_RENDERING](CITY_3D_RENDERING.md) |
 | JVM のコンポーネント設計 | 責務、モジュール、API 契約 | [JVM_COMPONENT_DESIGN](JVM_COMPONENT_DESIGN.md) |
 | コーディング規約 | 継承、オーバーロード、final、UPD、検査 | [CODING_RULES](CODING_RULES.md) |
 | シミュレーション設計（概要） | 集団とイベントの考え方 | [SIMULATION_DESIGN](SIMULATION_DESIGN.md) |
