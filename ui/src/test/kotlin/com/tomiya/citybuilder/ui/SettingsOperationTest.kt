@@ -24,12 +24,13 @@ final class SettingsOperationTest {
 
         val lines = SettingsOperation.run(emptyList(), graphics, simulation).lines()
 
-        assertEquals(7, lines.size, "全項目（画面 5 行・処理 2 行）が出るべき: $lines")
+        assertEquals(8, lines.size, "全項目（画面 6 行・処理 2 行）が出るべき: $lines")
         assertTrue(lines.contains("ウィンドウの幅: 800"), "幅が出るべき: $lines")
         assertTrue(lines.contains("ウィンドウの高さ: 600"), "高さが出るべき: $lines")
         assertTrue(lines.contains("フレームの上限: 0（上限なし）"), "フレームの上限が出るべき: $lines")
         assertTrue(lines.contains("垂直同期: 有効"), "垂直同期が出るべき: $lines")
         assertTrue(lines.contains("文字の大きさ: 30"), "文字の大きさが出るべき: $lines")
+        assertTrue(lines.contains("描画の細かさ: 中（medium）"), "描画の細かさが出るべき: $lines")
         assertTrue(lines.contains("一歩の長さ: 500 ミリ秒"), "一歩の長さが出るべき: $lines")
         assertTrue(lines.contains("自動の時刻の進み: 無効"), "自動の時刻の進みが出るべき: $lines")
     }

@@ -41,7 +41,7 @@ object SettingsOperation {
         "graphics": "現在の画面の設定",
         "simulation": "現在の処理の設定"
       },
-      "戻り値": { "List<String>": "全項目の行（グラフィック 5 行、処理 2 行）" },
+      "戻り値": { "List<String>": "全項目の行（グラフィック 6 行、処理 2 行）" },
       "副作用": { "なし": "設定の値は変えない" },
       "補足": ["fps の 0 は上限なしなので、その旨を添える", "真偽は 有効 と 無効 で書く"]
     }
@@ -52,6 +52,7 @@ object SettingsOperation {
         "フレームの上限: ${fpsText(graphics.fpsLimit)}",
         "垂直同期: ${onOff(graphics.vsync)}",
         "文字の大きさ: ${graphics.fontSize}",
+        "描画の細かさ: ${graphics.renderQuality.label}（${graphics.renderQuality.fileValue}）",
         "一歩の長さ: ${simulation.stepMillis} ミリ秒",
         "自動の時刻の進み: ${onOff(simulation.realtime)}",
     )
