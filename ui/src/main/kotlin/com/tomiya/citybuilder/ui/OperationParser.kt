@@ -68,6 +68,7 @@ object OperationParser {
             "時刻" -> advance(args)
             "状態" -> exact(args, StatusOperation, "状態")
             "ヘルプ" -> exact(args, HelpOperation, "ヘルプ")
+            "設定" -> if (args.isEmpty()) exact(args, SettingsViewOperation, "設定") else ParseRejected("設定の変更は次の起動から、設定ファイルで行います")
             else -> ParseRejected("不明な操作です: ${words[0]}。$HELP_HINT")
         }
     }

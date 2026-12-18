@@ -25,6 +25,8 @@ final class OperationRunner(
     private val world: CityWorld,
     // 一歩の長さ（ミリ秒）。設定の simulation.step_ms を入れる
     private val stepMillis: Long = SimulationSettings.DEFAULT_STEP_MILLIS,
+    private val graphics: GraphicsSettings = GraphicsSettings(),
+    private val simulation: SimulationSettings = SimulationSettings(),
 ) {
     /*
     {
@@ -48,6 +50,7 @@ final class OperationRunner(
         EconomyOperation -> economy()
         StatusOperation -> status()
         HelpOperation -> HELP
+        SettingsViewOperation -> SettingsOperation.show(graphics, simulation).joinToString("\n")
     }
 
     /*

@@ -188,7 +188,7 @@ private fun cityRuntime(clock: SimulationClock): CityRuntime {
     val world = balance.newWorld(clock)
     // 一歩の長さは設定の simulation.step_ms から決める
     val simulation = SimulationSettings.from(settingsPairs())
-    val runner = OperationRunner(world, simulation.stepMillis)
+    val runner = OperationRunner(world, simulation.stepMillis, loadGraphicsSettings(), simulation)
     val text = CityCommandText(runner)
     // 自動の時刻の進みは設定で有効にした時だけ、毎フレームの経過時間で一歩ずつ進める
     val onFrame: ((Long) -> Unit)? = if (simulation.realtime) {

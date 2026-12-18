@@ -98,3 +98,11 @@ data object StatusOperation : Operation
 }
 */
 data object HelpOperation : Operation
+
+/*
+{
+  "責務": { "SettingsViewOperation": "画面と処理の設定の現在の値を表示する操作（SettingsOperation.show）" },
+  "補足": ["表示だけを行い、値は変えない", "引数を付けた場合は解析の段階で拒否する"]
+}
+*/
+data object SettingsViewOperation : Operation
