@@ -149,6 +149,24 @@ final class CityCamera(viewportWidth: Float, viewportHeight: Float) {
       "副作用": "targetX と targetZ を書き換える。camera は update まで変わらない"
     }
     */
+    /*
+    {
+      "責務": { "focusBoard": "盤面の中心を注視点にし、盤面の大きさに合わせて距離を決める" },
+      "処理": [
+        "注視点を（cols / 2, rows / 2）にする",
+        "距離を最大の辺の 1.2 倍にし、最小と最大の範囲に収める"
+      ],
+      "引数": { "cols": "盤面の列数", "rows": "盤面の行数" },
+      "副作用": "targetX・targetZ・distance を書き換える。camera は update まで変わらない",
+      "補足": ["盤面が変わった時だけ呼ぶ。利用者が動かした視点を、描き直しのたびに戻さないため"]
+    }
+    */
+    fun focusBoard(cols: Int, rows: Int) {
+        targetX = cols / 2f
+        targetZ = rows / 2f
+        distance = (maxOf(cols, rows) * 1.2f).coerceIn(MIN_DISTANCE, MAX_DISTANCE)
+    }
+
     fun pan(dx: Float, dz: Float) {
         val yawRad = Math.toRadians(yawDeg.toDouble())
         // 画面の奥（水平）と画面の右（水平）。yaw 0 のとき奥は -z、右は +x

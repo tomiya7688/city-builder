@@ -129,4 +129,14 @@ final class CityCameraTest {
         assertEquals(1600f, camera.camera.viewportWidth, epsilon)
         assertEquals(900f, camera.camera.viewportHeight, epsilon)
     }
+
+    // 盤面に合わせると注視点が中心になり、距離が盤面の大きさに比例することを確かめる
+    @Test
+    fun focusBoardCentersTargetAndScalesDistance() {
+        val camera = CityCamera(800f, 600f)
+        camera.focusBoard(10, 8)
+        assertEquals(5f, camera.targetX, 1e-4f)
+        assertEquals(4f, camera.targetZ, 1e-4f)
+        assertEquals(12f, camera.distance, 1e-4f)
+    }
 }
