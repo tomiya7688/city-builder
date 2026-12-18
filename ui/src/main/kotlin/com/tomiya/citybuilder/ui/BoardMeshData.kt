@@ -6,6 +6,7 @@ package com.tomiya.citybuilder.ui
   "処理": [
     "地面は cols×rows 枚の四角形（各 2 三角形）を y=0 に並べ、上向きの法線を付ける",
     "箱は上面・手前の側面（LEFT）・右の側面（RIGHT）の三面（各 2 三角形）を、床から高さ floors×1.0 まで立てる",
+    "板は 1 セルの平らな四角形（2 三角形）を、地面の上の高さ TILE_HEIGHT に置く（道路・敷地の色に使う）",
     "色は BoardShading.shade で面の向きと段数に応じた陰影を掛け、0〜1 の r・g・b に直す"
   ],
   "副作用": {},
@@ -24,6 +25,9 @@ internal object BoardMeshData {
 
     /** 1 段の高さ（単位）。 */
     internal const val FLOOR_HEIGHT = 1.0f
+
+    /** 板（タイル）の高さ（単位）。地面と重ならないよう、地面の上に少しだけ浮かせる。 */
+    internal const val TILE_HEIGHT = 0.02f
 
     /*
     {
@@ -70,6 +74,49 @@ internal object BoardMeshData {
                 )
             }
         }
+        return out
+    }
+
+    /*
+    {
+      "責務": { "buildTile": "セル (col, row) の上に置く、平らな 1 セルの板の頂点データを作る" },
+      "処理": [
+        "板はセルの範囲いっぱいの四角形を、高さ TILE_HEIGHT（0.02）に 2 三角形（6 頂点）で置く",
+        "法線は上向き (0, 1, 0)、色は baseColor を段数 0 の上面の陰影に通したもの（地面と同じ）"
+      ],
+      "引数": {
+        "col": "列番号（0 以上）",
+        "row": "行番号（0 以上）",
+        "baseColor": "板の基準の色（0xRRGGBB）"
+      },
+      "戻り値": { "vertices": "6 頂点、長さ 6×9 = 54 の FloatArray" },
+      "副作用": {},
+      "エラー": {
+        "IllegalArgumentException": "col または row が負、または baseColor が 0xRRGGBB の範囲外"
+      }
+    }
+    */
+    internal fun buildTile(col: Int, row: Int, baseColor: Int): FloatArray {
+        require(col >= 0) { "列番号は 0 以上である必要があります: $col" }
+        require(row >= 0) { "行番号は 0 以上である必要があります: $row" }
+        val x0 = col.toFloat()
+        val x1 = x0 + 1f
+        val z0 = row.toFloat()
+        val z1 = z0 + 1f
+        val y = TILE_HEIGHT
+
+        val out = FloatArray(VERTICES_PER_QUAD * FLOATS_PER_VERTEX)
+        putQuad(
+            out, 0,
+            corners = arrayOf(
+                floatArrayOf(x0, y, z0),
+                floatArrayOf(x1, y, z0),
+                floatArrayOf(x1, y, z1),
+                floatArrayOf(x0, y, z1),
+            ),
+            normal = floatArrayOf(0f, 1f, 0f),
+            color = shadedColor(baseColor, Face.TOP, 0),
+        )
         return out
     }
 

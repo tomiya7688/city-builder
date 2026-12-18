@@ -144,4 +144,86 @@ final class BoardMeshDataTest {
             BoardMeshData.buildGround(-1, 2, 0x808080)
         }
     }
+
+    /*
+    {
+      "責務": { "tileVertexCountAndLength": "板の頂点数が 6、配列の長さが 54 になる" },
+      "処理": ["1 セルの板を作り、頂点数と配列の長さを比べる"],
+      "副作用": {}
+    }
+    */
+    @Test
+    fun tileVertexCountAndLength() {
+        val tile = BoardMeshData.buildTile(2, 1, 0x808080)
+        assertEquals(6, tile.size / 9)
+        assertEquals(6 * 9, tile.size)
+    }
+
+    /*
+    {
+      "責務": { "tileHeightIsTileHeight": "板の全頂点の y が TILE_HEIGHT（0.02）と一致する" },
+      "処理": ["板の 6 頂点の y を取り出し、0.02 であることを確かめる"],
+      "副作用": {}
+    }
+    */
+    @Test
+    fun tileHeightIsTileHeight() {
+        val tile = BoardMeshData.buildTile(0, 0, 0x808080)
+        assertEquals(0.02f, BoardMeshData.TILE_HEIGHT, 1e-6f)
+        for (vertex in 0 until 6) {
+            assertEquals(0.02f, tile[vertex * 9 + 1], 1e-6f)
+        }
+    }
+
+    /*
+    {
+      "責務": { "tileNormalIsUp": "板の全頂点の法線が上向き (0, 1, 0) になる" },
+      "処理": ["板の 6 頂点の法線の 3 成分を取り出し、(0, 1, 0) であることを確かめる"],
+      "副作用": {}
+    }
+    */
+    @Test
+    fun tileNormalIsUp() {
+        val tile = BoardMeshData.buildTile(3, 4, 0x808080)
+        for (vertex in 0 until 6) {
+            val base = vertex * 9
+            assertEquals(0f, tile[base + 3], 1e-6f)
+            assertEquals(1f, tile[base + 4], 1e-6f)
+            assertEquals(0f, tile[base + 5], 1e-6f)
+        }
+    }
+
+    /*
+    {
+      "責務": { "tileCellRangeIsInsideCell": "板は (col, row) のセルの範囲（x は col〜col+1、z は row〜row+1）に収まる" },
+      "処理": ["セル (2, 1) の板の全頂点の x と z を取り出し、範囲に収まることを確かめる"],
+      "副作用": {}
+    }
+    */
+    @Test
+    fun tileCellRangeIsInsideCell() {
+        val tile = BoardMeshData.buildTile(2, 1, 0x808080)
+        for (vertex in 0 until 6) {
+            val x = tile[vertex * 9]
+            val z = tile[vertex * 9 + 2]
+            assertTrue(x in 2f..3f && z in 1f..2f) { "頂点 $vertex の位置が範囲外: ($x, $z)" }
+        }
+    }
+
+    /*
+    {
+      "責務": { "tileRejectsNegativeIndex": "列または行が負の板は IllegalArgumentException になる" },
+      "処理": ["col に -1、row に -1 を渡し、どちらも例外が出ることを確かめる"],
+      "副作用": {}
+    }
+    */
+    @Test
+    fun tileRejectsNegativeIndex() {
+        assertThrows(IllegalArgumentException::class.java) {
+            BoardMeshData.buildTile(-1, 0, 0x808080)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            BoardMeshData.buildTile(0, -1, 0x808080)
+        }
+    }
 }

@@ -522,7 +522,7 @@ final class CityBuilderApp(
       "責務": { "draw3DBoard": "盤面の領域（上のHUDの下、文字の帯の上、統計パネルの左）に、3D の盤面を深度テスト付きで描く" },
       "処理": [
         "盤面の写しを読み、3D の描画領域を求める（領域が無い・盤面が無ければ何もしない）",
-        "写しが前回と違う時だけ、3D の盤面を作り直す（段数は floorsFor で求める）",
+        "写しが前回と違う時だけ、3D の盤面を作り直す（段数は floorsFor、板と建物の色は色の表で求める）",
         "カメラの大きさを領域に合わせ、位置を更新する",
         "glViewport と glScissor で領域に限って描き、深度テストと描画領域を戻す"
       ],
@@ -558,7 +558,16 @@ final class CityBuilderApp(
         if (snapshot == null) return
         // 盤面が前回と同じ時は作り直さない（メッシュは盤面が変わった時だけ作る）
         if (snapshot != board3DSnapshot) {
-            renderer.setBoard(snapshot.width, snapshot.height, floorsFor(snapshot))
+            // 色の表は盤面が変わった時だけ作り、描画の度には作らない（関数は表を引くだけ）
+            val tiles = tileColorTable(snapshot)
+            val buildings = buildingColorTable(snapshot)
+            renderer.setBoard(
+                snapshot.width,
+                snapshot.height,
+                floorsFor(snapshot),
+                { col, row -> tiles[row * snapshot.width + col] },
+                { col, row -> buildings[row * snapshot.width + col] },
+            )
             // 盤面が新しくなった時だけ、注視点と距離を盤面に合わせる
             camera.focusBoard(snapshot.width, snapshot.height)
             board3DSnapshot = snapshot
@@ -604,6 +613,54 @@ final class CityBuilderApp(
             .flatMap { plot -> plotCellIndices(plot, board.width) }
             .toHashSet()
         return { col, row -> if (covered.contains(row * board.width + col)) 1 else 0 }
+    }
+
+    /*
+    {
+      "責務": { "tileColorTable": "盤面の写しから、セルごとの板の色（0xRRGGBB）の表を作る。道路は敷地より優先する" },
+      "処理": [
+        "盤面の大きさの配列を、板なし（0）で用意する",
+        "敷地の各セルに、用途の色を書く",
+        "道路のセルに、道路の色を上書きする"
+      ],
+      "引数": { "board": "盤面の写し" },
+      "戻り値": { "table": "行優先（row * 幅 + col）の色の配列。板が無いセルは 0" },
+      "副作用": "なし"
+    }
+    */
+    private fun tileColorTable(board: CityBoardSnapshot): IntArray {
+        val table = IntArray(board.width * board.height)
+        for (plot in board.plots) {
+            val color = CityBoardRenderer.toRgb(CityBoardRenderer.zoneColor(plot.zone))
+            for (index in plotCellIndices(plot, board.width)) table[index] = color
+        }
+        // 道路は敷地の上に描くので、同じセルなら道路の色を残す
+        val roadColor = CityBoardRenderer.toRgb(CityBoardRenderer.ROAD)
+        for (road in board.roads) table[road.y * board.width + road.x] = roadColor
+        return table
+    }
+
+    /*
+    {
+      "責務": { "buildingColorTable": "盤面の写しから、建物のあるセルの色（0xRRGGBB）の表を作る" },
+      "処理": [
+        "盤面の大きさの配列を、建物なし（0）で用意する",
+        "建物ごとに、その敷地の各セルへ状態の色を書く（敷地が無い建物は飛ばす）"
+      ],
+      "引数": { "board": "盤面の写し" },
+      "戻り値": { "table": "行優先（row * 幅 + col）の色の配列。建物が無いセルは 0" },
+      "副作用": "なし"
+    }
+    */
+    private fun buildingColorTable(board: CityBoardSnapshot): IntArray {
+        val table = IntArray(board.width * board.height)
+        val plotsById = board.plots.associateBy { it.id }
+        for (building in board.buildings) {
+            val plot = plotsById[building.plot] ?: continue
+            val color = CityBoardRenderer.toRgb(CityBoardRenderer.stateColor(building.state))
+            for (index in plotCellIndices(plot, board.width)) table[index] = color
+        }
+        return table
     }
 
     /*

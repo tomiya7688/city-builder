@@ -107,40 +107,56 @@ final class CityBoardRenderer(private val shape: ShapeRenderer) {
         shape.rect(geometry.cellLeft(x), geometry.cellBottom(y), geometry.cell, geometry.cell)
     }
 
-    /*
-    {
-      "責務": { "zoneColor": "用途の色を返す（未定は灰色）" },
-      "引数": { "zone": "用途（未定は null）" },
-      "戻り値": { "color": "色" }
-    }
-    */
-    private fun zoneColor(zone: ZoneUse?): Color = when (zone) {
-        ZoneUse.RESIDENTIAL -> RESIDENTIAL
-        ZoneUse.COMMERCIAL -> COMMERCIAL
-        ZoneUse.INDUSTRIAL -> INDUSTRIAL
-        ZoneUse.OFFICE -> OFFICE
-        ZoneUse.SCHOOL -> SCHOOL
-        null -> UNZONED
-    }
-
-    /*
-    {
-      "責務": { "stateColor": "建物の状態の色を返す" },
-      "引数": { "state": "建物の状態" },
-      "戻り値": { "color": "色" }
-    }
-    */
-    private fun stateColor(state: BuildingState): Color = when (state) {
-        BuildingState.OPERATING -> OPERATING
-        BuildingState.UNDER_CONSTRUCTION -> CONSTRUCTION
-        BuildingState.RENOVATING -> RENOVATING
-        BuildingState.DEMOLISHING -> DEMOLISHING
-        BuildingState.VACANT -> VACANT
-        BuildingState.ABANDONED -> ABANDONED
-    }
-
     // テストから色を確かめられるよう、同じモジュールの中だけに公開する
     internal companion object {
+        /*
+        {
+          "責務": { "toRgb": "色を 0xRRGGBB の整数にする（3D の盤面の色の表に使う）" },
+          "引数": { "color": "色（各成分 0〜1）" },
+          "戻り値": { "rgb": "0xRRGGBB の整数（成分は四捨五入して 0〜255）" },
+          "副作用": "なし"
+        }
+        */
+        internal fun toRgb(color: Color): Int {
+            val r = (color.r * 255f + 0.5f).toInt()
+            val g = (color.g * 255f + 0.5f).toInt()
+            val b = (color.b * 255f + 0.5f).toInt()
+            return (r shl 16) or (g shl 8) or b
+        }
+
+        /*
+        {
+          "責務": { "zoneColor": "用途の色を返す（未定は灰色）" },
+          "引数": { "zone": "用途（未定は null）" },
+          "戻り値": { "color": "色" }
+        }
+        */
+        internal fun zoneColor(zone: ZoneUse?): Color = when (zone) {
+            ZoneUse.RESIDENTIAL -> RESIDENTIAL
+            ZoneUse.COMMERCIAL -> COMMERCIAL
+            ZoneUse.INDUSTRIAL -> INDUSTRIAL
+            ZoneUse.OFFICE -> OFFICE
+            ZoneUse.SCHOOL -> SCHOOL
+            null -> UNZONED
+        }
+
+        /*
+        {
+          "責務": { "stateColor": "建物の状態の色を返す" },
+          "引数": { "state": "建物の状態" },
+          "戻り値": { "color": "色" }
+        }
+        */
+        internal fun stateColor(state: BuildingState): Color = when (state) {
+            BuildingState.OPERATING -> OPERATING
+            BuildingState.UNDER_CONSTRUCTION -> CONSTRUCTION
+            BuildingState.RENOVATING -> RENOVATING
+            BuildingState.DEMOLISHING -> DEMOLISHING
+            BuildingState.VACANT -> VACANT
+            BuildingState.ABANDONED -> ABANDONED
+        }
+
+
         // 盤面の色（用途・状態ごとに一つ）
         internal val GROUND = Color(0.10f, 0.12f, 0.10f, 1f)
         val ROAD = Color(0.55f, 0.55f, 0.55f, 1f)

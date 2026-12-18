@@ -13,29 +13,28 @@ import com.badlogic.gdx.graphics.g3d.attributes.IntAttribute
 
 /*
 {
-  "責務": { "Board3DRenderer": "3D の盤面の地面と建物の箱を、GPU のメッシュにして ModelBatch で描く" },
+  "責務": { "Board3DRenderer": "3D の盤面の地面・道路や敷地の板・建物の箱を、GPU のメッシュにして ModelBatch で描く" },
   "処理": [
-    "BoardMeshData の頂点データ（位置・法線・色の 9 float）から、地面と箱の Mesh を作る",
-    "盤面が変わったら、古いメッシュを解放して作り直す",
-    "render で ModelBatch に地面と箱を渡して描く"
+    "BoardMeshData の頂点データ（位置・法線・色の 9 float）から、地面・板・箱の Mesh を作る",
+    "盤面が変わったら、古いメッシュを解放して作り直す（setBoard の時だけ）",
+    "render で ModelBatch に地面・板・建物を渡して描く"
   ],
   "フィールド": {
     "groundColor": "地面の基準の色（0xRRGGBB）",
-    "buildingColor": "建物の基準の色（0xRRGGBB）",
     "modelBatch": "描画に使う ModelBatch。dispose で解放する",
-    "renderables": "描画対象（地面と建物の Mesh を指す Renderable）",
+    "renderables": "描画対象（地面・板・建物の Mesh を指す Renderable）",
     "meshes": "GPU 上の Mesh。盤面が変わるたびに作り直し、dispose で解放する"
   },
   "副作用": "GPU のメッシュ（Mesh）と ModelBatch を作り、dispose で解放する。GL に触れるため、GL の無い環境では試験しない",
   "補足": [
     "頂点は GPU では RGBA の 10 float（ColorUnpacked）で渡す。BoardMeshData の 9 float に alpha=1 を足す",
-    "盤面の変更が来るまで作り直さない。setBoard が呼ばれるたびに全体を作り直す"
+    "盤面の変更が来るまで作り直さない。setBoard が呼ばれるたびに全体を作り直す",
+    "板と建物の色は、呼び出し側が渡す関数で決める（板が無いセルは 0 を返す）"
   ]
 }
 */
 final class Board3DRenderer(
     private val groundColor: Int = DEFAULT_GROUND_COLOR,
-    private val buildingColor: Int = DEFAULT_BUILDING_COLOR,
 ) {
     /*
     {
@@ -46,8 +45,8 @@ final class Board3DRenderer(
         /** 地面の既定の色（0xRRGGBB）。 */
         const val DEFAULT_GROUND_COLOR = 0x6B8E5A
 
-        /** 建物の既定の色（0xRRGGBB）。 */
-        const val DEFAULT_BUILDING_COLOR = 0xB8B2A7
+        /** 板が無いセルを表す色の値。tileColorAt がこの値を返したセルには板を作らない。 */
+        internal const val NO_TILE = 0
 
         /** GPU に渡す 1 頂点の float 個数（位置 3・法線 3・色 RGBA 4）。 */
         internal const val GPU_FLOATS_PER_VERTEX = 10
@@ -61,44 +60,78 @@ final class Board3DRenderer(
 
         /*
         {
-          "責務": { "buildMeshParts": "盤面の地面と建物の箱の頂点データを、描画用の部品の列にする（GL を使わない）" },
+          "責務": { "buildTiles": "盤面の全セルの板（道路・敷地）を、一つの頂点データにまとめる（GL を使わない）" },
           "処理": [
-            "先頭の要素は地面の頂点データ（cols×rows×6 頂点）",
-            "続く要素は段数 1 以上のセルごとの箱の頂点データ（1 箱 18 頂点）",
-            "段数が 0 以下のセルは箱を作らない"
+            "セルごとに tileColorAt の色を求める",
+            "色が 0 のセルは板を作らない",
+            "残りのセルの板（1 枚 6 頂点）を前から順に連結する"
           ],
           "引数": {
             "cols": "列数（0 以上）",
             "rows": "行数（0 以上）",
-            "floorsAt": "セル (col, row) の段数を返す関数。0 以下なら箱を作らない",
-            "groundColor": "地面の基準の色（0xRRGGBB）",
-            "buildingColor": "建物の基準の色（0xRRGGBB）"
+            "tileColorAt": "セル (col, row) の板の色（0xRRGGBB）を返す関数。板が無いセルは 0 を返す"
           },
-          "戻り値": { "parts": "[0] が地面、[1] 以降が建物の箱。各要素は 9 float 単位の頂点データ" },
+          "戻り値": { "vertices": "板の頂点データを連結した配列（板が無ければ空）" },
           "副作用": {},
           "エラー": {
             "IllegalArgumentException": "cols または rows が負、または色が範囲外（BoardMeshData が投げる）"
           }
         }
         */
-        internal fun buildMeshParts(
+        internal fun buildTiles(cols: Int, rows: Int, tileColorAt: (Int, Int) -> Int): FloatArray {
+            require(cols >= 0) { "列数は 0 以上である必要があります: $cols" }
+            require(rows >= 0) { "行数は 0 以上である必要があります: $rows" }
+            val parts = mutableListOf<FloatArray>()
+            for (row in 0 until rows) {
+                for (col in 0 until cols) {
+                    val color = tileColorAt(col, row)
+                    // 色が 0 のセルは板が無いので、板を作らない
+                    if (color == NO_TILE) continue
+                    parts.add(BoardMeshData.buildTile(col, row, color))
+                }
+            }
+            return concat(parts)
+        }
+
+        /*
+        {
+          "責務": { "buildBuildings": "段数 1 以上のセルの箱を、一つの頂点データにまとめる（GL を使わない）" },
+          "処理": [
+            "セルごとに段数を求め、0 以下のセルは箱を作らない",
+            "段数 1 以上のセルは buildingColorAt の色で箱（1 箱 18 頂点）を作る",
+            "箱を前から順に連結する"
+          ],
+          "引数": {
+            "cols": "列数（0 以上）",
+            "rows": "行数（0 以上）",
+            "floorsAt": "セル (col, row) の段数を返す関数。0 以下なら箱を作らない",
+            "buildingColorAt": "セル (col, row) の建物の色（0xRRGGBB）を返す関数"
+          },
+          "戻り値": { "vertices": "箱の頂点データを連結した配列（箱が無ければ空）" },
+          "副作用": {},
+          "エラー": {
+            "IllegalArgumentException": "cols または rows が負、または色が範囲外（BoardMeshData が投げる）"
+          }
+        }
+        */
+        internal fun buildBuildings(
             cols: Int,
             rows: Int,
             floorsAt: (Int, Int) -> Int,
-            groundColor: Int,
-            buildingColor: Int,
-        ): List<FloatArray> {
+            buildingColorAt: (Int, Int) -> Int,
+        ): FloatArray {
+            require(cols >= 0) { "列数は 0 以上である必要があります: $cols" }
+            require(rows >= 0) { "行数は 0 以上である必要があります: $rows" }
             val parts = mutableListOf<FloatArray>()
-            parts.add(BoardMeshData.buildGround(cols, rows, groundColor))
             for (row in 0 until rows) {
                 for (col in 0 until cols) {
                     val floors = floorsAt(col, row)
                     // 段数 0 以下のセルは建物がないので、箱を作らない
                     if (floors <= 0) continue
-                    parts.add(BoardMeshData.buildBox(col, row, floors, buildingColor))
+                    parts.add(BoardMeshData.buildBox(col, row, floors, buildingColorAt(col, row)))
                 }
             }
-            return parts
+            return concat(parts)
         }
 
         /*
@@ -178,29 +211,38 @@ final class Board3DRenderer(
 
     /*
     {
-      "責務": { "setBoard": "盤面の大きさと段数が変わったので、地面と建物のメッシュを作り直す" },
+      "責務": { "setBoard": "盤面の大きさ・段数・色が変わったので、地面・板・建物のメッシュを作り直す" },
       "処理": [
         "古いメッシュを解放する",
-        "buildMeshParts で頂点データを作り、地面と建物（箱をまとめたもの）をそれぞれ Mesh にする",
+        "地面（cols×rows の四角形）を一つの Mesh にする",
+        "板（色が 0 のセルは無し）を一つの Mesh にする",
+        "建物（段数 0 のセルは無し）を一つの Mesh にする",
         "頂点が 0 件の部品は作らない"
       ],
       "引数": {
         "cols": "列数（0 以上）",
         "rows": "行数（0 以上）",
-        "floorsAt": "セル (col, row) の段数を返す関数。0 以下なら建物を置かない"
+        "floorsAt": "セル (col, row) の段数を返す関数。0 以下なら建物を置かない",
+        "tileColorAt": "セル (col, row) の板の色（0xRRGGBB）を返す関数。板が無いセルは 0 を返す",
+        "buildingColorAt": "セル (col, row) の建物の色（0xRRGGBB）を返す関数"
       },
       "副作用": "古い Mesh を解放し、新しい Mesh と Renderable を作る",
       "エラー": {
-        "IllegalArgumentException": "cols または rows が負（buildMeshParts から伝わる）"
+        "IllegalArgumentException": "cols または rows が負、または色が範囲外（頂点データを作る関数が投げる）"
       }
     }
     */
-    fun setBoard(cols: Int, rows: Int, floorsAt: (Int, Int) -> Int) {
+    fun setBoard(
+        cols: Int,
+        rows: Int,
+        floorsAt: (Int, Int) -> Int,
+        tileColorAt: (Int, Int) -> Int,
+        buildingColorAt: (Int, Int) -> Int,
+    ) {
         releaseMeshes()
-        val parts = buildMeshParts(cols, rows, floorsAt, groundColor, buildingColor)
-        addPart("ground", parts[0])
-        // 建物は箱を 1 つの配列にまとめ、1 つの Mesh にする（描画の呼び出しを減らす）
-        addPart("buildings", concat(parts.drop(1)))
+        addPart("ground", BoardMeshData.buildGround(cols, rows, groundColor))
+        addPart("tiles", buildTiles(cols, rows, tileColorAt))
+        addPart("buildings", buildBuildings(cols, rows, floorsAt, buildingColorAt))
     }
 
     /*
