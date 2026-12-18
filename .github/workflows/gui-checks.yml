@@ -27,6 +27,8 @@ jobs:
 
       - name: Check that each UIA text rectangle contains text pixels
         run: python3 tools/gui/check_uia_text.py "$RUNNER_TEMP/gui/uia.json" "$RUNNER_TEMP/gui/screen.png"
+      - name: 機械的なデザイン検査
+        run: python3 tools/gui/design_checks.py --png "$RUNNER_TEMP/gui/screen.png" --state "$RUNNER_TEMP/gui/uia.json"
       - name: Read the screen text with Japanese OCR
         run: python3 tools/gui/ocr_check.py "$RUNNER_TEMP/gui/screen.png"
       - name: Test the judge logic (no model)
