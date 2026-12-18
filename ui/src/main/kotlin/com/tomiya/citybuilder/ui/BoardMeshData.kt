@@ -29,6 +29,9 @@ internal object BoardMeshData {
     /** 板（タイル）の高さ（単位）。地面と重ならないよう、地面の上に少しだけ浮かせる。 */
     internal const val TILE_HEIGHT = 0.02f
 
+    /** 建物の箱をセルの各辺から内側に寄せる量（セル 1 つ分の割合）。区画の縁が見えるようにする。 */
+    internal const val BOX_INSET = 0.15f
+
     /*
     {
       "責務": { "buildGround": "cols×rows 枚の地面の四角形を、上向きの法線と陰影の付いた色の頂点データにする" },
@@ -148,10 +151,11 @@ internal object BoardMeshData {
         require(floors >= 1) { "段数は 1 以上である必要があります: $floors" }
         require(col >= 0) { "列番号は 0 以上である必要があります: $col" }
         require(row >= 0) { "行番号は 0 以上である必要があります: $row" }
-        val x0 = col.toFloat()
-        val x1 = x0 + 1f
-        val z0 = row.toFloat()
-        val z1 = z0 + 1f
+        // 箱はセルの内側に一回り小さく置き、区画の色の縁を見せる（2D で建物が区画の内側に描かれるのと同じ）
+        val x0 = col.toFloat() + BOX_INSET
+        val x1 = col.toFloat() + 1f - BOX_INSET
+        val z0 = row.toFloat() + BOX_INSET
+        val z1 = row.toFloat() + 1f - BOX_INSET
         val top = floors * FLOOR_HEIGHT
 
         val out = FloatArray(BOX_FACE_COUNT * VERTICES_PER_QUAD * FLOATS_PER_VERTEX)
