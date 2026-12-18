@@ -1,0 +1,26 @@
+name: Tools tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tools-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: リポジトリを取得
+        uses: actions/checkout@v4
+      - name: Python を用意
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pillow を入れる
+        run: pip install pillow
+      - name: 遊びの採点スクリプトの試験
+        run: python3 -m unittest tools/gameplay/test_design_score.py -v
+      - name: 画面の検査スクリプトの試験
+        run: python3 -m unittest tools/gui/test_design_checks.py -v
