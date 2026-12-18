@@ -75,3 +75,9 @@ GPU がない環境では、描画そのものを手元で目視できません�
 - [技術構成](TECH_STACK.md): 描画の方針と、検証の手順
 - [操作・表示・アクセシビリティ](OPERATION_ACCESSIBILITY.md): 盤面、文字の帯、UIA の現在の仕様
 - [設計書の目次](README.md)
+
+## 実装の状況
+
+- 完了（部品。試験済み）: 軌道カメラ（CityCamera）、盤面の頂点データ（BoardMeshData）、画面からセルを求める計算（BoardPicking）、3D 盤面の描画（Board3DRenderer。ModelBatch で地面と箱を描く）、カメラの操作入力（CameraInputController。右ドラッグで回転、ホイールで距離、矢印キーで平行移動）、視点の文の解析（ViewCommandParser。「視点 回転 15」などを解析する。まだ操作に繋いでいない）。
+- 未完了: 3D 盤面を `CityBuilderApp` に組み込むこと（描画順、入力の振り分け、2D の文字の帯を上に重ねること）。視点の文を操作（OperationRunner）に繋ぐこと。
+- 描画の細かさ（graphics.render_quality: low・medium・high）は設定に加えた。描画への反映は未実装で、次の起動で値を読むだけ。
