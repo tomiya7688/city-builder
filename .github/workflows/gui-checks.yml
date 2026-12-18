@@ -35,15 +35,20 @@ jobs:
         run: |
           pip install --index-url https://download.pytorch.org/whl/cpu torch
           pip install transformers pillow
+      # 判定に使う画像は、CPU で速く採点できるように横 640px に縮める（撮影の原本は変えない）
+      - name: Shrink the screen for the judge models
+        run: convert "$RUNNER_TEMP/gui/screen.png" -resize 640x "$RUNNER_TEMP/gui/screen_judge.png"
       # 軽いモデルで毎回採点する。不合格でも次の段へ進み、合否は後段で決める。
       - name: Score the screen with the light vision-language model
         id: judge_light
         continue-on-error: true
-        run: python3 tools/gui/vlm_judge.py --image "$RUNNER_TEMP/gui/screen.png" --backend transformers --model HuggingFaceTB/SmolVLM-256M-Instruct --threshold 6 --out "$RUNNER_TEMP/gui/judge.json"
+        run: python3 tools/gui/vlm_judge.py --image "$RUNNER_TEMP/gui/screen_judge.png" --backend transformers --model HuggingFaceTB/SmolVLM-256M-Instruct --threshold 6 --out "$RUNNER_TEMP/gui/judge.json"
       # 軽いモデルが採点できない、または不合格の時だけ、重いモデルで採点し直す。ここの結果が合否になる。
+      # 制限時間を超えたら、この段だけが失敗する（ジョブの制限時間で打ち切られて理由が分からない状態を避ける）
       - name: Re-score with the heavy model (only when the light judge fails)
         if: steps.judge_light.outcome == 'failure'
-        run: python3 tools/gui/vlm_judge.py --image "$RUNNER_TEMP/gui/screen.png" --backend transformers --model HuggingFaceTB/SmolVLM-Instruct --threshold 6 --out "$RUNNER_TEMP/gui/judge_heavy.json"
+        timeout-minutes: 20
+        run: python3 tools/gui/vlm_judge.py --image "$RUNNER_TEMP/gui/screen_judge.png" --backend transformers --model HuggingFaceTB/SmolVLM-Instruct --threshold 6 --out "$RUNNER_TEMP/gui/judge_heavy.json"
       - name: Keep screenshots and logs
         if: always()
         uses: actions/upload-artifact@v4
