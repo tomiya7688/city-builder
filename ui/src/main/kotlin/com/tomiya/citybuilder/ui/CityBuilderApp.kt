@@ -569,7 +569,12 @@ final class CityBuilderApp(
                 { col, row -> buildings[row * snapshot.width + col] },
             )
             // 盤面が新しくなった時だけ、注視点と距離を盤面に合わせる
-            camera.focusBoard(snapshot.width, snapshot.height)
+            val area = contentArea(snapshot)
+            if (area == null) {
+                camera.focusBoard(snapshot.width, snapshot.height)
+            } else {
+                camera.focusArea(area[0], area[1], area[2], area[3])
+            }
             board3DSnapshot = snapshot
         }
         // カメラの投影を領域の大きさに合わせ、回転・距離・注視点の状態から位置を求める
@@ -605,6 +610,37 @@ final class CityBuilderApp(
       "補足": ["2D の描画と同じく、建物は一律の高さで描く。写しには段数が無いため 1 段とする"]
     }
     */
+    /*
+    {
+      "責務": { "contentArea": "道路と区画のセルを囲む範囲（左上と右下のセル）を求める" },
+      "処理": [
+        "道路のセルと、区画の各セルを集める",
+        "集めたセルの最小と最大の列・行を求める"
+      ],
+      "引数": { "board": "盤面の写し" },
+      "戻り値": { "area": "[左端の列, 上端の行, 右端の列, 下端の行]。道路も区画も無ければ null" },
+      "副作用": "なし"
+    }
+    */
+    private fun contentArea(board: CityBoardSnapshot): IntArray? {
+        var minCol = Int.MAX_VALUE
+        var minRow = Int.MAX_VALUE
+        var maxCol = Int.MIN_VALUE
+        var maxRow = Int.MIN_VALUE
+        fun include(col: Int, row: Int) {
+            minCol = minOf(minCol, col)
+            minRow = minOf(minRow, row)
+            maxCol = maxOf(maxCol, col)
+            maxRow = maxOf(maxRow, row)
+        }
+        for (road in board.roads) include(road.x, road.y)
+        for (plot in board.plots) {
+            for (index in plotCellIndices(plot, board.width)) include(index % board.width, index / board.width)
+        }
+        if (minCol == Int.MAX_VALUE) return null
+        return intArrayOf(minCol, minRow, maxCol, maxRow)
+    }
+
     private fun floorsFor(board: CityBoardSnapshot): (Int, Int) -> Int {
         val built = board.buildings.map { it.plot }.toSet()
         // 建物のある敷地の各セルを、行優先の番号（row * 幅 + col）にして集める

@@ -137,6 +137,18 @@ final class CityCameraTest {
         camera.focusBoard(10, 8)
         assertEquals(5f, camera.targetX, 1e-4f)
         assertEquals(4f, camera.targetZ, 1e-4f)
-        assertEquals(12f, camera.distance, 1e-4f)
+        assertEquals(8f, camera.distance, 1e-4f)
+    }
+
+    // 道路や区画の範囲に合わせると、注視点が範囲の中心になり、距離が範囲の大きさで決まることを確かめる
+    @Test
+    fun focusAreaCentersTargetOnContentRange() {
+        val camera = CityCamera(800f, 600f)
+        camera.focusArea(2, 1, 5, 3)
+        // 列 2〜5 の中心は境界 2 と 6 の中点、行 1〜3 の中心は境界 1 と 4 の中点
+        assertEquals(4f, camera.targetX, 1e-4f)
+        assertEquals(2.5f, camera.targetZ, 1e-4f)
+        // 範囲は列 4、行 3。長い辺 4 セル × 1.0 + 余白 4 = 8
+        assertEquals(8f, camera.distance, 1e-4f)
     }
 }

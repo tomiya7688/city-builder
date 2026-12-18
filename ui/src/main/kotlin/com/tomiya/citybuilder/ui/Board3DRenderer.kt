@@ -43,7 +43,8 @@ final class Board3DRenderer(
     */
     companion object {
         /** 地面の既定の色（0xRRGGBB）。 */
-        const val DEFAULT_GROUND_COLOR = 0x6B8E5A
+        // 2D の地面の色（CityBoardRenderer.GROUND）と同じ暗い色。用途の色の板が見えるように、地面は暗くする
+        const val DEFAULT_GROUND_COLOR = 0x1A1F1A
 
         /** 板が無いセルを表す色の値。tileColorAt がこの値を返したセルには板を作らない。 */
         internal const val NO_TILE = 0

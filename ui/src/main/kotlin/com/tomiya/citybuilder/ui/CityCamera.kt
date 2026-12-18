@@ -38,6 +38,10 @@ final class CityCamera(viewportWidth: Float, viewportHeight: Float) {
         const val MIN_PITCH_DEG = 20f
         const val MAX_PITCH_DEG = 85f
         const val MIN_DISTANCE = 8f
+        /** 道路や区画の範囲に合わせる時の、セル 1 つあたりの距離の増やし方。 */
+        const val AREA_DISTANCE_PER_CELL = 1.0f
+        /** 範囲に合わせる時の、範囲の外側に残す余白（距離の足し分）。 */
+        const val AREA_DISTANCE_MARGIN = 4.0f
         const val MAX_DISTANCE = 120f
         const val INITIAL_YAW_DEG = 0f
         const val INITIAL_PITCH_DEG = 45f
@@ -164,7 +168,30 @@ final class CityCamera(viewportWidth: Float, viewportHeight: Float) {
     fun focusBoard(cols: Int, rows: Int) {
         targetX = cols / 2f
         targetZ = rows / 2f
-        distance = (maxOf(cols, rows) * 1.2f).coerceIn(MIN_DISTANCE, MAX_DISTANCE)
+        distance = (maxOf(cols, rows) * 0.8f).coerceIn(MIN_DISTANCE, MAX_DISTANCE)
+    }
+
+    /*
+    {
+      "責務": { "focusArea": "注視点を、道路や区画がある範囲（セルの範囲）の中心に合わせ、範囲の大きさに合わせて距離を決める" },
+      "処理": [
+        "範囲の中心を注視点にする（セルの右端・下端は 1 を足して境界で求める）",
+        "範囲の一番長い辺に合わせて距離を決め、最小・最大の範囲に収める"
+      ],
+      "引数": {
+        "minCol": "範囲の左端の列", "minRow": "範囲の上端の行",
+        "maxCol": "範囲の右端の列", "maxRow": "範囲の下端の行（どれも含む）"
+      },
+      "戻り値": {},
+      "副作用": "注視点と距離を書き換える",
+      "補足": "範囲が無い時は呼び出し側が focusBoard を使う"
+    }
+    */
+    fun focusArea(minCol: Int, minRow: Int, maxCol: Int, maxRow: Int) {
+        targetX = (minCol + maxCol + 1) / 2f
+        targetZ = (minRow + maxRow + 1) / 2f
+        val span = maxOf(maxCol - minCol + 1, maxRow - minRow + 1)
+        distance = (span * AREA_DISTANCE_PER_CELL + AREA_DISTANCE_MARGIN).coerceIn(MIN_DISTANCE, MAX_DISTANCE)
     }
 
     fun pan(dx: Float, dz: Float) {
