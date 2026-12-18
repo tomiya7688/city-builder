@@ -49,14 +49,17 @@ final class UiaElementCatalogTest {
     }
     */
     @Test
-    fun `空の行は要素にしない`() {
+    fun `空の行は要素にしないが、入力欄は空でも出す`() {
         val elements = UiaElementCatalog().elements(
             hudLine = "",
             panelLines = listOf("", "  ", "P"),
             bandLines = listOf("B", ""),
             inputLine = "",
         )
-        assertEquals(listOf(UiaElement("text", "P"), UiaElement("text", "B")), elements)
+        assertEquals(
+            listOf(UiaElement("text", "P"), UiaElement("text", "B"), UiaElement("edit", "入力欄")),
+            elements,
+        )
     }
 
     /*
@@ -105,7 +108,7 @@ final class UiaElementCatalogTest {
         )
         // 矩形が足りない時は、その要素の位置は 0 のまま
         val short = UiaElementCatalog().elements("H", emptyList(), emptyList(), "", geometry = emptyList())
-        assertEquals(listOf(UiaElement("text", "H")), short)
+        assertEquals(listOf(UiaElement("text", "H"), UiaElement("edit", "入力欄")), short)
     }
 
     /*
@@ -118,7 +121,7 @@ final class UiaElementCatalogTest {
     @Test
     fun `文字の行の role は text`() {
         val elements = UiaElementCatalog().elements("H", listOf("P"), listOf("B"), "")
-        assertEquals(listOf("text", "text", "text"), elements.map { it.role })
+        assertEquals(listOf("text", "text", "text", "edit"), elements.map { it.role })
         assertEquals(UiaElementCatalog.ROLE_TEXT, elements[1].role)
     }
 }

@@ -62,7 +62,8 @@
   この確認は、Windows の実行環境でだけ行えます。ローカルの Linux（Wine）では、プロバイダが起動できないため確かめられません。
 - Windows での木の読み取り: CI（`uia-windows`、`84b141b`）で、窓の子要素「HUDの行」と「入力欄」が読めることを確認済みです。
 - 未確認: Wine での実行。この環境の Wine は、`cmd /c echo` でも `free(): invalid pointer` で異常終了するため、プロバイダの実行時の動作（UIA の要素が実際に見えるか）は確かめていません。Windows 実機での確認が必要です。
-- 未実装: 入力欄や結果の要素（子要素）、入力欄への文字の送信、パターン（値の読み書き）。
+- 入力欄は、入力が空でも edit の要素として常に出す。結果は帯の行で出し、同じ文を別の要素にはしない（読み上げで二回読まれるため）。
+- 未実装: 入力欄への文字の送信、パターン（値の読み書き）。
 - 画面の要素（上部バー・統計パネル・文字の帯・入力欄）は、状態ファイルの `elements`（役割と名前）として出力します。
   役割は `text` と `edit` の二種類です。C# 側では `RoleMap` と `ElementProvider` が、この役割を UIA の型へ対応づけます。
   `RootProvider` は `IRawElementProviderFragmentRoot` を実装し、要素を窓の子として並べます（`ElementProvider` は `IRawElementProviderFragment`）。

@@ -311,8 +311,8 @@ final class CityBuilderApp(
             if (hudLine.isNotBlank()) add(placed(TextPlacements.hud(Gdx.graphics.height.toFloat(), hudLine)))
             TextPlacements.panel(width, panelTop, panelLines).filter { it.text.isNotBlank() }.forEach { add(placed(it)) }
             TextPlacements.band(textBlockHeight(bandLines.size), bandLines).filter { it.text.isNotBlank() }.forEach { add(placed(it)) }
-            // 入力欄は文字の位置を持たないので、位置は 0 にする
-            if (inputLine.isNotBlank()) add(UiaRect(0, 0, 0, 0))
+            // 入力欄は文字の位置を持たないので、位置は 0 にする（要素と同じく常に一つ）
+            add(UiaRect(0, 0, 0, 0))
         }
         val elements = UiaElementCatalog().elements(
             hudLine = hudLine,

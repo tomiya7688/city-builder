@@ -53,8 +53,8 @@ final class UiaElementCatalog {
         // 統計パネルと文字の帯は、画面と同じ上から下の順に要素にする
         panelLines.filter { it.isNotBlank() }.forEach { out.add(UiaElement(ROLE_TEXT, it)) }
         bandLines.filter { it.isNotBlank() }.forEach { out.add(UiaElement(ROLE_TEXT, it)) }
-        // 入力欄は編集できる要素にし、名前は固定にする（入力中の文字は UiaState の input で渡す）
-        if (inputLine.isNotBlank()) out.add(UiaElement(ROLE_EDIT, INPUT_NAME))
+        // 入力欄は、入力が空でも編集できる要素として常に出す。名前は固定にする（入力中の文字は UiaState の input で渡す）
+        out.add(UiaElement(ROLE_EDIT, INPUT_NAME))
         // 位置が渡された時は、要素の順番どおりに矩形を付ける（足りない分は 0 のまま）
         if (geometry == null) return out
         return out.mapIndexed { index, element ->
