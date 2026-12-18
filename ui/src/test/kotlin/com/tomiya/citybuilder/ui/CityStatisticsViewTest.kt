@@ -43,11 +43,13 @@ final class CityStatisticsViewTest {
         val text = CityStatisticsView(lifecycle, households, demand, com.tomiya.citybuilder.process.Treasury(900L)).render()
         assertEquals(
             listOf(
-                "住宅 稼働1 建設0 撤去0 空室0 放棄0",
-                "商業 稼働0 建設0 撤去0 空室0 放棄0",
-                "工業 稼働0 建設0 撤去0 空室0 放棄0",
-                "オフィス 稼働0 建設0 撤去0 空室0 放棄0",
-                "学校 稼働0 建設0 撤去0 空室0 放棄0",
+                "建物",
+                "住宅  稼働 1",
+                "商業  稼働 0",
+                "工業  稼働 0",
+                "オフィス  稼働 0",
+                "学校  稼働 0",
+                "人口と経済",
                 "住民: 1 人",
                 "世帯: 1 世帯",
                 "住宅の空き: 1 戸",

@@ -48,7 +48,8 @@ final class CityStatisticsView(
         val useLines = ZoneUse.entries.map { formatUse(countUse(it, buildings)) }
         val demandLines = residential?.let { listOf(formatResidentialDemand(it)) } ?: emptyList()
         val commercialLines = commercial?.let { model -> GoodCategory.entries.map { formatCommercialDemand(model, it) } } ?: emptyList()
-        return (useLines + formatTotals(countTotals(buildings)) + demandLines + commercialLines).joinToString("\n")
+        // 見出しで「建物」と「人口と経済」を区切り、数字の行を読みやすくする
+        return (listOf("建物") + useLines + listOf("人口と経済") + formatTotals(countTotals(buildings)) + demandLines + commercialLines).joinToString("\n")
     }
 
     /*
@@ -96,9 +97,16 @@ final class CityStatisticsView(
       "戻り値": { "line": "一行の文字列" }
     }
     */
-    private fun formatUse(counts: UseCounts): String =
-        "${useLabel(counts.use)} 稼働${counts.operating} 建設${counts.underConstruction} " +
-            "撤去${counts.demolishing} 空室${counts.vacant} 放棄${counts.abandoned}"
+    private fun formatUse(counts: UseCounts): String {
+        // 0 の項目は省き、必要な項目だけを並べて行を短くする
+        val extras = listOf(
+            "建設" to counts.underConstruction,
+            "撤去" to counts.demolishing,
+            "空室" to counts.vacant,
+            "放棄" to counts.abandoned,
+        ).filter { it.second > 0 }.map { "${it.first} ${it.second}" }
+        return (listOf("${useLabel(counts.use)}  稼働 ${counts.operating}") + extras).joinToString("  ")
+    }
 
     /*
     {
