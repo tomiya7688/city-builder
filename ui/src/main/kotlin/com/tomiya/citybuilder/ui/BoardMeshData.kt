@@ -27,7 +27,7 @@ internal object BoardMeshData {
     internal const val FLOOR_HEIGHT = 1.0f
 
     /** 板（タイル）の高さ（単位）。地面と重ならないよう、地面の上に少しだけ浮かせる。 */
-    internal const val TILE_HEIGHT = 0.02f
+    internal const val TILE_HEIGHT = 0.04f
 
     /** 建物の箱をセルの各辺から内側に寄せる量（セル 1 つ分の割合）。区画の縁が見えるようにする。 */
     internal const val BOX_INSET = 0.15f
@@ -84,7 +84,7 @@ internal object BoardMeshData {
     {
       "責務": { "buildTile": "セル (col, row) の上に置く、平らな 1 セルの板の頂点データを作る" },
       "処理": [
-        "板はセルの範囲いっぱいの四角形を、高さ TILE_HEIGHT（0.02）に 2 三角形（6 頂点）で置く",
+        "板はセルの範囲いっぱいの四角形を、高さ TILE_HEIGHT（0.04）に 2 三角形（6 頂点）で置く",
         "法線は上向き (0, 1, 0)、色は baseColor を段数 0 の上面の陰影に通したもの（地面と同じ）"
       ],
       "引数": {

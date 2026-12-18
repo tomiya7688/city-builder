@@ -1,6 +1,12 @@
 package com.tomiya.citybuilder.ui
 
 import com.tomiya.citybuilder.process.BuildingId
+import com.tomiya.citybuilder.process.CityWorld
+import com.tomiya.citybuilder.process.GoodCategory
+import com.tomiya.citybuilder.process.ProductionRecipe
+import com.tomiya.citybuilder.process.PurchaseQuantities
+import com.tomiya.citybuilder.process.SimulationClock
+import com.tomiya.citybuilder.process.TerrainGrid
 import com.tomiya.citybuilder.process.CellPos
 import com.tomiya.citybuilder.process.PlotId
 import com.tomiya.citybuilder.process.PlotRect
@@ -196,5 +202,65 @@ final class OperationParserTest {
     fun emptyLineGivesHint() {
         val rejected = OperationParser.parse("   ") as ParseRejected
         assertTrue(rejected.reason.contains("ヘルプ"))
+    }
+    /*
+    {
+      "責務": { "newCity": "視点の試験に使う、小さい都市を作る" },
+      "戻り値": { "CityWorld": "空の都市" }
+    }
+    */
+    private fun newCity(): CityWorld = CityWorld.create(
+        clock = SimulationClock(),
+        terrain = TerrainGrid(30, 20, emptySet()),
+        recipes = listOf(ProductionRecipe(GoodCategory.INDUSTRIAL_MATERIAL, GoodCategory.DAILY_GOODS, 2L)),
+        productionSlotUnits = 3L,
+        purchaseQuantities = PurchaseQuantities(GoodCategory.entries.associateWith { 1L }),
+        storeSlotUnits = 4L,
+        economyPeriodMs = 10L,
+        fiscalPeriodMs = 1_000L,
+        taxPerResident = 0L,
+        businessTaxPerBuilding = 0L,
+        buildCost = 0L,
+        notificationCapacity = 10,
+    )
+
+    /*
+    {
+      "責務": { "parsesViewCommands": "視点の文が、視点の操作（回転・傾き・ズーム・戻す）へ直る" }
+    }
+    */
+    @Test
+    fun parsesViewCommands() {
+        assertEquals(ViewOperation(ViewRotate(15.0)), (OperationParser.parse("視点 回転 15") as ParsedOperation).operation)
+        assertEquals(ViewOperation(ViewTilt(-10.0)), (OperationParser.parse("視点 傾き -10") as ParsedOperation).operation)
+        assertEquals(ViewOperation(ViewZoom(1.2)), (OperationParser.parse("視点 ズーム 1.2") as ParsedOperation).operation)
+        assertEquals(ViewOperation(ViewReset), (OperationParser.parse("視点 戻す") as ParsedOperation).operation)
+    }
+
+    /*
+    {
+      "責務": { "rejectsBadViewCommands": "視点の文の形や値が違えば、理由つきで拒否する" }
+    }
+    */
+    @Test
+    fun rejectsBadViewCommands() {
+        assertRejected(OperationParser.parse("視点"))
+        assertRejected(OperationParser.parse("視点 ズーム 0"))
+        assertRejected(OperationParser.parse("視点 回転 abc"))
+        assertRejected(OperationParser.parse("視点 戻す 1"))
+    }
+
+    /*
+    {
+      "責務": { "viewCommandLeavesBoardAlone": "視点の操作は盤面を変えず、表示の文字だけを返す" }
+    }
+    */
+    @Test
+    fun viewCommandLeavesBoardAlone() {
+        val city = newCity()
+        val before = city.parts.clock.tick
+        val message = OperationRunner(city).run(ViewOperation(ViewZoom(1.2)))
+        assertTrue(message.contains("1.2"))
+        assertEquals(before, city.parts.clock.tick)
     }
 }

@@ -101,6 +101,16 @@ data object HelpOperation : Operation
 
 /*
 {
+  "責務": { "ViewOperation": "視点（カメラ）への命令を運ぶ操作。盤面の状態は変えず、カメラへの指示として返す" },
+  "フィールド": { "command": "視点の命令（回転・傾き・ズーム・戻す）" },
+  "処理": ["OperationRunner は盤面へ触れず、表示の文字だけを返す", "カメラへの反映は、この操作を受けた画面の側が行う"],
+  "補足": ["CityBuilderApp への接続は画面の側の変更で行う"]
+}
+*/
+final data class ViewOperation(val command: ViewCommand) : Operation
+
+/*
+{
   "責務": { "SettingsViewOperation": "画面と処理の設定の現在の値を表示する操作（SettingsOperation.show）" },
   "補足": ["表示だけを行い、値は変えない", "引数を付けた場合は解析の段階で拒否する"]
 }

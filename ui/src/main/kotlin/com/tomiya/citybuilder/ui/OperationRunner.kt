@@ -51,6 +51,22 @@ final class OperationRunner(
         StatusOperation -> status()
         HelpOperation -> HELP
         SettingsViewOperation -> SettingsOperation.show(graphics, simulation).joinToString("\n")
+        is ViewOperation -> viewMessage(operation.command)
+    }
+
+    /*
+    {
+      "責務": { "viewMessage": "視点の命令を、利用者に見せる文字にする" },
+      "引数": { "command": "視点の命令" },
+      "戻り値": { "message": "命令の内容の文字" },
+      "副作用": { "なし": "カメラへは触れず、盤面も変えない（反映は画面の側）" }
+    }
+    */
+    private fun viewMessage(command: ViewCommand): String = when (command) {
+        is ViewRotate -> "視点を ${command.degrees} 度回す命令を出しました"
+        is ViewTilt -> "視点を ${command.degrees} 度傾ける命令を出しました"
+        is ViewZoom -> "視点を ${command.factor} 倍にする命令を出しました"
+        ViewReset -> "視点を既定に戻す命令を出しました"
     }
 
     /*

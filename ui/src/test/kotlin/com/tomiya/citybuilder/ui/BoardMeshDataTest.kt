@@ -161,17 +161,17 @@ final class BoardMeshDataTest {
 
     /*
     {
-      "責務": { "tileHeightIsTileHeight": "板の全頂点の y が TILE_HEIGHT（0.02）と一致する" },
-      "処理": ["板の 6 頂点の y を取り出し、0.02 であることを確かめる"],
+      "責務": { "tileHeightIsTileHeight": "板の全頂点の y が TILE_HEIGHT（0.04）と一致する" },
+      "処理": ["板の 6 頂点の y を取り出し、0.04 であることを確かめる"],
       "副作用": {}
     }
     */
     @Test
     fun tileHeightIsTileHeight() {
         val tile = BoardMeshData.buildTile(0, 0, 0x808080)
-        assertEquals(0.02f, BoardMeshData.TILE_HEIGHT, 1e-6f)
+        assertEquals(0.04f, BoardMeshData.TILE_HEIGHT, 1e-6f)
         for (vertex in 0 until 6) {
-            assertEquals(0.02f, tile[vertex * 9 + 1], 1e-6f)
+            assertEquals(0.04f, tile[vertex * 9 + 1], 1e-6f)
         }
     }
 

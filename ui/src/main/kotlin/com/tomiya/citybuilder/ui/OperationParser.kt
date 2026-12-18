@@ -68,6 +68,7 @@ object OperationParser {
             "時刻" -> advance(args)
             "状態" -> exact(args, StatusOperation, "状態")
             "ヘルプ" -> exact(args, HelpOperation, "ヘルプ")
+            "視点" -> view(line)
             "設定" -> if (args.isEmpty()) exact(args, SettingsViewOperation, "設定") else ParseRejected("設定の変更は次の起動から、設定ファイルで行います")
             else -> ParseRejected("不明な操作です: ${words[0]}。$HELP_HINT")
         }
@@ -176,6 +177,19 @@ object OperationParser {
         }
         val ms = args[0].toLongOrNull()?.takeIf { it >= 0L } ?: return ParseRejected("時刻は 0 以上の整数（ミリ秒）です: ${args[0]}")
         return ParsedOperation(AdvanceOperation(ms))
+    }
+
+    /*
+    {
+      "責務": { "view": "視点の一行を ViewCommandParser で解析し、視点の操作へ直す" },
+      "引数": { "line": "利用者が入力した一行（先頭の語は「視点」）" },
+      "戻り値": { "ParseResult": "視点の操作、または理由" },
+      "副作用": { "なし": "状態を変えない" }
+    }
+    */
+    private fun view(line: String): ParseResult = when (val result = ViewCommandParser.parse(line)) {
+        is ViewCommandParsed -> ParsedOperation(ViewOperation(result.command))
+        is ViewCommandRejected -> ParseRejected(result.reason)
     }
 
     /*
