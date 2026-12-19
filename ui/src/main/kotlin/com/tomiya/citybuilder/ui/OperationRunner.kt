@@ -27,13 +27,15 @@ final class OperationRunner(
     private val stepMillis: Long = SimulationSettings.DEFAULT_STEP_MILLIS,
     private val graphics: GraphicsSettings = GraphicsSettings(),
     private val simulation: SimulationSettings = SimulationSettings(),
+    // 視点の命令を渡す先（省略時は溜めない。描画の側が取り出して 3D のカメラへ反映する）
+    private val viewQueue: ViewCommandQueue? = null,
 ) {
     /*
     {
       "責務": { "run": "一つの操作を実行し、結果の文字を返す" },
       "引数": { "operation": "解析された操作" },
       "戻り値": { "message": "結果の文字（成功か、拒否の理由）" },
-      "副作用": { "world": "操作に応じて都市の状態を変える" }
+      "副作用": { "world": "操作に応じて都市の状態を変える", "viewQueue": "視点の操作なら、命令を溜める（渡された時だけ）" }
     }
     */
     fun run(operation: Operation): String = when (operation) {
@@ -51,7 +53,10 @@ final class OperationRunner(
         StatusOperation -> status()
         HelpOperation -> HELP
         SettingsViewOperation -> SettingsOperation.show(graphics, simulation).joinToString("\n")
-        is ViewOperation -> viewMessage(operation.command)
+        is ViewOperation -> {
+            viewQueue?.offer(operation.command)
+            viewMessage(operation.command)
+        }
     }
 
     /*
@@ -59,7 +64,7 @@ final class OperationRunner(
       "責務": { "viewMessage": "視点の命令を、利用者に見せる文字にする" },
       "引数": { "command": "視点の命令" },
       "戻り値": { "message": "命令の内容の文字" },
-      "副作用": { "なし": "カメラへは触れず、盤面も変えない（反映は画面の側）" }
+      "副作用": { "なし": "カメラへは触れず、盤面も変えない（反映は画面の側が viewQueue から取り出して行う）" }
     }
     */
     private fun viewMessage(command: ViewCommand): String = when (command) {

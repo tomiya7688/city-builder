@@ -18,6 +18,7 @@ import com.tomiya.citybuilder.ui.GraphicsSettings
 import com.tomiya.citybuilder.ui.CityBuilderApp
 import com.tomiya.citybuilder.ui.CityCommandText
 import com.tomiya.citybuilder.ui.CommandSession
+import com.tomiya.citybuilder.ui.ViewCommandQueue
 import com.tomiya.citybuilder.ui.OperationRunner
 import com.tomiya.citybuilder.ui.TextFrontEnd
 import java.io.BufferedReader
@@ -48,8 +49,10 @@ fun main(args: Array<String>) {
     }
     // 都市の時計と操作の入り口は、GPUの画面と文字の画面で同じものを使う
     val clock = SimulationClock()
+    // 視点の命令の受け口。操作の入り口（OperationRunner）と画面（CityBuilderApp）で同じキューを共有する
+    val viewQueue = ViewCommandQueue()
     val city = try {
-        cityRuntime(clock)
+        cityRuntime(clock, viewQueue)
     } catch (error: IllegalArgumentException) {
         System.err.println("バランスの設定が不正です（起動しません）: ${error.message}")
         exitProcess(1)
@@ -73,7 +76,7 @@ fun main(args: Array<String>) {
     try {
         // UIA が読む状態ファイル（環境変数で場所を指定した時だけ書く）
         val uiaState = System.getenv("CITY_BUILDER_UIA_STATE")?.takeIf { it.isNotBlank() }?.let { UiaStateFile(java.nio.file.Paths.get(it)) }
-        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState, onFrame = city.onFrame, balance = { city.world?.parts?.treasury?.balance() ?: 0L }, statistics = city.statistics, ), config)
+        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState, onFrame = city.onFrame, balance = { city.world?.parts?.treasury?.balance() ?: 0L }, statistics = city.statistics, viewQueue = viewQueue), config)
     } catch (error: GdxRuntimeException) {
         // GPU の画面（OpenGL）を作れない環境でも、文字だけの画面で同じ操作ができるようにする
         exitProcess(fallBackToText(error, clock, commands))
@@ -172,13 +175,13 @@ private final class CityRuntime(
     "設定があれば読み、この時計を持つ都市を組み立てる",
     "一行の操作は CityCommandText（解析と実行）へ渡す"
   ],
-  "引数": { "clock": "都市の時計（画面と操作で共有する）" },
+  "引数": { "clock": "都市の時計（画面と操作で共有する）", "viewQueue": "視点の命令の受け口（操作の入り口と画面で共有する）" },
   "戻り値": { "runtime": "入り口と都市の組" },
   "エラー": { "IllegalArgumentException": "設定の内容が不正（起動前に止める）" },
   "副作用": { "ファイル": "読むだけ" }
 }
 */
-private fun cityRuntime(clock: SimulationClock): CityRuntime {
+private fun cityRuntime(clock: SimulationClock, viewQueue: ViewCommandQueue): CityRuntime {
     val path = System.getenv("CITY_BUILDER_BALANCE") ?: "city-builder.balance"
     val file = java.io.File(path)
     if (!file.isFile) {
@@ -188,7 +191,7 @@ private fun cityRuntime(clock: SimulationClock): CityRuntime {
     val world = balance.newWorld(clock)
     // 一歩の長さは設定の simulation.step_ms から決める
     val simulation = SimulationSettings.from(settingsPairs())
-    val runner = OperationRunner(world, simulation.stepMillis, loadGraphicsSettings(), simulation)
+    val runner = OperationRunner(world, simulation.stepMillis, loadGraphicsSettings(), simulation, viewQueue = viewQueue)
     val text = CityCommandText(runner)
     // 自動の時刻の進みは設定で有効にした時だけ、毎フレームの経過時間で一歩ずつ進める
     val onFrame: ((Long) -> Unit)? = if (simulation.realtime) {

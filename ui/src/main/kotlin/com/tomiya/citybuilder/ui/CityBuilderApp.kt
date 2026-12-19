@@ -51,6 +51,8 @@ final class CityBuilderApp(
     private val statistics: (() -> String)? = null,
     // 盤面を 3D の斜め俯瞰で描くか（true なら 3D。既定は 2D）。3D は注視点の枠合わせ・地面の明るさ・道路と区画の描画が未完成のため、既定にはしない
     private val threeD: Boolean = false,
+    // 視点の命令の受け口（OperationRunner と同じものを渡す）。3D のカメラがある時だけ、描画の時に取り出して反映する
+    private val viewQueue: ViewCommandQueue = ViewCommandQueue(),
 ) : ApplicationListener {
 
     private val overlay = ClockOverlayText(clock)
@@ -319,6 +321,8 @@ final class CityBuilderApp(
         // 文字の行は一度だけ組み立て、帯の高さと描画の両方に同じ行数を使う
         val lines = screenLines()
         val blockHeight = textBlockHeight(lines.size)
+        // 溜まった視点の命令は、盤面を描く前にカメラへ反映する（カメラが無い時は何もしない）
+        applyViewCommands()
         // 3D のときは 3D の盤面を描き、2D の盤面は描かない（重ねると 3D を隠すため）
         if (threeD) {
             draw3DBoard(bottomReserved = blockHeight, topReserved = HUD_HEIGHT)
@@ -336,6 +340,29 @@ final class CityBuilderApp(
         // 起動試験で指定数に達したら正常終了する
         if (exitAfterFrames != null && renderedFrames >= exitAfterFrames) {
             Gdx.app.exit()
+        }
+    }
+
+    /*
+    {
+      "責務": { "applyViewCommands": "溜まった視点の命令を、3D のカメラへ出された順に反映する" },
+      "処理": [
+        "3D のカメラが無い時は何もせず、命令も取り出さない（2D の画面）",
+        "取り出した命令を順に適用する（回転・傾きは増分の度、ズームは倍率、戻すは既定の向きと距離）"
+      ],
+      "副作用": { "cityCamera": "視点の回転・傾き・距離を変える（投影は draw3DBoard で update する）" },
+      "補足": ["ViewRotate は水平の回転、ViewTilt は見下ろす角だけを変える"]
+    }
+    */
+    private fun applyViewCommands() {
+        val camera = cityCamera ?: return
+        for (command in viewQueue.drain()) {
+            when (command) {
+                is ViewRotate -> camera.rotate(command.degrees.toFloat(), 0f)
+                is ViewTilt -> camera.rotate(0f, command.degrees.toFloat())
+                is ViewZoom -> camera.zoom(command.factor.toFloat())
+                ViewReset -> camera.reset()
+            }
         }
     }
 

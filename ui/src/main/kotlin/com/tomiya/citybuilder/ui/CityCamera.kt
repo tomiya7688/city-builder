@@ -141,6 +141,23 @@ final class CityCamera(viewportWidth: Float, viewportHeight: Float) {
 
     /*
     {
+      "責務": { "reset": "見下ろす角・水平の回転・距離を既定の値へ戻す（注視点は動かさない）" },
+      "処理": [
+        "yaw を既定の水平の回転（INITIAL_YAW_DEG）、pitch を既定の見下ろす角（INITIAL_PITCH_DEG）へ戻す",
+        "距離を既定の距離（INITIAL_DISTANCE）へ戻す"
+      ],
+      "副作用": "yawDeg・pitchDeg・distance を書き換える。camera は update まで変わらない",
+      "補足": ["注視点は盤面の枠合わせ（focusBoard・focusArea）の結果を残す。利用者が動かした注視点も変えない"]
+    }
+    */
+    fun reset() {
+        yawDeg = INITIAL_YAW_DEG
+        pitchDeg = INITIAL_PITCH_DEG
+        distance = INITIAL_DISTANCE
+    }
+
+    /*
+    {
       "責務": { "pan": "注視点を地面上で動かす" },
       "処理": [
         "dx は画面の右、dz は画面の奥（カメラから遠ざかる向き）へ動かす",
