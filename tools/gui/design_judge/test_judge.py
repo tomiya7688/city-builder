@@ -1,0 +1,132 @@
+"""計算判定器（judge.py）と校正セット（calibration）を確かめる試験。
+
+鍵も学習済みモデルも使わず、校正セットの良い 4 枚が合格し、悪い 8 枚が不合格になることを確かめる。
+"""
+
+import glob
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import judge  # noqa: E402
+import make_set  # noqa: E402
+
+CALIBRATION = os.path.join(HERE, "calibration")
+GOOD = sorted(glob.glob(os.path.join(CALIBRATION, "good_*.png")))
+BAD = sorted(glob.glob(os.path.join(CALIBRATION, "bad_*.png")))
+
+
+# {"責務": {"score_of": "校正画像一枚の判定結果を返す（同じ画像は一度だけ計算する）"},
+#  "処理": ["キャッシュに無ければ judge_image を呼ぶ", "結果をキャッシュに入れて返す"],
+#  "引数": {"path": "校正画像のパス"},
+#  "戻り値": {"result": "judge_image の結果の辞書"}}
+_CACHE = {}
+
+
+def score_of(path):
+    if path not in _CACHE:
+        _CACHE[path] = judge.judge_image(path)
+    return _CACHE[path]
+
+
+class CalibrationSetTest(unittest.TestCase):
+    """校正セットの枚数と、良い画像・悪い画像の判定を確かめる。"""
+
+    # {"責務": {"test_set_counts": "校正セットが良い 4 枚と悪い 8 枚であることを確かめる"},
+    #  "処理": ["calibration の良い画像の数を数える", "悪い画像の数を数える"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "エラー": {"AssertionError": "枚数が 4 と 8 でない"}}
+    def test_set_counts(self):
+        self.assertEqual(len(GOOD), 4)
+        self.assertEqual(len(BAD), 8)
+
+    # {"責務": {"test_good_pass": "良い 4 枚が閾値以上で合格することを確かめる"},
+    #  "処理": ["良い画像の一枚ずつを判定する", "点数が閾値以上で、合格になることを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "エラー": {"AssertionError": "良い画像が不合格になった"}}
+    def test_good_pass(self):
+        for path in GOOD:
+            with self.subTest(image=os.path.basename(path)):
+                result = score_of(path)
+                self.assertTrue(result["passed"], result)
+                self.assertGreaterEqual(result["score"], judge.PASS_THRESHOLD)
+
+    # {"責務": {"test_bad_fail": "悪い 8 枚が閾値未満で不合格になることを確かめる"},
+    #  "処理": ["悪い画像の一枚ずつを判定する", "点数が閾値未満で、不合格になることを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "エラー": {"AssertionError": "悪い画像が合格になった"}}
+    def test_bad_fail(self):
+        for path in BAD:
+            with self.subTest(image=os.path.basename(path)):
+                result = score_of(path)
+                self.assertFalse(result["passed"], result)
+                self.assertLess(result["score"], judge.PASS_THRESHOLD)
+
+    # {"責務": {"test_reasons_name_the_defect": "悪い画像の減点の理由が、欠陥の種類と合っていることを確かめる"},
+    #  "処理": ["文字の欠陥と余白の欠陥と色差の欠陥と単調の欠陥の画像を判定する", "それぞれの理由に対応する検査名が含まれることを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "エラー": {"AssertionError": "理由と欠陥の種類が合わない"}}
+    def test_reasons_name_the_defect(self):
+        expected = {
+            "bad_contrast_01": "文字のコントラスト",
+            "bad_margin_01": "画面端の余白",
+            "bad_plot_01": "区画と地面の色差",
+            "bad_monotone_01": "色数の少なさ",
+        }
+        for name, check in expected.items():
+            with self.subTest(image=name):
+                reasons = [r["検査"] for r in score_of(os.path.join(CALIBRATION, name + ".png"))["reasons"]]
+                self.assertIn(check, reasons)
+
+    # {"責務": {"test_make_set_is_reproducible": "校正セットを作り直すと、同じバイト列の PNG になることを確かめる"},
+    #  "処理": ["一時フォルダへ校正セットを作る", "保存済みの画像と一枚ずつバイト列を比べる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "副作用": {"一時フォルダ": "一時フォルダに 12 枚の PNG を書く（試験の後に消える）"},
+    #  "エラー": {"AssertionError": "作り直した画像が保存済みと一致しない"}}
+    def test_make_set_is_reproducible(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for path in make_set.make_calibration(out_dir=tmp):
+                name = os.path.basename(path)
+                with self.subTest(image=name):
+                    with open(path, "rb") as a, open(os.path.join(CALIBRATION, name), "rb") as b:
+                        self.assertEqual(a.read(), b.read())
+
+
+class ScoringTest(unittest.TestCase):
+    """計算の部分（コントラスト比と減点の形）を確かめる。"""
+
+    # {"責務": {"test_contrast_formula": "WCAG のコントラスト比の式が既知の値と一致することを確かめる"},
+    #  "処理": ["白と黒の比が 21 になることを確かめる", "同じ色の比が 1 になることを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "エラー": {"AssertionError": "式の値が既知の値と一致しない"}}
+    def test_contrast_formula(self):
+        self.assertAlmostEqual(judge.contrast_ratio((255, 255, 255), (0, 0, 0)), 21.0, places=6)
+        self.assertAlmostEqual(judge.contrast_ratio((40, 40, 40), (40, 40, 40)), 1.0, places=6)
+
+    # {"責務": {"test_cli_exit_codes": "終了コードが合格で 0、不合格で 1、使い方の誤りで 2 になることを確かめる"},
+    #  "処理": ["良い画像を CLI に渡し、0 を確かめる", "悪い画像を渡し、1 を確かめる", "引数無しで 2 を確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "エラー": {"AssertionError": "終了コードが期待と違う"}}
+    def test_cli_exit_codes(self):
+        script = os.path.join(HERE, "judge.py")
+        good = subprocess.run([sys.executable, "-I", script, GOOD[0]], capture_output=True, text=True)
+        bad = subprocess.run([sys.executable, "-I", script, BAD[0]], capture_output=True, text=True)
+        usage = subprocess.run([sys.executable, "-I", script], capture_output=True, text=True)
+        self.assertEqual(good.returncode, 0, good.stderr)
+        self.assertEqual(bad.returncode, 1, bad.stderr)
+        self.assertEqual(usage.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
