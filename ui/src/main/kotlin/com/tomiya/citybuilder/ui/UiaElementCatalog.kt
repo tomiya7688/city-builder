@@ -1,5 +1,7 @@
 package com.tomiya.citybuilder.ui
 
+import java.util.Locale
+
 /*
 {
   "責務": { "UiaRect": "要素一つの画面上の位置と大きさ（px）を表す" },
@@ -61,6 +63,31 @@ final class UiaElementCatalog {
             val rect = geometry.getOrNull(index) ?: return@mapIndexed element
             element.copy(x = rect.x, y = rect.y, width = rect.width, height = rect.height)
         }
+    }
+
+    /*
+    {
+      "責務": {
+        "cameraStateElement": "3D の視点の状態（向き・傾き・距離）を文字で示す、読むだけの要素を作る"
+      },
+      "処理": [
+        "向きと傾きは度の整数、距離は小数第一位までで文字にする",
+        "数の書式は Locale.ROOT で固定し、環境の言語に左右されないようにする",
+        "カメラ本体には触れず、渡された値だけを使う"
+      ],
+      "引数": {
+        "yawDegrees": "視点の向き（度）",
+        "tiltDegrees": "視点の傾き（度）",
+        "distance": "視点から注視点までの距離"
+      },
+      "戻り値": "役割が text、名前が視点の状態の文字の要素（位置と大きさは 0 のまま）",
+      "補足": ["同じ引数なら、同じ要素になる", "名前は「視点 向き ○度 傾き ○度 距離 ○.○」の形になる"]
+    }
+    */
+    fun cameraStateElement(yawDegrees: Int, tiltDegrees: Int, distance: Double): UiaElement {
+        // 距離は小数第一位までの文字にする（書式は Locale.ROOT で固定する）
+        val distanceText = String.format(Locale.ROOT, "%.1f", distance)
+        return UiaElement(ROLE_TEXT, "視点 向き ${yawDegrees}度 傾き ${tiltDegrees}度 距離 $distanceText")
     }
 
     companion object {

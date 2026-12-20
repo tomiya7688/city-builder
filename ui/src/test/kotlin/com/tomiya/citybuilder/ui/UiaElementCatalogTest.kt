@@ -124,4 +124,19 @@ final class UiaElementCatalogTest {
         assertEquals(listOf("text", "text", "text", "edit"), elements.map { it.role })
         assertEquals(UiaElementCatalog.ROLE_TEXT, elements[1].role)
     }
+
+    /*
+    {
+      "責務": {
+        "cameraStateIsTextWithValues": "視点の状態の要素が text になり、向き・傾き・距離の値を文字に含むことを確かめる"
+      }
+    }
+    */
+    @Test
+    fun `視点の状態は text の要素で 向き・傾き・距離の値を含む`() {
+        val element = UiaElementCatalog().cameraStateElement(yawDegrees = 45, tiltDegrees = 30, distance = 7.5)
+        assertEquals(UiaElement("text", "視点 向き 45度 傾き 30度 距離 7.5"), element)
+        assertEquals(0, element.x)
+        assertEquals(0, element.height)
+    }
 }
