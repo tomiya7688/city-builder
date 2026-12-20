@@ -24,3 +24,5 @@ jobs:
         run: python3 -m unittest tools/gameplay/test_design_score.py -v
       - name: 画面の検査スクリプトの試験
         run: python3 -m unittest tools/gui/test_design_checks.py -v
+      - name: 画面の判定器の試験
+        run: python3 -m unittest tools/gui/design_judge/test_judge.py -v
