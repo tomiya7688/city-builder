@@ -1,0 +1,215 @@
+package com.tomiya.citybuilder.process
+
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.io.File
+
+// 遊びの記録: LongRunEconomyTest と同じ開始手順（既定の設定・同じ道路と建設）で都市を進め、各期の後の資金・住民・住宅・空室・失業・雇用を JSON に書き出す（AI を使わない）。
+// 書き出した JSON は tools/gameplay/design_score.py の入力になる（形式は tools/gameplay/examples/sample_playthrough.json と同じ）
+/*
+{
+  "責務": {
+    "PlaythroughRecordTest": "標準の開始手順で期を進め、期ごとの状態を ../tools/gameplay/out/playthrough.json に書き出す"
+  },
+  "補足": [
+    "一期間 = 既定の財政の期間（config/city-builder.balance.example の値）",
+    "進める期間は 30 回（LongRunEconomyTest と同じ）",
+    "書き出し先はテストの作業ディレクトリ process/ 基準の ../tools/gameplay/out/（無ければ作る）"
+  ]
+}
+*/
+final class PlaythroughRecordTest {
+
+    /*
+    {
+      "責務": { "defaultBalance": "既定の設定ファイルから、都市のバランスの値を読む" },
+      "処理": ["config/city-builder.balance.example を読む", "CityBalanceReader で値にする"],
+      "戻り値": { "balance": "既定の設定の値" },
+      "補足": ["テストの作業ディレクトリは process/ なので、設定は ../config から読む（LongRunEconomyTest と同じ）"]
+    }
+    */
+    private fun defaultBalance(): CityBalance {
+        val text = File("../config/city-builder.balance.example").readText(Charsets.UTF_8)
+        return CityBalanceReader.parse(text)
+    }
+
+    /*
+    {
+      "責務": { "buildOpening": "道路を引き、住宅二棟と商業一棟を建てる（LongRunEconomyTest と同じ開始手順）" },
+      "処理": [
+        "道路を一本引く",
+        "住宅の区画を二つ置いて用途を決め、建設を始める",
+        "商業の区画を一つ置いて用途を決め、建設を始める"
+      ],
+      "引数": { "city": "操作の対象の都市" },
+      "副作用": { "city": "道路・区画・用途・建設の操作で都市の状態を変える" }
+    }
+    */
+    private fun buildOpening(city: CityWorld) {
+        assertTrue(city.commands.placeRoad(CellPos(0, 5), CellPos(20, 5)).ok, "道路を引けません")
+        placeAndBuild(city, plot = 1L, rectX = 3, use = ZoneUse.RESIDENTIAL, building = 1L)
+        placeAndBuild(city, plot = 2L, rectX = 6, use = ZoneUse.RESIDENTIAL, building = 2L)
+        placeAndBuild(city, plot = 3L, rectX = 9, use = ZoneUse.COMMERCIAL, building = 3L)
+    }
+
+    /*
+    {
+      "責務": { "placeAndBuild": "道路に接する敷地を一つ置き、用途を決めて建設を始め、その結果が成功であることを確かめる" },
+      "処理": ["敷地を置く（幅 2、高さ 2、道路の一段下）", "用途を決める", "建設を始める（期間 5000 ミリ秒、容量 4）"],
+      "引数": {
+        "city": "操作の対象の都市",
+        "plot": "敷地の番号",
+        "rectX": "敷地の左上の横の位置",
+        "use": "用途",
+        "building": "建物の番号"
+      },
+      "副作用": { "city": "敷地・用途・建物の状態を変える" },
+      "エラー": { "AssertionError": "いずれかの操作が拒否された（理由を含める）" }
+    }
+    */
+    private fun placeAndBuild(city: CityWorld, plot: Long, rectX: Int, use: ZoneUse, building: Long) {
+        val placed = city.commands.placePlot(PlotId(plot), PlotRect(CellPos(rectX, 6), 2, 2))
+        assertTrue(placed.ok, "区画 $plot を置けません: ${placed.reason}")
+        val zoned = city.commands.zonePlot(PlotId(plot), use)
+        assertTrue(zoned.ok, "区画 $plot の用途を決められません: ${zoned.reason}")
+        val started = city.commands.startBuilding(BuildingId(building), PlotId(plot), use, 5_000L, 4)
+        assertTrue(started.ok, "建物 $building を建てられません: ${started.reason}")
+    }
+
+    /*
+    {
+      "責務": { "PeriodRecord": "一期間の終わりの都市の状態（書き出す六つの項目）を表す" },
+      "フィールド": {
+        "treasury": "資金（残高）",
+        "residents": "住民の数",
+        "households": "住宅の建物数（稼働中または空室の住宅）",
+        "vacancies": "住宅の空室（定員の合計から住民を引いた数、0 未満にしない）",
+        "unemployed": "就業者がいない住民の数",
+        "jobs": "事業所の雇用の合計"
+      },
+      "副作用": {},
+      "補足": ["書き出す順は JSON のキーの順と同じ"]
+    }
+    */
+    private data class PeriodRecord(
+        val treasury: Long,
+        val residents: Int,
+        val households: Int,
+        val vacancies: Int,
+        val unemployed: Int,
+        val jobs: Int,
+    )
+
+    /*
+    {
+      "責務": { "playPeriodsRecorded": "期間ごとに止めて、期の終わりの状態を記録しながら、指定の期間の数だけ進める" },
+      "処理": [
+        "期間ごとに、今の時刻から一期間の長さだけ先まで進める",
+        "期の終わりの状態を一組ずつ記録する"
+      ],
+      "引数": {
+        "city": "進める都市",
+        "jobsPerBuilding": "非住宅の一棟あたりの雇用数（バランスの値）",
+        "periodMs": "一期間の長さ（ミリ秒）",
+        "periods": "進める期間の数"
+      },
+      "戻り値": { "records": "期の終わりごとの状態（順番どおり）" }
+    }
+    */
+    private fun playPeriodsRecorded(city: CityWorld, jobsPerBuilding: Int, periodMs: Long, periods: Int): List<PeriodRecord> {
+        val records = mutableListOf<PeriodRecord>()
+        repeat(periods) {
+            city.runner.advanceTo(city.parts.clock.tick + periodMs)
+            records += recordPeriod(city, jobsPerBuilding)
+        }
+        return records
+    }
+
+    /*
+    {
+      "責務": { "recordPeriod": "今の都市の状態を、書き出す六つの項目として読む（問い合わせだけを行う）" },
+      "処理": [
+        "住宅の建物を集め、住民の数と稼働中または空室の住宅の数を数える",
+        "DemandReport で空室と雇用の合計を求める（空室は 0 未満にしない）",
+        "住宅の住民のうち、勤務先（EmploymentRegistry.workplaceOf）が無い人を失業として数える",
+        "資金を Treasury.balance で読む"
+      ],
+      "引数": {
+        "city": "読む都市",
+        "jobsPerBuilding": "非住宅の一棟あたりの雇用数（DemandReport に渡す）"
+      },
+      "戻り値": { "record": "一期間の終わりの状態" },
+      "副作用": { "なし": "問い合わせだけを行う" },
+      "補足": ["失業は取れる（住民ごとに勤務先の有無を見る）ため 0 にはしない"]
+    }
+    */
+    private fun recordPeriod(city: CityWorld, jobsPerBuilding: Int): PeriodRecord {
+        val residential = city.parts.lifecycle.exportBuildings().filter { it.use == ZoneUse.RESIDENTIAL }
+        val residents = residential.sumOf { it.residents.size }
+        val households = residential.count { it.state == BuildingState.OPERATING || it.state == BuildingState.VACANT }
+        val demand = DemandReport(city.parts.lifecycle, jobsPerBuilding)
+        val unemployed = residential.flatMap { it.residents }.count { city.employment.workplaceOf(it) == null }
+        return PeriodRecord(
+            treasury = city.parts.treasury.balance(),
+            residents = residents,
+            households = households,
+            vacancies = demand.housingVacancy().coerceAtLeast(0),
+            unemployed = unemployed,
+            jobs = demand.jobs(),
+        )
+    }
+
+    /*
+    {
+      "責務": { "toJson": "期の記録を、sample_playthrough.json と同じ形の JSON の文字列にする" },
+      "処理": [
+        "periods の配列に、期ごとに六つのキーを、この順で書く",
+        "全体を { \"periods\": [...] } で包む"
+      ],
+      "引数": { "records": "期の終わりごとの記録" },
+      "戻り値": { "json": "標準の JSON の文字列（末尾に改行）" },
+      "補足": ["値は数値だけなので、文字の型の扱いは要らない"]
+    }
+    */
+    private fun toJson(records: List<PeriodRecord>): String {
+        val body = records.joinToString(",\n") { r ->
+            "    {\"treasury\": ${r.treasury}, \"residents\": ${r.residents}, \"households\": ${r.households}, " +
+                "\"vacancies\": ${r.vacancies}, \"unemployed\": ${r.unemployed}, \"jobs\": ${r.jobs}}"
+        }
+        return "{\n  \"periods\": [\n$body\n  ]\n}\n"
+    }
+
+    /*
+    {
+      "責務": { "playthroughRecordIsWrittenWithFundsAndResidents": "標準の開始手順で 30 期進め、期ごとの状態を JSON に書き出し、資金と住民の数が入っていることを確かめる" },
+      "処理": [
+        "既定の設定の値で都市を作り、開始の操作を行う",
+        "30 期進め、期ごとの状態を記録する",
+        "期が 4 以上あることを確かめる",
+        "JSON を ../tools/gameplay/out/playthrough.json に書き出す（フォルダは無ければ作る）",
+        "書き出した文字の中に、期の数だけ treasury と residents のキーがあることを確かめる"
+      ],
+      "エラー": {
+        "AssertionError": "期が 4 未満、または書き出した JSON に treasury か residents の欠けがある（理由を含める）"
+      }
+    }
+    */
+    @Test
+    fun playthroughRecordIsWrittenWithFundsAndResidents() {
+        val balance = defaultBalance()
+        val city = balance.newWorld(SimulationClock())
+        buildOpening(city)
+        val records = playPeriodsRecorded(city, balance.jobsPerBuilding, balance.fiscalPeriodMs, periods = 30)
+        assertTrue(records.size >= 4, "期が 4 未満です: ${records.size}")
+
+        val out = File("../tools/gameplay/out/playthrough.json")
+        out.parentFile.mkdirs()
+        out.writeText(toJson(records), Charsets.UTF_8)
+
+        val written = out.readText(Charsets.UTF_8)
+        val treasuryKeys = Regex("\"treasury\":").findAll(written).count()
+        val residentKeys = Regex("\"residents\":").findAll(written).count()
+        assertTrue(treasuryKeys == records.size, "資金のキーが期の数と一致しません: $treasuryKeys / ${records.size}")
+        assertTrue(residentKeys == records.size, "住民の数のキーが期の数と一致しません: $residentKeys / ${records.size}")
+    }
+}

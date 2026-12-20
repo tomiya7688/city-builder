@@ -8,3 +8,4 @@ __pycache__/
 
 # GUI の撮影結果（生成物。コミットしない）
 tools/gui/out/
+tools/gameplay/out/
