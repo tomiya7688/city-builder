@@ -14,6 +14,7 @@ import com.badlogic.gdx.graphics.GL20
 import com.tomiya.citybuilder.process.BoardPlot
 import com.tomiya.citybuilder.process.CityBoardSnapshot
 import com.tomiya.citybuilder.process.SimulationClock
+import kotlin.math.roundToInt
 
 /*
 {
@@ -383,7 +384,7 @@ final class CityBuilderApp(
       "責務": { "publishUiaState": "UIA が読む状態ファイルへ、画面の内容と盤面の数を書く（状態ファイルが設定されている時だけ）" },
       "処理": ["設定が無ければ何もしない", "時刻・案内・入力・結果と、盤面の道路・区画・建物の数を一つにまとめて書く", "画面に出している行（上部バー・統計パネル・文字の帯・入力欄）を UiaElementCatalog で要素の一覧にして書く"],
       "副作用": { "ファイル": "状態ファイルを書く（内容が変わった時だけ）" },
-      "補足": ["盤面の数は、盤面の写しがある時だけ数える", "統計パネルの行は drawStatisticsPanel と同じ行数の上限で切る（パネルが描けない高さなら空）", "要素の位置は TextPlacements から作るが、幅と高さは描画と同じフォントで測る（フォントが無い時は 0）"]
+      "補足": ["盤面の数は、盤面の写しがある時だけ数える", "統計パネルの行は drawStatisticsPanel と同じ行数の上限で切る（パネルが描けない高さなら空）", "要素の位置は TextPlacements から作るが、幅と高さは描画と同じフォントで測る（フォントが無い時は 0）", "3D のときだけ視点の状態（CityCamera の yawDeg・pitchDeg・distance）を UiaCamera で渡し、2D では null のまま。視点の要素は帯の後・入力欄の前に入るので、矩形も同じ位置に 0 で一つ足す"]
     }
     */
     private fun publishUiaState() {
@@ -425,12 +426,25 @@ final class CityBuilderApp(
             // 入力欄は文字の位置を持たないので、位置は 0 にする（要素と同じく常に一つ）
             add(UiaRect(0, 0, 0, 0))
         }
+        // 3D のときだけ視点の状態を渡す（2D は null のまま、視点の要素は作られない）
+        val camera = if (threeD) {
+            cityCamera?.let { UiaCamera(it.yawDeg.roundToInt(), it.pitchDeg.roundToInt(), it.distance.toDouble()) }
+        } else {
+            null
+        }
+        // 視点の要素は帯の後・入力欄の前に入るので、矩形も同じ位置に 0 で足す（後ろの入力欄の矩形がずれないようにする）
+        val elementGeometry = if (camera == null) {
+            geometry
+        } else {
+            geometry.dropLast(1) + UiaRect(0, 0, 0, 0) + geometry.last()
+        }
         val elements = UiaElementCatalog().elements(
             hudLine = hudLine,
             panelLines = panelLines,
             bandLines = bandLines,
             inputLine = inputLine,
-            geometry = geometry,
+            geometry = elementGeometry,
+            camera = camera,
         )
         file.publish(
             UiaState(

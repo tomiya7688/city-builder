@@ -49,7 +49,39 @@ final class CityStatisticsView(
         val demandLines = residential?.let { listOf(formatResidentialDemand(it)) } ?: emptyList()
         val commercialLines = commercial?.let { model -> GoodCategory.entries.map { formatCommercialDemand(model, it) } } ?: emptyList()
         // 見出しで「建物」と「人口と経済」を区切り、数字の行を読みやすくする
-        return (listOf("建物") + useLines + listOf("人口と経済") + formatTotals(countTotals(buildings)) + demandLines + commercialLines).joinToString("\n")
+        val lines = listOf("建物") + useLines + listOf("人口と経済") + formatTotals(countTotals(buildings)) + demandLines + commercialLines
+        // 上限行数を超えた分は、最後の行で「…ほか N 行」にまとめる
+        return limitLines(lines).joinToString("\n")
+    }
+
+    /*
+    {
+      "責務": { "limitLines": "行の一覧を上限行数までに収め、超えた分を最後の行で省略を示す（整形のみ）" },
+      "処理": ["上限以下ならそのまま返す", "超えた時は先頭から上限行数マイナス一行を残す", "残した行の後ろに、省いた行数の「…ほか N 行」を一行付ける"],
+      "引数": { "lines": "統計の行の一覧" },
+      "戻り値": { "lines": "上限行数以下に収めた行の一覧" },
+      "副作用": "なし",
+      "エラー": {},
+      "補足": ["上限行数は MAX_LINES（既定 17 行）", "省略の行も上限行数の一行に数える"]
+    }
+    */
+    private fun limitLines(lines: List<String>): List<String> {
+        if (lines.size <= MAX_LINES) return lines
+        // 最後の一行は省略の文に使うため、残す行は上限より一つ少なくする
+        val shown = lines.take(MAX_LINES - 1)
+        return shown + "…ほか ${lines.size - shown.size} 行"
+    }
+
+    /*
+    {
+      "責務": { "companion": "統計の上限行数を持つ（定数のみ）" },
+      "フィールド": { "MAX_LINES": "統計の表示の上限行数（既定 17 行。需要込みの全行数に合わせた値）" },
+      "補足": ["上限行数を超えた行は省略し、最後の行に省いた行数を示す"]
+    }
+    */
+    companion object {
+        // 統計の表示の上限行数。超えた分は最後の行で「…ほか N 行」にする
+        const val MAX_LINES: Int = 17
     }
 
     /*

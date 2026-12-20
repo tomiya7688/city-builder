@@ -19,6 +19,7 @@ import com.tomiya.citybuilder.process.TerrainGrid
 import com.tomiya.citybuilder.process.ZoneUse
 import com.tomiya.citybuilder.process.ZoningMap
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // 統計の表示が、建物・住民・世帯の件数を正しく数えることを確認する
@@ -161,6 +162,29 @@ final class CityStatisticsViewTest {
         val lines = CityStatisticsView(lifecycle, HouseholdRegistry(), demand, com.tomiya.citybuilder.process.Treasury(0L)).render().lines()
         assertEquals("住宅  稼働 0  建設 1", lines[1])
         assertEquals("商業  稼働 0", lines[2])
+    }
+
+    /*
+    {
+      "責務": { "truncatesLinesOverLimitWithOmittedCount": "行が上限を超える時、上限行の最後を「…ほか N 行」にすることを確かめる（試験のみ）" },
+      "処理": ["住宅と商業の需要を両方渡して、行を上限行数（17 行）を超える数にする", "先頭の 16 行と、最後の「…ほか N 行」が並ぶことを確かめる"],
+      "副作用": "なし",
+      "エラー": {},
+      "補足": ["省いた行数は、全行数から 16 を引いた数になる"]
+    }
+    */
+    @Test
+    fun truncatesLinesOverLimitWithOmittedCount() {
+        val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
+        val lifecycle = BuildingLifecycle(EventQueue(), layout, ZoningMap(), SimulationClock(), 1_000L)
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        val demand = com.tomiya.citybuilder.process.DemandReport(lifecycle, jobsPerBuilding = 5)
+        val model = ResidentialDemand(inflow = com.tomiya.citybuilder.process.InflowTarget(baseArrivals = 3L, jobsPullPercent = 0, satisfactionPercent = 100, taxBurdenPercent = 0), scale = 1L, attractivenessPercent = 100, affordabilityPercent = 100)
+        val commercial = CommercialDemand(lifecycle, InventoryLedger(), storeSlotUnits = 2L, perResidentPurchase = 0L, scale = 10L, attractivenessPercent = 100, affordabilityPercent = 100)
+        val lines = CityStatisticsView(lifecycle, HouseholdRegistry(), demand, com.tomiya.citybuilder.process.Treasury(500L), model, commercial).render().lines()
+        assertEquals(CityStatisticsView.MAX_LINES, lines.size)
+        assertEquals("建物", lines.first())
+        assertTrue(lines.last().startsWith("…ほか "))
     }
 
     /*
