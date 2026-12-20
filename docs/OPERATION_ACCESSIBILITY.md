@@ -122,17 +122,70 @@
 
 ## 実装の状況
 
-- 完了: 文法の解析（`OperationParser`、全角と半角の空白に対応）、操作の型（`Operation` と各操作）、操作の実行（`OperationRunner`、道路・区画・用途・建設・撤去・時刻・経済・状態・ヘルプ）、一行の入り口（`CityCommandText`）。テストは ui の `OperationParserTest`、`OperationRunnerTest`、`CityCommandTextTest`。
-- 完了（起動の接続）: `city-builder.balance` の読み込み（`CityBalanceReader`、`CityBalance`）と、起動時の都市の組み立て。CLI と画面は同じ都市と時計を使う。文字の画面で、道路・区画・用途・状態・時刻を動かして確かめた。
-- 完了（盤面の描画）: `CityBoard`（写しの作成）、`BoardFit`（配置）、`CityBoardRenderer`（層の描画）、`CityBuilderApp` への組み込み。テストは `CityBoardTest` と `BoardGeometryTest`。
-- 完了（マウスの範囲指定）: 盤面の上で押して動かして離すと、区画の操作（`区画 <番号> x1 y1 x2 y2`）を、Enter なしで確定する（`BoardPointer`、`PlotDrag`）。CLI と同じ解析を通る。入力欄に打ちかけている時は何もしない。
-- 完了（道路のマウス操作）: Tab で道路モードに切り替え、盤面の上で始点から終点へドラッグすると、`道路 x1 y1 x2 y2` を確定する。もう一度 Tab で区画モードに戻る。
-- 完了（状態ファイルの要素の契約）: 状態ファイルの JSON に `elements`（role と name の配列）を入れる。Kotlin（`UiaState`）が書き、C#（`StateFile`）が読む。試験は `UiaStateTest`（6 件）と、C# のビルド（警告 0・エラー 0）。
-- 完了（陰影の計算）: `BoardShading`（`ui/src/main/kotlin/com/tomiya/citybuilder/ui/BoardShading.kt`）が、面の向きと段数から明るさを決めて、色を `0xRRGGBB` で返します。面の係数は上面 1.0、左の側面 0.78、右の側面 0.62 です。上面だけ、段数 1 ごとに 4% 明るくし、上限は 30% です。試験は `BoardShadingTest` です。
-- 陰影の盤面への配線: 未配線です。`CityBoardRenderer` の建物の側面は、既存の `BuildingFaces.shade` を使い、`BoardShading` は参照していません。
-- 工数の記録: 作業時間は計測していません。関連する変更は次のコミットです（新しい順）: `8760f45`（3D 風の陰影の計算）、`f6a3862`（遊びのデザインの機械的な評価）、`75483a2`（GUI の CI に機械的なデザイン検査を追加）、`68fc7e1`（画面の機械的な検査）、`59aed0e`（経済の長期試験）。動くことは CI で確かめます。
-- 未完了: UIA の要素の木を Windows に公開する処理（`RootProvider`）と、Wine での UIA の検証。
-- 時刻の単位は、`WorldStepRunner.advanceTo` と `SimulationClock.tick` の値（ミリ秒として表示）に合わせている。単位の確認は、接続の区切りで行う。
+> 確認日: 2026-12-20。コードを読んで確かめた結果です。試験の実行と、画面の目視の確認は、この確認では行っていません。
+
+### テキストの操作（CLI と画面の入力欄）
+
+解析は `OperationParser`（先頭の語で操作を決め、全角と半角の空白で区切る）、操作の型は `Operation`、実行は `OperationRunner`、一行の入り口は `CityCommandText` が受け持ちます。
+
+| 操作 | 状態 | 根拠（ファイル名） |
+| --- | --- | --- |
+| 道路 | 実装済み | `OperationParser.kt`、`OperationRunner.kt`（`placeRoad`）。画面では Tab の道路モードで、ドラッグして引けます（`CityBuilderApp.kt`） |
+| 区画 | 実装済み | `OperationParser.kt`（`placePlot`）。画面のマウスの範囲指定は `PlotDrag.kt`、`BoardPointer.kt` |
+| 用途 | 実装済み | `OperationParser.kt`（語は 住宅・商業・工業・オフィス・学校）、`OperationRunner.kt`（`zonePlot`） |
+| 建設 | 実装済み | `OperationParser.kt`（`startBuilding`）、`OperationRunner.kt` |
+| 撤去 | 実装済み | `OperationParser.kt`、`DemolitionCommandText.kt`、`OperationRunner.kt`（`demolishBuilding`） |
+| 経済 | 実装済み | `Operation.kt`（`EconomyOperation`）、`OperationRunner.kt`（`economy`） |
+| 時刻 | 実装済み | `時刻 <ミリ秒>` と `時刻 <歩数>歩`（`AdvanceOperation`、`AdvanceStepsOperation`、`OperationRunner.kt`） |
+| 状態 | 実装済み | `Operation.kt`（`StatusOperation`）、`OperationRunner.kt`（`status`） |
+| ヘルプ | 実装済み | `Operation.kt`（`HelpOperation`）、`OperationRunner.kt`（`HELP`） |
+| 設定 | 実装済み（表示のみ） | `SettingsOperation.kt`、`OperationParser.kt`。引数付きの `設定` は拒否し、設定ファイルで変えるよう案内します |
+| 視点 | 一部（解析と命令の受け口まで） | `ViewCommandParser.kt`、`ViewCommandQueue.kt`、`OperationRunner.kt`。回転・傾き・ズーム・戻すを解析し、命令を溜めます。反映するのは 3D のカメラだけ（`CityBuilderApp.kt` の `applyViewCommands`）です。2D と CLI では命令を取り出さないため、効果はありません。応答は「命令を出しました」と返します |
+
+確認した操作は 12 項目です（視点を含む 11 操作と、時刻の歩数）。
+
+### UIA の要素（ui 側の状態ファイルと windows-uia）
+
+| 項目 | 状態 | 根拠（ファイル名） |
+| --- | --- | --- |
+| 状態ファイルの書き出し（`CITY_BUILDER_UIA_STATE`） | 実装済み | `UiaState.kt`（`UiaStateFile`）、`desktop/.../Main.kt` |
+| 要素の一覧（`UiaElementCatalog.elements`） | 実装済み | `UiaElementCatalog.kt`、`CityBuilderApp.kt`（`publishUiaState` で渡す） |
+| 要素: 上部バー・統計パネル・文字の帯（役割 `text`） | 実装済み | `UiaElementCatalog.kt`、`UiaState.kt` の `elements` |
+| 要素: 入力欄（役割 `edit`、名前は固定） | 実装済み | `UiaElementCatalog.kt`（`INPUT_NAME`） |
+| 入力欄の矩形 | 未実装（0 のまま） | `CityBuilderApp.kt`（入力欄は位置を持たないため 0 を入れる） |
+| 3D の視点の状態の要素（`cameraStateElement`） | 関数のみ実装（画面から未接続） | `UiaElementCatalog.kt`。呼び出しは試験 `UiaElementCatalogTest.kt` だけです |
+| windows-uia の窓と要素（`IRawElementProviderFragmentRoot` と `IRawElementProviderFragment`） | 実装済み（Windows での動作は未確認） | `windows-uia/Provider/RootProvider.cs`、`ElementProvider.cs`、`RoleMap.cs`、`StateFile.cs`、`Program.cs` |
+| キーボードのフォーカス（`IsKeyboardFocusable`、`SetFocus`、`GetFocus`） | 実装済み | `windows-uia/Provider/ElementProvider.cs`、`RootProvider.cs` |
+| 確認用の UIA クライアント | 実装済み | `windows-uia/Probe/Program.cs` |
+| 入力欄への文字の送信、値の読み書き（ValuePattern） | 未実装 | `windows-uia/Provider` に該当する実装がありません |
+
+確認した項目は 10 項目です。Wine での動作と、Windows の実機での木の読み取りは、この確認では行っていません。
+
+### 3D（既定は 2D）
+
+| 項目 | 状態 | 根拠（ファイル名） |
+| --- | --- | --- |
+| 2D の盤面（既定） | 実装済み | `CityBoardRenderer.kt`。`CityBuilderApp` の `threeD` の既定は `false` です |
+| 3D への切り替え | 実装済み | `desktop/.../Main.kt`（環境変数 `CITY_BUILDER_THREE_D=1` で有効） |
+| 3D の盤面（地面・道路・敷地の板・建物の箱） | 実装済み（画面での確認は未実施） | `Board3DRenderer.kt`、`BoardMeshData.kt` |
+| 3D の建物の陰影 | 実装済み | `BoardMeshData.kt`（`BoardShading.shade`）。2D の建物は `BuildingFaces.shade` のままです |
+| 拡大縮小 | 実装済み | `CityCamera.kt`（`zoom`）、`CameraInputController.kt`（ホイール、`onScroll`） |
+| 回転（水平） | 実装済み | `CityCamera.kt`（`rotate`）、`CameraInputController.kt`（右ドラッグ、矢印キー） |
+| 傾き（見下ろす角） | 実装済み | `CityCamera.kt`（`rotate` の pitch）、`CameraInputController.kt` |
+| 注視点の枠合わせ | 実装済み | `CityCamera.kt`（`focusBoard`、`focusArea`）、`CityBuilderApp.kt` |
+| 3D の盤面の選択（セルの判定） | 実装済み | `BoardPicking.kt`、`CityBuilderApp.kt`（`cellAt3D`） |
+| 視点の文字の命令（`視点 回転・傾き・ズーム・戻す`） | 実装済み（3D のときだけ反映） | `CityBuilderApp.kt`（`applyViewCommands`） |
+| 3D の既定化 | 未実施 | `CityBuilderApp.kt` の `threeD` の既定は `false` のままです |
+
+確認した項目は 11 項目です。
+
+### 合計と残りの作業
+
+- 確認した項目: 操作 12、UIA 10、3D 11 の計 33 項目です。
+- 未実装: 入力欄の矩形、入力欄への文字の送信、値の読み書き、3D の既定化です。
+- 未接続: 3D の視点の状態の要素（関数はあるが画面から呼ばれていない）、2D と CLI での視点の命令（取り出されず効果がない）です。
+- 未確認: Wine と Windows での UIA の木、3D の画面の目視です。
+
 
 ## 決めたこと（GUI の見た目と表示）
 
