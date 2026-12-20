@@ -31,6 +31,47 @@ jobs:
         run: python3 tools/gui/design_checks.py --png "$RUNNER_TEMP/gui/screen.png" --state "$RUNNER_TEMP/gui/uia.json"
       - name: Read the screen text with Japanese OCR
         run: python3 tools/gui/ocr_check.py "$RUNNER_TEMP/gui/screen.png"
+      # 鍵不要の判定器で撮影画面を採点し、結果を job summary に書く。不合格でも赤くしない（警告のみ）。
+      - name: Score the screen with the design judge (warning only)
+        continue-on-error: true
+        run: |
+          code=0
+          python3 tools/gui/design_judge/judge.py "$RUNNER_TEMP/gui/screen.png" > "$RUNNER_TEMP/gui/design_judge.json" 2> "$RUNNER_TEMP/gui/design_judge.err" || code=$?
+          python3 - "$RUNNER_TEMP/gui/design_judge.json" "$RUNNER_TEMP/gui/design_judge.err" "$code" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
+          import sys
+
+          out_path, err_path, code = sys.argv[1], sys.argv[2], sys.argv[3]
+          with open(out_path, encoding="utf-8") as f:
+              lines = [line for line in f.read().splitlines() if line.strip()]
+          # 判定器が正常に終わった時だけ、標準出力に一行の JSON が出る。クラッシュ時は出力が無い。
+          result = None
+          if lines:
+              try:
+                  result = json.loads(lines[-1])
+              except ValueError:
+                  result = None
+          print("## 設計判定（警告のみ・CI は赤くしない）")
+          if result is None:
+              with open(err_path, encoding="utf-8") as f:
+                  err = f.read()[-1500:].strip()
+              print(f"判定器がクラッシュした、または結果が出ませんでした（終了コード {code}）。")
+              print("```")
+              print(err or "(標準エラーは空)")
+              print("```")
+              sys.exit(0)
+          verdict = "合格" if result["passed"] else "不合格（警告のみ。CI は止めません）"
+          print(f"- 点数: **{result['score']}** / 100（閾値 {result['threshold']}）")
+          print(f"- 判定: {verdict}")
+          if result["reasons"]:
+              print("")
+              print("| 検査 | 減点 | 理由 |")
+              print("| --- | --- | --- |")
+              for r in result["reasons"]:
+                  print(f"| {r['検査']} | {r['減点']} | {r['理由']} |")
+          else:
+              print("- 減点はありません。")
+          PY
       - name: Test the judge logic (no model)
         run: python3 -m unittest discover -s tools/gui -p 'test_vlm_judge.py'
       - name: Install the judge model runtime (CPU, no API key)
