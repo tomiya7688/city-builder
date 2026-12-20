@@ -70,6 +70,8 @@ fun main(args: Array<String>) {
         setWindowedMode(graphics.width, graphics.height)
         setForegroundFPS(graphics.fpsLimit)
         useVsync(graphics.vsync)
+        // 描画の細かさを窓の多重サンプリング（アンチエイリアス）の数に反映する（色 8・8・8・8、深度 24、ステンシル 8）
+        setBackBufferConfig(8, 8, 8, 8, 24, 8, graphics.renderQuality.samples)
         // UIA の座標（窓の中の座標）と撮った画面の座標を一致させるため、状態ファイルを使う時は窓を左上に置く
         if (System.getenv("CITY_BUILDER_UIA_STATE")?.isNotBlank() == true) setWindowPosition(0, 0)
     }

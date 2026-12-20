@@ -7,15 +7,19 @@ import com.tomiya.citybuilder.process.SettingsText
   "責務": { "RenderQuality": "描画の細かさの 3 段階（low・medium・high）を持つ" },
   "フィールド": {
     "fileValue": "設定ファイルに書く値（low・medium・high）",
-    "label": "表示の日本語名（低・中・高）"
+    "label": "表示の日本語名（低・中・高）",
+    "samples": "窓の多重サンプリング（アンチエイリアス）の数（low は 0、medium は 2、high は 4）"
   },
-  "補足": ["既定は MEDIUM", "設定ファイルの値が不正な時は既定（MEDIUM）に戻す"]
+  "補足": ["既定は MEDIUM", "設定ファイルの値が不正な時は既定（MEDIUM）に戻す", "samples は起動時の窓の設定に使い、次の起動から効く"]
 }
 */
-enum class RenderQuality(val fileValue: String, val label: String) {
-    LOW("low", "低"),
-    MEDIUM("medium", "中"),
-    HIGH("high", "高");
+enum class RenderQuality(val fileValue: String, val label: String, val samples: Int) {
+    // 低: 多重サンプリングを使わない
+    LOW("low", "低", 0),
+    // 中: 多重サンプリングを 2 にする（既定）
+    MEDIUM("medium", "中", 2),
+    // 高: 多重サンプリングを 4 にする
+    HIGH("high", "高", 4);
 
     companion object {
         /*

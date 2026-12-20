@@ -43,6 +43,14 @@ final class GraphicsSettingsTest {
         assertEquals(RenderQuality.MEDIUM, GraphicsSettings.fromText("graphics.render_quality=HIGH").renderQuality)
     }
 
+    // 描画の細かさごとの多重サンプリングの数（low は 0、medium は 2、high は 4）になることを確かめる
+    @Test
+    fun renderQualityMapsToSamples() {
+        assertEquals(0, RenderQuality.LOW.samples)
+        assertEquals(2, RenderQuality.MEDIUM.samples)
+        assertEquals(4, RenderQuality.HIGH.samples)
+    }
+
     // 描画の細かさの有効な値（low・high）が型に直って読み取られることを確かめる
     @Test
     fun readsRenderQuality() {
