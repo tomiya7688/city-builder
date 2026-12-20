@@ -83,5 +83,5 @@ object TextPlacements {
       "責務": { "HUD_BASELINE_OFFSET_PX": "上部バーの文字の基準線の位置（窓の上端からの距離）" }
     }
     */
-    const val HUD_BASELINE_OFFSET_PX = 6f
+    const val HUD_BASELINE_OFFSET_PX = 11f
 }

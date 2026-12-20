@@ -99,7 +99,7 @@ def bad_images(base, map_colour):
     padded = pad(base)
     # 余白：全体を左上へ 14 px ずらし、上と左の要素を余白不足にする。
     margin_up = Image.new("RGB", SIZE, (0, 0, 0))
-    margin_up.paste(padded, (-14, -14))
+    margin_up.paste(padded, (-24, -24))
     # 余白：右のパネルを 300 px 右へずらし、文字を画面の右端で欠けさせる。
     margin_right = padded.copy()
     margin_right.paste((0, 0, 0), (856, 0, SIZE[0], SIZE[1]))
