@@ -91,7 +91,7 @@ final class PlaythroughRecordTest {
       "補足": ["書き出す順は JSON のキーの順と同じ"]
     }
     */
-    private data class PeriodRecord(
+    private final data class PeriodRecord(
         val treasury: Long,
         val residents: Int,
         val households: Int,
