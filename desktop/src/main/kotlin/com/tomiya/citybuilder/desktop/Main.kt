@@ -206,7 +206,7 @@ private fun cityRuntime(clock: SimulationClock, viewQueue: ViewCommandQueue): Ci
     // 一歩の長さは設定の simulation.step_ms から決める
     val simulation = SimulationSettings.from(settingsPairs())
     val runner = OperationRunner(world, simulation.stepMillis, loadGraphicsSettings(), simulation, viewQueue = viewQueue)
-    val text = CityCommandText(runner)
+    val text = CityCommandText(runner, balance.housingCapacity)
     // 自動の時刻の進みは設定で有効にした時だけ、毎フレームの経過時間で一歩ずつ進める
     val onFrame: ((Long) -> Unit)? = if (simulation.realtime) {
         val stepper = RealtimeStepper(simulation.stepMillis)

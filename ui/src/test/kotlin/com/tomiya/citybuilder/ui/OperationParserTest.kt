@@ -102,6 +102,61 @@ final class OperationParserTest {
 
     /*
     {
+      "責務": { "omittedHousingCapacityUsesDefault": "住宅の建設で容量を省略すると、既定の定員（4）を使う" }
+    }
+    */
+    @Test
+    fun omittedHousingCapacityUsesDefault() {
+        val parsed = OperationParser.parse("建設 5 2 住宅 60000") as ParsedOperation
+        assertEquals(
+            BuildOperation(BuildingId(5L), PlotId(2L), ZoneUse.RESIDENTIAL, 60000L, 4),
+            parsed.operation,
+        )
+    }
+
+    /*
+    {
+      "責務": { "omittedHousingCapacityUsesConfiguredDefault": "容量を省略した住宅は、渡された設定値の定員を使う" }
+    }
+    */
+    @Test
+    fun omittedHousingCapacityUsesConfiguredDefault() {
+        val parsed = OperationParser.parse("建設 5 2 住宅 60000", 6) as ParsedOperation
+        assertEquals(
+            BuildOperation(BuildingId(5L), PlotId(2L), ZoneUse.RESIDENTIAL, 60000L, 6),
+            parsed.operation,
+        )
+    }
+
+    /*
+    {
+      "責務": { "explicitHousingCapacityWinsOverDefault": "容量の引数があれば、設定値より引数を優先する" }
+    }
+    */
+    @Test
+    fun explicitHousingCapacityWinsOverDefault() {
+        val parsed = OperationParser.parse("建設 5 2 住宅 60000 9", 6) as ParsedOperation
+        assertEquals(
+            BuildOperation(BuildingId(5L), PlotId(2L), ZoneUse.RESIDENTIAL, 60000L, 9),
+            parsed.operation,
+        )
+    }
+
+    /*
+    {
+      "責務": { "omittedCapacityIsRejectedForNonResidentialUse": "住宅以外は、容量を省略すると拒否されたままである" }
+    }
+    */
+    @Test
+    fun omittedCapacityIsRejectedForNonResidentialUse() {
+        for (word in listOf("商業", "工業", "オフィス", "学校")) {
+            val rejected = OperationParser.parse("建設 5 2 $word 60000", 6) as ParseRejected
+            assertTrue(rejected.reason.startsWith("使い方: 建設"), rejected.reason)
+        }
+    }
+
+    /*
+    {
       "責務": { "acceptsFullWidthSpaces": "全角の空白も区切りとして扱う" }
     }
     */

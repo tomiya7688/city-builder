@@ -2,6 +2,7 @@ package com.tomiya.citybuilder.ui
 
 import com.tomiya.citybuilder.process.BuildingId
 import com.tomiya.citybuilder.process.CellPos
+import com.tomiya.citybuilder.process.CityBalanceReader
 import com.tomiya.citybuilder.process.PlotId
 import com.tomiya.citybuilder.process.PlotRect
 import com.tomiya.citybuilder.process.ZoneUse
@@ -41,7 +42,8 @@ final data class ParseRejected(val reason: String) : ParseResult
   "補足": [
     "Process の状態へは触れない（純粋な解析）",
     "数は十進の整数だけ受け付ける。範囲の最終的な検査は Process の操作が行う",
-    "建物番号と区画番号は1以上、時刻は0以上、容量は1以上の整数だけ受け付ける"
+    "建物番号と区画番号は1以上、時刻は0以上、容量は1以上の整数だけ受け付ける",
+    "住宅の建設は容量を省略できる。省略した時は、設定値の住宅の定員（既定は 4）を使う"
   ]
 }
 */
@@ -49,12 +51,19 @@ object OperationParser {
     /*
     {
       "責務": { "parse": "一行を解析して、操作か理由のどちらかを返す" },
-      "引数": { "line": "利用者が入力した一行" },
+      "引数": {
+        "line": "利用者が入力した一行",
+        "defaultHousingCapacity": "住宅の建設で容量を省略した時に使う定員（1 以上。既定は設定値の既定 4）"
+      },
       "戻り値": { "Operation or String": "操作、または使い方を含む理由の文字" },
       "副作用": { "なし": "状態を変えない" }
     }
     */
-    fun parse(line: String): ParseResult {
+    fun parse(
+        line: String,
+        defaultHousingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
+    ): ParseResult {
+        require(defaultHousingCapacity >= 1) { "住宅の既定の定員は 1 以上である必要があります: $defaultHousingCapacity" }
         val words = line.trim().split(SEPARATOR).filter { it.isNotEmpty() }
         if (words.isEmpty()) return ParseRejected(HELP_HINT)
         val args = words.drop(1)
@@ -62,7 +71,7 @@ object OperationParser {
             "道路" -> road(args)
             "区画" -> plot(args)
             "用途" -> zone(args)
-            "建設" -> build(args)
+            "建設" -> build(args, defaultHousingCapacity)
             "撤去" -> demolish(args)
             "経済" -> exact(args, EconomyOperation, "経済")
             "時刻" -> advance(args)
@@ -130,19 +139,29 @@ object OperationParser {
 
     /*
     {
-      "責務": { "build": "建設の引数（番号、区画、用途、期間、容量）を読む" },
-      "引数": { "args": "操作名の後の語" },
-      "戻り値": { "ParseResult": "建設の操作、または理由" }
+      "責務": { "build": "建設の引数（番号、区画、用途、期間、容量）を読む。住宅は容量を省略できる" },
+      "引数": {
+        "args": "操作名の後の語",
+        "defaultHousingCapacity": "住宅で容量を省略した時に使う定員（1 以上）"
+      },
+      "戻り値": { "ParseResult": "建設の操作、または理由" },
+      "補足": ["容量を省略できるのは住宅だけ。商業など他の用途は、省略すると使い方を返す", "容量があれば、省略時の既定より容量の引数を優先する"]
     }
     */
-    private fun build(args: List<String>): ParseResult {
-        val usage = "建設 <建物番号> <区画番号> <用途> <期間ms> <容量>"
-        if (args.size != 5) return badUsage(usage, args)
+    private fun build(args: List<String>, defaultHousingCapacity: Int): ParseResult {
+        val usage = "建設 <建物番号> <区画番号> <用途> <期間ms> <容量>（住宅は容量を省略できます）"
+        // 語が四つで用途が住宅なら、容量の省略として読む
+        val omitsCapacity = args.size == 4 && USES[args[2]] == ZoneUse.RESIDENTIAL
+        if (args.size != 5 && !omitsCapacity) return badUsage(usage, args)
         val id = positive(args[0]) ?: return ParseRejected("建物の番号は 1 以上の整数です: ${args[0]}")
         val plot = positive(args[1]) ?: return ParseRejected("区画の番号は 1 以上の整数です: ${args[1]}")
         val use = USES[args[2]] ?: return ParseRejected("用途は 住宅・商業・工業・オフィス・学校 のいずれかです: ${args[2]}")
         val duration = args[3].toLongOrNull()?.takeIf { it >= 0L } ?: return ParseRejected("期間は 0 以上の整数（ミリ秒）です: ${args[3]}")
-        val capacity = positive(args[4]) ?: return ParseRejected("容量は 1 以上の整数です: ${args[4]}")
+        val capacity = if (omitsCapacity) {
+            defaultHousingCapacity
+        } else {
+            positive(args[4]) ?: return ParseRejected("容量は 1 以上の整数です: ${args[4]}")
+        }
         return ParsedOperation(
             BuildOperation(BuildingId(id.toLong()), PlotId(plot.toLong()), use, duration, capacity),
         )
