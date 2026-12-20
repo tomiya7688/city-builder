@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import com.tomiya.citybuilder.process.ZoneUse
 
 /*
 {
@@ -201,5 +202,45 @@ final class Board3DRendererTest {
         assertThrows(IllegalArgumentException::class.java) {
             Board3DRenderer.buildBuildings(-1, 2, { _, _ -> 1 }, { _, _ -> 0xB0B0B0 })
         }
+    }
+
+    /*
+    {
+      "責務": { "tileColorsContrastWithGround": "3D の区画色（用途・道路）と地面色の輝度差が 12 以上、隣り合う用途の輝度差が 8 より大きい" },
+      "処理": [
+        "用途の全種類（未定を含む）と道路の色を集める",
+        "各色の輝度（0.299R + 0.587G + 0.114B）を求め、地面の輝度との差が 12 以上を確かめる",
+        "用途同士の輝度差が 8 より大きいことを確かめる"
+      ],
+      "副作用": {}
+    }
+    */
+    @Test
+    fun tileColorsContrastWithGround() {
+        val zoneColors = listOf(null) + ZoneUse.values().toList()
+        val tileColors = zoneColors.map { Board3DRenderer.zoneColor3D(it) } + Board3DRenderer.ROAD_COLOR_3D
+        val groundLuma = lumaOf(Board3DRenderer.DEFAULT_GROUND_COLOR)
+        for (color in tileColors) {
+            assertTrue(lumaOf(color) - groundLuma >= 12.0) { "区画色 ${color.toString(16)} と地面の輝度差が 12 未満です" }
+        }
+        val zoneLumas = zoneColors.map { lumaOf(Board3DRenderer.zoneColor3D(it)) }.sorted()
+        for (pair in zoneLumas.zipWithNext()) {
+            assertTrue(pair.second - pair.first > 8.0) { "隣り合う用途の輝度差が 8 以下です: ${pair.first} と ${pair.second}" }
+        }
+    }
+
+    /*
+    {
+      "責務": { "lumaOf": "0xRRGGBB の色の輝度（0.299R + 0.587G + 0.114B、0〜255）を返す" },
+      "引数": { "color": "0xRRGGBB の色" },
+      "戻り値": { "luma": "輝度（0〜255）" },
+      "副作用": {}
+    }
+    */
+    private fun lumaOf(color: Int): Double {
+        val r = (color shr 16) and 0xFF
+        val g = (color shr 8) and 0xFF
+        val b = color and 0xFF
+        return 0.299 * r + 0.587 * g + 0.114 * b
     }
 }

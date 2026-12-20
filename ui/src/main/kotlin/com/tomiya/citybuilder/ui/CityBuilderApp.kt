@@ -694,11 +694,12 @@ final class CityBuilderApp(
     private fun tileColorTable(board: CityBoardSnapshot): IntArray {
         val table = IntArray(board.width * board.height)
         for (plot in board.plots) {
-            val color = CityBoardRenderer.toRgb(CityBoardRenderer.zoneColor(plot.zone))
+            // 3D 専用の用途の色を使う（2D の色は変えない）
+            val color = Board3DRenderer.zoneColor3D(plot.zone)
             for (index in plotCellIndices(plot, board.width)) table[index] = color
         }
         // 道路は敷地の上に描くので、同じセルなら道路の色を残す
-        val roadColor = CityBoardRenderer.toRgb(CityBoardRenderer.ROAD)
+        val roadColor = Board3DRenderer.ROAD_COLOR_3D
         for (road in board.roads) table[road.y * board.width + road.x] = roadColor
         return table
     }

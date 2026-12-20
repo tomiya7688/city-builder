@@ -10,6 +10,7 @@ import com.badlogic.gdx.graphics.g3d.Material
 import com.badlogic.gdx.graphics.g3d.ModelBatch
 import com.badlogic.gdx.graphics.g3d.Renderable
 import com.badlogic.gdx.graphics.g3d.attributes.IntAttribute
+import com.tomiya.citybuilder.process.ZoneUse
 
 /*
 {
@@ -45,6 +46,34 @@ final class Board3DRenderer(
         /** 地面の既定の色（0xRRGGBB）。 */
         // 2D の地面の色（CityBoardRenderer.GROUND）と同じ暗い色。用途の色の板が見えるように、地面は暗くする
         const val DEFAULT_GROUND_COLOR = 0x1A1F1A
+
+        /** 3D の板の道路の色（0xRRGGBB）。2D の道路（灰色）より明るくし、用途の色と輝度を離す。 */
+        internal const val ROAD_COLOR_3D = 0xB9B9B9
+
+        /*
+        {
+          "責務": { "zoneColor3D": "用途の板の色（0xRRGGBB）を 3D 用の表から返す。2D の色とは別に持つ" },
+          "処理": [
+            "用途ごとに、3D 専用の色を返す（未定は暗い灰茶）",
+            "各色の輝度（0.299R + 0.587G + 0.114B）を、地面の輝度（約 29）から 12 以上離し、隣り合う用途の輝度も互いに 8 より大きく離す"
+          ],
+          "引数": { "zone": "用途（未定は null）" },
+          "戻り値": { "color": "板の色（0xRRGGBB）" },
+          "副作用": {},
+          "補足": [
+            "方式: 3D だけ色の表を別に持つ。CityBoardRenderer.zoneColor（2D の色）は変えない",
+            "2D の色は輝度が近い組（住宅と商業など）があり、3D で隣接すると区画の境が見えにくいので、3D では輝度を段階ごとに離す"
+          ]
+        }
+        */
+        internal fun zoneColor3D(zone: ZoneUse?): Int = when (zone) {
+            ZoneUse.RESIDENTIAL -> 0x468C46
+            ZoneUse.COMMERCIAL -> 0x5096EB
+            ZoneUse.INDUSTRIAL -> 0xEB963C
+            ZoneUse.OFFICE -> 0x6E5096
+            ZoneUse.SCHOOL -> 0xF5D75A
+            null -> 0x554B3E
+        }
 
         /** 板が無いセルを表す色の値。tileColorAt がこの値を返したセルには板を作らない。 */
         internal const val NO_TILE = 0
