@@ -10,7 +10,7 @@ city.tax.perResident=25
 city.tax.businessPerBuilding=20
 city.build.cost=500
 city.notification.capacity=200
-# 開始時の資金（仮の値。住宅を二棟建てられる額）
+# 開始時の資金（仮の値。建設費 city.build.cost（500）なら三棟建てられる額。省略時は 1500）
 city.treasury.start=1500
 # 雇用の仮の値（一棟あたりの人数）。省略時は 10。右側の統計パネルの「雇用」に使う。
 city.jobs.perBuilding=10

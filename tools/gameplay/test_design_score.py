@@ -4,6 +4,8 @@
 """
 
 # 同じフォルダの design_score を読めるようにする。
+import contextlib
+import io
 import json
 import os
 import sys
@@ -321,6 +323,43 @@ class ThresholdTest(unittest.TestCase):
         }
         self.assertEqual(self._run(data, ["--threshold", "40"]), 0)
         self.assertEqual(self._run(data, ["--threshold", "60"]), 1)
+
+
+class PlaythroughExampleTest(unittest.TestCase):
+    """
+    {
+      "責務": "例の入力 JSON が design_score で評価できることを確かめる",
+      "処理": "examples の例を読み、項目ごとの点と総合点、終了コード 0 を期待する",
+      "フィールド": null,
+      "副作用": "なし（標準出力は試験の中で捨てる）",
+      "補足": "例の値は架空。記録の形式の見本として、docs/GAMEPLAY_BALANCE_REVIEW.md と揃える"
+    }
+    """
+
+    EXAMPLE = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "examples", "sample_playthrough.json"
+    )
+
+    def test_example_scores_and_exits_zero(self):
+        """
+        {
+          "責務": "例の入力の点数と終了コードを確かめる",
+          "処理": "例を読んで evaluate の結果を見て、main を --input で実行して終了コード 0 を期待する",
+          "フィールド": null,
+          "副作用": "なし",
+          "補足": "資金 100、成長 100、空室 50（合計 2 / 住宅の期 4）、雇用 100、総合 87.5"
+        }
+        """
+        with open(self.EXAMPLE, encoding="utf-8") as f:
+            data = json.load(f)
+        scores, total = design_score.evaluate(data)
+        self.assertEqual(scores["資金の安定"], 100.0)
+        self.assertEqual(scores["成長"], 100.0)
+        self.assertEqual(scores["空室の少なさ"], 50.0)
+        self.assertEqual(scores["雇用の充足"], 100.0)
+        self.assertAlmostEqual(total, 87.5)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(design_score.main(["--input", self.EXAMPLE]), 0)
 
 
 if __name__ == "__main__":

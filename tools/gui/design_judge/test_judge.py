@@ -4,6 +4,7 @@
 """
 
 import glob
+import json
 import os
 import subprocess
 import sys
@@ -157,6 +158,28 @@ class ScoringTest(unittest.TestCase):
         self.assertEqual(good.returncode, 0, good.stderr)
         self.assertEqual(bad.returncode, 1, bad.stderr)
         self.assertEqual(usage.returncode, 2)
+
+    # {"責務": {"test_markdown_output": "--format markdown が点数・合否・閾値と減点の表を出し、既定の出力は JSON のままであることを確かめる"},
+    #  "処理": ["良い画像を --format markdown で CLI に渡し、閾値と合格の行を確かめる", "文字の欠陥の画像を渡し、検査・減点・理由の表の見出しと不合格の行を確かめる", "形式を付けない時の出力が JSON の一行として読めることを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "副作用": {"標準出力": "CLI の出力を受け取って比べる（画面には出さない）"},
+    #  "エラー": {"AssertionError": "Markdown の表の内容、終了コード、既定の JSON の形が期待と違う"}}
+    def test_markdown_output(self):
+        script = os.path.join(HERE, "judge.py")
+        bad_path = os.path.join(CALIBRATION, "bad_contrast_01.png")
+        good = subprocess.run([sys.executable, "-I", script, "--format", "markdown", GOOD[0]], capture_output=True, text=True)
+        bad = subprocess.run([sys.executable, "-I", script, "--format", "markdown", bad_path], capture_output=True, text=True)
+        default = subprocess.run([sys.executable, "-I", script, GOOD[0]], capture_output=True, text=True)
+        self.assertEqual(good.returncode, 0, good.stderr)
+        self.assertIn("| 合否 | 合格 |", good.stdout)
+        self.assertIn(f"| 閾値 | {judge.PASS_THRESHOLD} |", good.stdout)
+        self.assertEqual(bad.returncode, 1, bad.stderr)
+        self.assertIn("| 合否 | 不合格 |", bad.stdout)
+        self.assertIn("| 検査 | 減点 | 理由 |", bad.stdout)
+        self.assertIn("| 文字のコントラスト |", bad.stdout)
+        self.assertEqual(default.returncode, 0, default.stderr)
+        self.assertTrue(json.loads(default.stdout)["passed"])
 
 
 if __name__ == "__main__":

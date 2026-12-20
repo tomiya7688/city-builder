@@ -139,4 +139,32 @@ final class UiaElementCatalogTest {
         assertEquals(0, element.x)
         assertEquals(0, element.height)
     }
+
+    /*
+    {
+      "責務": {
+        "elementsIncludesCameraState": "elements() に視点の状態を渡すと、帯の後・入力欄の前に視点の要素が並ぶことを確かめる"
+      }
+    }
+    */
+    @Test
+    fun `elements は視点の状態を帯の後・入力欄の前に含める`() {
+        val elements = UiaElementCatalog().elements(
+            hudLine = "HUD",
+            panelLines = listOf("P"),
+            bandLines = listOf("B"),
+            inputLine = "入力",
+            camera = UiaCamera(yawDegrees = 45, tiltDegrees = 30, distance = 7.5),
+        )
+        assertEquals(
+            listOf(
+                UiaElement("text", "HUD"),
+                UiaElement("text", "P"),
+                UiaElement("text", "B"),
+                UiaElement("text", "視点 向き 45度 傾き 30度 距離 7.5"),
+                UiaElement("edit", "入力欄"),
+            ),
+            elements,
+        )
+    }
 }

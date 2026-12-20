@@ -39,10 +39,10 @@ internal object BoardShading {
     internal const val RIGHT_FACTOR = 0.62
 
     /** 段数 1 ごとに上面へ足す明るさ（%）。 */
-    internal const val BOOST_PERCENT_PER_FLOOR = 4
+    internal const val BOOST_PERCENT_PER_FLOOR = 2
 
-    /** 上面へ足す明るさの上限（%）。 */
-    internal const val MAX_BOOST_PERCENT = 30
+    /** 上面へ足す明るさの上限（%）。隣り合う区画の色差を面の陰影で消さないため、+30% から半分にする。 */
+    internal const val MAX_BOOST_PERCENT = 15
 
     /*
     {

@@ -40,6 +40,26 @@
 | `households` または `vacancies` | 住宅の期（世帯数または空室数） | 空室の少なさ |
 | `unemployed` と `jobs` | 失業者数と雇用数 | 雇用の充足 |
 
+- 数値はすべて数（整数または小数）です。期は `periods` の配列の順（古い期から新しい期）に並べます。
+- 上の表にない項目は読みません。ある評価に使う項目が一つも無い時は、その項目を評価せず、総合点から外します。
+- 例: `tools/gameplay/examples/sample_playthrough.json`。この例の値は架空で、実際の遊びの記録ではありません。4 期の記録の形の見本です。
+
+```bash
+python3 tools/gameplay/design_score.py --input tools/gameplay/examples/sample_playthrough.json
+```
+
+例の実行結果（終了コード 0）は、次のとおりです。
+
+```text
+資金の安定: 100.0
+成長: 100.0
+空室の少なさ: 50.0
+雇用の充足: 100.0
+総合: 87.5（閾値 60.0）
+```
+
+この例は `tools/gameplay/test_design_score.py` の `PlaythroughExampleTest` で確かめます。
+
 ### 採点
 
 | 項目 | 合格の条件 | 点 |

@@ -5,6 +5,7 @@
 点数は 100 から各検査の減点を引いた値で、閾値未満は不合格（終了コード 1）。
 """
 
+import argparse
 import functools
 import json
 import sys
@@ -274,21 +275,59 @@ def judge_image(path):
     return {"score": score, "passed": score >= PASS_THRESHOLD, "reasons": reasons, "threshold": PASS_THRESHOLD}
 
 
-# {"責務": {"main": "画像パスを受け取り、点数を JSON で表示し、閾値未満があれば終了コード 1 を返す"},
-#  "処理": ["引数が無ければ使い方を表示して 2 を返す", "各画像を判定して一行の JSON を表示する", "一枚でも不合格なら 1、全て合格なら 0 を返す"],
-#  "引数": {"argv": "コマンドライン引数（画像パスのリスト）。None なら sys.argv を使う"},
+# {"責務": {"render_markdown": "一枚の判定結果を、CI の job summary に貼れる Markdown の文字列にする"},
+#  "処理": ["見出しに画像のパスを書く", "点数・合否・閾値を一つの表にする", "減点の理由を 検査・減点・理由 の表にする（理由が無ければその旨を書く）"],
+#  "引数": {"result": "judge_image の結果に path を足した辞書"},
+#  "戻り値": {"text": "Markdown の文字列（末尾に改行を含む）"},
+#  "補足": "表のセル内の | は \\| に置き換え、改行は空白にして、表が崩れないようにする"}
+def render_markdown(result):
+    # 表のセルに入れる値を一行の文字列にする。
+    def cell(value):
+        return str(value).replace("|", "\\|").replace("\n", " ")
+
+    verdict = "合格" if result["passed"] else "不合格"
+    lines = [
+        f"### 採点: `{cell(result['path'])}`",
+        "",
+        "| 項目 | 値 |",
+        "| --- | --- |",
+        f"| 点数 | {result['score']} |",
+        f"| 合否 | {verdict} |",
+        f"| 閾値 | {result['threshold']} |",
+        "",
+    ]
+    # 減点が無い時は表を出さず、その旨を一行で書く。
+    if result["reasons"]:
+        lines += ["| 検査 | 減点 | 理由 |", "| --- | --- | --- |"]
+        for r in result["reasons"]:
+            lines.append(f"| {cell(r['検査'])} | {r['減点']} | {cell(r['理由'])} |")
+    else:
+        lines.append("減点の理由はありません。")
+    return "\n".join(lines) + "\n"
+
+
+# {"責務": {"main": "画像パスを受け取り、点数を JSON（既定）か Markdown で表示し、閾値未満があれば終了コード 1 を返す"},
+#  "処理": ["引数を argparse で読む（--format は json が既定、markdown も選べる）", "画像が無ければ使い方を表示して 2 を返す", "各画像を判定し、json なら一行の JSON、markdown なら Markdown を表示する", "一枚でも不合格なら 1、全て合格なら 0 を返す"],
+#  "引数": {"argv": "コマンドライン引数（--format と画像パスのリスト）。None なら sys.argv を使う"},
 #  "戻り値": {"code": "終了コード（0 合格、1 不合格、2 使い方の誤り）"},
-#  "副作用": {"標準出力": "画像ごとの判定結果を一行の JSON で書く"}}
+#  "副作用": {"標準出力": "json では画像ごとの判定結果を一行の JSON で、markdown では画像ごとの表を書く"},
+#  "補足": "json の出力は従来どおりで、--format を付けない時の出力は変わらない"}
 def main(argv=None):
-    paths = sys.argv[1:] if argv is None else argv
-    if not paths:
-        print("使い方: python3 judge.py 画像.png [画像.png ...]", file=sys.stderr)
+    parser = argparse.ArgumentParser(description="GUI の画像を計算だけで採点する")
+    parser.add_argument("--format", choices=["json", "markdown"], default="json", help="出力の形式（既定は json）")
+    parser.add_argument("paths", nargs="*", metavar="画像", help="判定する画像ファイル")
+    args = parser.parse_args(argv)
+    if not args.paths:
+        print("使い方: python3 judge.py [--format json|markdown] 画像.png [画像.png ...]", file=sys.stderr)
         return 2
     failed = False
-    for path in paths:
+    for path in args.paths:
         result = judge_image(path)
         result["path"] = path
-        print(json.dumps(result, ensure_ascii=False))
+        if args.format == "markdown":
+            print(render_markdown(result))
+        else:
+            print(json.dumps(result, ensure_ascii=False))
         failed = failed or not result["passed"]
     return 1 if failed else 0
 

@@ -39,24 +39,24 @@ final class BoardShadingTest {
 
     /*
     {
-      "責務": { "topBoostCapsAtThirtyPercent": "段数が多くても上面の明るさは上限 +30% を超えず、255 を超えない" },
+      "責務": { "topBoostCapsAtFifteenPercent": "段数が多くても上面の明るさは上限 +15% を超えず、255 を超えない" },
       "処理": [
-        "段数 1 ごとに +4% になることを確かめる",
-        "段数 8 以上（上限到達）と、極端に多い段数で係数が 1.30 に留まることを確かめる",
+        "段数 1 ごとに +2% になることを確かめる",
+        "段数 8 以上（上限到達）と、極端に多い段数で係数が 1.15 に留まることを確かめる",
         "明るい色でも成分が 255 を超えないことを確かめる"
       ],
       "副作用": {}
     }
     */
     @Test
-    fun topBoostCapsAtThirtyPercent() {
-        assertEquals(1.04, BoardShading.factor(Face.TOP, 1), 1e-9)
-        assertEquals(1.28, BoardShading.factor(Face.TOP, 7), 1e-9)
-        assertEquals(1.30, BoardShading.factor(Face.TOP, 8), 1e-9)
-        assertEquals(1.30, BoardShading.factor(Face.TOP, 1_000_000), 1e-9)
+    fun topBoostCapsAtFifteenPercent() {
+        assertEquals(1.02, BoardShading.factor(Face.TOP, 1), 1e-9)
+        assertEquals(1.14, BoardShading.factor(Face.TOP, 7), 1e-9)
+        assertEquals(1.15, BoardShading.factor(Face.TOP, 8), 1e-9)
+        assertEquals(1.15, BoardShading.factor(Face.TOP, 1_000_000), 1e-9)
         assertEquals(0xFFFFFF, BoardShading.shade(0xFFFFFF, Face.TOP, 1_000_000))
-        // 基準 0x64 = 100 に +30% で 130 = 0x82
-        assertEquals(0x828282, BoardShading.shade(0x646464, Face.TOP, 99))
+        // 基準 0x64 = 100 に +15% で 115 = 0x73
+        assertEquals(0x737373, BoardShading.shade(0x646464, Face.TOP, 99))
     }
 
     /*
