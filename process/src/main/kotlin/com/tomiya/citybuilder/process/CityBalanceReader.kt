@@ -41,6 +41,7 @@ object CityBalanceReader {
             startingFunds = city["city.treasury.start"]?.let { long(city, "city.treasury.start") } ?: DEFAULT_STARTING_FUNDS,
             jobsPerBuilding = city["city.jobs.perBuilding"]?.let { int(city, "city.jobs.perBuilding") } ?: DEFAULT_JOBS_PER_BUILDING,
             arrivalsPerPeriod = city["city.population.arrivalsPerPeriod"]?.let { int(city, "city.population.arrivalsPerPeriod") } ?: DEFAULT_ARRIVALS_PER_PERIOD,
+            housingCapacity = city["city.housing.capacity"]?.let { int(city, "city.housing.capacity") } ?: DEFAULT_HOUSING_CAPACITY,
         )
     }
 
@@ -99,7 +100,7 @@ object CityBalanceReader {
     )
 
     // 省略できる都市のキー。省略時は DEFAULT_STARTING_FUNDS を使い、既存の設定ファイルも起動できるようにする
-    private val OPTIONAL = setOf("city.treasury.start", "city.jobs.perBuilding", "city.population.arrivalsPerPeriod", "city.upkeep.perBuilding")
+    private val OPTIONAL = setOf("city.treasury.start", "city.jobs.perBuilding", "city.population.arrivalsPerPeriod", "city.upkeep.perBuilding", "city.housing.capacity")
 
     // 開始資金の既定値（仮の値。住宅を二棟建てられる額）
     const val DEFAULT_STARTING_FUNDS = 1500L
@@ -112,4 +113,7 @@ object CityBalanceReader {
 
     // 稼働中の建物一棟あたりの維持費（期間ごと）。省略時は 5 とし、収入と釣り合う範囲で支出を作る
     const val DEFAULT_UPKEEP_PER_BUILDING = 5L
+
+    // 住宅一棟あたりの住民の定員の既定値。既存の処理（住宅の定員 4 の試験と操作の例）が使う値に合わせる
+    const val DEFAULT_HOUSING_CAPACITY = 4
 }

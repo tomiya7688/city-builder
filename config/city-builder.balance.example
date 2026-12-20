@@ -18,6 +18,8 @@ city.jobs.perBuilding=10
 city.population.arrivalsPerPeriod=2
 # 稼働中の建物一棟あたりの維持費（財政の周期ごと）。収入と釣り合う範囲に置く
 city.upkeep.perBuilding=5
+# 住宅一棟あたりの住民の定員（人）。省略時は 4。設定として読む（建設の操作で指定する定員とは、まだ結び付けていない）。
+city.housing.capacity=4
 
 # 経済
 economy.periodMs=10000

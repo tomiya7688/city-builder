@@ -51,6 +51,39 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit 0
+      # 3D の撮影。2D と同じ撮影の仕組みを CITY_BUILDER_THREE_D=1 で呼び、出力は gui/3d に分ける（2D の撮影結果は変えない）。不合格でも赤くしない（警告のみ）。
+      - name: Capture the 3D screen (warning only)
+        id: capture_3d
+        continue-on-error: true
+        timeout-minutes: 10
+        run: CITY_BUILDER_THREE_D=1 tools/gui/capture_gui.sh "$RUNNER_TEMP/gui/3d"
+      # 3D の撮影画像を同じ判定器で採点し、job summary に 2D とは別の見出しで追記する（警告のみ・CI は赤くしない）。撮影が無い時は採点せずに、その旨を書く。
+      - name: Score the 3D screen with the design judge (warning only)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          code=0
+          png="$RUNNER_TEMP/gui/3d/screen.png"
+          md="$RUNNER_TEMP/gui/3d/design_judge.md"
+          echo "## 3D 設計判定（警告のみ・CI は赤くしない）" >> "$GITHUB_STEP_SUMMARY"
+          if [ ! -s "$png" ]; then
+            echo "3D の撮影が無かったため、採点しませんでした（撮影段の結果を確認してください）。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 tools/gui/design_judge/judge.py --format markdown "$png" > "$md" 2> "$RUNNER_TEMP/gui/3d/design_judge.err" || code=$?
+          if [ -s "$md" ]; then
+            cat "$md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            # 判定器が結果を出さずに終わった時（クラッシュ時）は、標準エラーの末尾を載せる
+            {
+              echo "判定器がクラッシュした、または結果が出ませんでした（終了コード ${code}）。"
+              echo '```'
+              tail -n 30 "$RUNNER_TEMP/gui/3d/design_judge.err"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit 0
       - name: Test the judge logic (no model)
         run: python3 -m unittest discover -s tools/gui -p 'test_vlm_judge.py'
       - name: Install the judge model runtime (CPU, no API key)

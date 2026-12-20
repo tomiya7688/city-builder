@@ -12,7 +12,8 @@ package com.tomiya.citybuilder.process
     "businessTaxPerBuilding": "事業所一棟あたりの事業税",
     "upkeepPerBuilding": "稼働中の建物一棟あたりの維持費（期間ごと）",
     "buildCost": "建設費",
-    "notificationCapacity": "出来事の記録の上限"
+    "notificationCapacity": "出来事の記録の上限",
+    "housingCapacity": "住宅一棟あたりの住民の定員（1 以上）"
   },
   "処理": ["値の範囲を検査する", "都市を組み立てる（CityWorld.create と同じ値を使う）"],
   "補足": [
@@ -36,6 +37,8 @@ final data class CityBalance(
     val jobsPerBuilding: Int = CityBalanceReader.DEFAULT_JOBS_PER_BUILDING,
     // 一期間に来る住民の数（仮の値。0 なら受け入れない）
     val arrivalsPerPeriod: Int = CityBalanceReader.DEFAULT_ARRIVALS_PER_PERIOD,
+    // 住宅一棟あたりの住民の定員（設定値。1 以上。既定は CityBalanceReader の値）
+    val housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
 ) {
     init {
         require(terrainWidth in TERRAIN_RANGE && terrainHeight in TERRAIN_RANGE) {
@@ -46,6 +49,7 @@ final data class CityBalance(
         require(businessTaxPerBuilding >= 0L) { "事業税は 0 以上である必要があります: $businessTaxPerBuilding" }
         require(upkeepPerBuilding >= 0L) { "維持費は 0 以上である必要があります: $upkeepPerBuilding" }
         require(buildCost >= 0L) { "建設費は 0 以上である必要があります: $buildCost" }
+        require(housingCapacity >= 1) { "住宅の定員は 1 以上である必要があります: $housingCapacity" }
         require(notificationCapacity in NOTIFICATION_RANGE) {
             "出来事の記録の上限は ${NOTIFICATION_RANGE.first} から ${NOTIFICATION_RANGE.last} の間にしてください: $notificationCapacity"
         }
