@@ -35,7 +35,18 @@ def main() -> int:
     parser.add_argument("--base", required=True, help="比べる基準のコミット")
     parser.add_argument("--target", type=int, default=5000, help="目安の行数（追加＋削除）")
     parser.add_argument("--reason", default="", help="目安に届かない理由（届かない時に必須）")
+    parser.add_argument("--tasks-dir", required=True, help="サブエージェントの記録のフォルダ（使用割合の検査に使う）")
+    parser.add_argument("--min-haiku-share", type=float, default=0.9, help="haiku の下限の割合")
     args = parser.parse_args()
+
+    # 使用割合を先に検査する。下回れば作業量に関係なく止める。
+    import agent_model_usage
+    counts = agent_model_usage.count_models(args.tasks_dir)
+    share = agent_model_usage.haiku_share(counts)
+    print(f"haiku の割合: {share:.1%}（目安 {args.min_haiku_share:.0%} 以上、件数 {sum(counts.values())}）")
+    if sum(counts.values()) and share < args.min_haiku_share:
+        print("使用割合の目安を下回っています。サブエージェントを haiku に戻してから報告してください。")
+        return 1
 
     added, deleted, files = changed_lines(args.base)
     total = added + deleted
