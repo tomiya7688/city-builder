@@ -18,6 +18,8 @@ import make_set  # noqa: E402
 CALIBRATION = os.path.join(HERE, "calibration")
 GOOD = sorted(glob.glob(os.path.join(CALIBRATION, "good_*.png")))
 BAD = sorted(glob.glob(os.path.join(CALIBRATION, "bad_*.png")))
+BASELINE = os.path.join(HERE, "..", "baseline", "screen.png")
+CAPTURES = os.path.join(HERE, "..", "out")
 
 
 # {"責務": {"score_of": "校正画像一枚の判定結果を返す（同じ画像は一度だけ計算する）"},
@@ -99,6 +101,35 @@ class CalibrationSetTest(unittest.TestCase):
                 with self.subTest(image=name):
                     with open(path, "rb") as a, open(os.path.join(CALIBRATION, name), "rb") as b:
                         self.assertEqual(a.read(), b.read())
+
+
+# {"責務": {"capture_cases": "撮影と期待する合否の組を返す。基準画面は常に含み、撮影が無い時は基準画面だけになる"},
+#  "処理": ["基準画面を合格の期待で入れる", "out/2d_hud があれば良い 2D として合格の期待で入れる", "out/2d があれば空の撮影として不合格の期待で入れる"],
+#  "引数": {},
+#  "戻り値": {"cases": "(パス, 合格か) の組のリスト"}}
+def capture_cases():
+    cases = [(BASELINE, True)]
+    good_2d = os.path.join(CAPTURES, "2d_hud", "screen.png")
+    blank_2d = os.path.join(CAPTURES, "2d", "screen.png")
+    if os.path.exists(good_2d):
+        cases.append((good_2d, True))
+    if os.path.exists(blank_2d):
+        cases.append((blank_2d, False))
+    return cases
+
+
+class CaptureJudgeTest(unittest.TestCase):
+    """撮影（基準画面と tools/gui/out の撮影）で、良い 2D が合格し、悪い画像が不合格になることを確かめる。"""
+
+    # {"責務": {"test_captures_pass_and_fail": "撮影の合否が期待どおりになることを確かめる"},
+    #  "処理": ["capture_cases の組を一つずつ判定する", "合否が期待と一致することを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "エラー": {"AssertionError": "撮影の合否が期待と違う"}}
+    def test_captures_pass_and_fail(self):
+        for path, expected in capture_cases():
+            with self.subTest(image=os.path.relpath(path, HERE)):
+                self.assertEqual(score_of(path)["passed"], expected, score_of(path))
 
 
 class ScoringTest(unittest.TestCase):
