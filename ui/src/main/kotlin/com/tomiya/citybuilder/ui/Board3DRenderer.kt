@@ -10,6 +10,7 @@ import com.badlogic.gdx.graphics.g3d.Material
 import com.badlogic.gdx.graphics.g3d.ModelBatch
 import com.badlogic.gdx.graphics.g3d.Renderable
 import com.badlogic.gdx.graphics.g3d.attributes.IntAttribute
+import com.tomiya.citybuilder.process.BuildingState
 import com.tomiya.citybuilder.process.ZoneUse
 
 /*
@@ -48,7 +49,7 @@ final class Board3DRenderer(
         const val DEFAULT_GROUND_COLOR = 0x1A1F1A
 
         /** 3D の板の道路の色（0xRRGGBB）。2D の道路（灰色）より明るくし、用途の色と輝度を離す。 */
-        internal const val ROAD_COLOR_3D = 0xB9B9B9
+        internal const val ROAD_COLOR_3D = 0x939393
 
         /*
         {
@@ -67,12 +68,37 @@ final class Board3DRenderer(
         }
         */
         internal fun zoneColor3D(zone: ZoneUse?): Int = when (zone) {
-            ZoneUse.RESIDENTIAL -> 0x468C46
-            ZoneUse.COMMERCIAL -> 0x5096EB
-            ZoneUse.INDUSTRIAL -> 0xEB963C
-            ZoneUse.OFFICE -> 0x6E5096
-            ZoneUse.SCHOOL -> 0xF5D75A
-            null -> 0x554B3E
+            ZoneUse.RESIDENTIAL -> 0x275A31
+            ZoneUse.COMMERCIAL -> 0x2D68B5
+            ZoneUse.INDUSTRIAL -> 0xC8782A
+            ZoneUse.OFFICE -> 0x5F4389
+            ZoneUse.SCHOOL -> 0xF2D24B
+            null -> 0x3F3830
+        }
+
+        /*
+        {
+          "責務": { "buildingColor3D": "建物の箱の色（0xRRGGBB）を 3D 用の表から返す。2D の状態の色とは別に持つ" },
+          "処理": [
+            "状態ごとに、3D 専用の色を返す",
+            "各色の輝度を、用途の板の輝度と 12 以上離し、隣り合う色の輝度も互いに 8 より大きく離す（区画と建物の境を見分けるため）"
+          ],
+          "引数": { "state": "建物の状態" },
+          "戻り値": { "color": "建物の色（0xRRGGBB）" },
+          "副作用": {},
+          "補足": [
+            "方式: 3D だけ色の表を別に持つ。CityBoardRenderer.stateColor（2D の色）は変えない",
+            "2D の状態の色は輝度が区画の色に近く、3D で建物が区画に重なると境が消えるので、3D では輝度を段階ごとに離す"
+          ]
+        }
+        */
+        internal fun buildingColor3D(state: BuildingState): Int = when (state) {
+            BuildingState.ABANDONED -> 0x4E1F1F
+            BuildingState.DEMOLISHING -> 0xB84E44
+            BuildingState.VACANT -> 0x7A7A7A
+            BuildingState.RENOVATING -> 0x46C8C8
+            BuildingState.UNDER_CONSTRUCTION -> 0xD9B43A
+            BuildingState.OPERATING -> 0xF6F1E0
         }
 
         /** 板が無いセルを表す色の値。tileColorAt がこの値を返したセルには板を作らない。 */

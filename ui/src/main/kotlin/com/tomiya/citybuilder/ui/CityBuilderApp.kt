@@ -23,7 +23,7 @@ import com.tomiya.citybuilder.process.SimulationClock
     "overlay": "時刻の表示文字列を作る部品",
     "exitAfterFrames": "指定フレーム数の描画後に終了する。nullなら終了しない（起動試験用）",
     "renderedFrames": "描画済みフレーム数",
-    "threeD": "盤面を3Dで描くか（false なら従来の2Dの盤面）。既定は true"
+    "threeD": "盤面を3Dで描くか（false なら従来の2Dの盤面）。既定は false（2D）"
   },
   "処理": [
     "描画前に背景をクリアする",
@@ -721,7 +721,8 @@ final class CityBuilderApp(
         val plotsById = board.plots.associateBy { it.id }
         for (building in board.buildings) {
             val plot = plotsById[building.plot] ?: continue
-            val color = CityBoardRenderer.toRgb(CityBoardRenderer.stateColor(building.state))
+            // 3D 専用の建物の色を使う（2D の色は変えない）
+            val color = Board3DRenderer.buildingColor3D(building.state)
             for (index in plotCellIndices(plot, board.width)) table[index] = color
         }
         return table

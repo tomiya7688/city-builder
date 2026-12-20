@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import com.tomiya.citybuilder.process.BuildingState
 import com.tomiya.citybuilder.process.ZoneUse
 
 /*
@@ -226,6 +227,35 @@ final class Board3DRendererTest {
         val zoneLumas = zoneColors.map { lumaOf(Board3DRenderer.zoneColor3D(it)) }.sorted()
         for (pair in zoneLumas.zipWithNext()) {
             assertTrue(pair.second - pair.first > 8.0) { "隣り合う用途の輝度差が 8 以下です: ${pair.first} と ${pair.second}" }
+        }
+    }
+
+    /*
+    {
+      "責務": { "buildingColorsSeparateFromTiles": "3D の建物の色が、用途の板・道路・地面と輝度で 12 以上離れ、隣り合う色とも 8 より大きく離れていることを確かめる" },
+      "処理": [
+        "建物の状態ごとの色と、板の色（用途・道路・地面）を集める",
+        "建物の色と板の色の輝度差が 12 以上であることを確かめる",
+        "建物の色どうし、板の色どうしの輝度差が、隣り合う組で 8 より大きいことを確かめる"
+      ],
+      "副作用": {}
+    }
+    */
+    @Test
+    fun buildingColorsSeparateFromTiles() {
+        val zoneColors = listOf(null) + ZoneUse.values().toList()
+        val tileColors = zoneColors.map { Board3DRenderer.zoneColor3D(it) } + Board3DRenderer.ROAD_COLOR_3D
+        val buildingColors = BuildingState.values().map { Board3DRenderer.buildingColor3D(it) }
+        for (building in buildingColors) {
+            for (tile in tileColors) {
+                assertTrue(kotlin.math.abs(lumaOf(building) - lumaOf(tile)) >= 12.0) {
+                    "建物色 ${building.toString(16)} と板の色 ${tile.toString(16)} の輝度差が 12 未満です"
+                }
+            }
+        }
+        val allLumas = (buildingColors + tileColors).map { lumaOf(it) }.sorted()
+        for (pair in allLumas.zipWithNext()) {
+            assertTrue(pair.second - pair.first > 8.0) { "隣り合う色の輝度差が 8 以下です: ${pair.first} と ${pair.second}" }
         }
     }
 
