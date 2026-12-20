@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # 仮想ディスプレイでゲームを起動し、決まった操作をして画面を撮る（CI と手元の両方で使う）
 set -euo pipefail
-OUT="${1:?出力先のフォルダを指定してください}"
+# 出力先は引数を優先し、無ければ環境変数 CITY_BUILDER_CAPTURE_OUT を使う（どちらも無ければ止める）
+OUT="${1:-${CITY_BUILDER_CAPTURE_OUT:-}}"
+[ -n "$OUT" ] || { echo "出力先のフォルダを指定してください（引数または CITY_BUILDER_CAPTURE_OUT）"; exit 2; }
 mkdir -p "$OUT"
 export DISPLAY=:99
 Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 &

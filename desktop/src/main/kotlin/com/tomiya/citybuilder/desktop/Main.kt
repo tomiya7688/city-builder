@@ -75,10 +75,12 @@ fun main(args: Array<String>) {
         // UIA の座標（窓の中の座標）と撮った画面の座標を一致させるため、状態ファイルを使う時は窓を左上に置く
         if (System.getenv("CITY_BUILDER_UIA_STATE")?.isNotBlank() == true) setWindowPosition(0, 0)
     }
+    // 3D の盤面は、環境変数 CITY_BUILDER_THREE_D が "1" の時だけ使う（既定は 2D）
+    val threeD = threeDRequested()
     try {
         // UIA が読む状態ファイル（環境変数で場所を指定した時だけ書く）
         val uiaState = System.getenv("CITY_BUILDER_UIA_STATE")?.takeIf { it.isNotBlank() }?.let { UiaStateFile(java.nio.file.Paths.get(it)) }
-        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState, onFrame = city.onFrame, balance = { city.world?.parts?.treasury?.balance() ?: 0L }, statistics = city.statistics, viewQueue = viewQueue), config)
+        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState, onFrame = city.onFrame, balance = { city.world?.parts?.treasury?.balance() ?: 0L }, statistics = city.statistics, viewQueue = viewQueue, threeD = threeD), config)
     } catch (error: GdxRuntimeException) {
         // GPU の画面（OpenGL）を作れない環境でも、文字だけの画面で同じ操作ができるようにする
         exitProcess(fallBackToText(error, clock, commands))
@@ -90,7 +92,17 @@ fun main(args: Array<String>) {
 
 /*
 {
-  "責務": { "loadGraphicsSettings": "設定ファイル（環境変数 CITY_BUILDER_SETTINGS、無ければ ./city-builder.settings）から画面の設定を読む" },
+  "責務": { "threeDRequested": "環境変数 CITY_BUILDER_THREE_D から、3D の盤面で起動するかを決める" },
+  "処理": ["値が \"1\" の時だけ true を返す", "未設定・空・その他の値は false（2D）とする"],
+  "戻り値": "3D で起動するなら true、2D なら false",
+  "副作用": { "環境変数": "読むだけ" }
+}
+*/
+private fun threeDRequested(): Boolean = System.getenv("CITY_BUILDER_THREE_D") == "1"
+
+/*
+{
+  "責務": { "loadGraphicsSettings":"設定ファイル（環境変数 CITY_BUILDER_SETTINGS、無ければ ./city-builder.settings）から画面の設定を読む" },
   "処理": ["ファイルが無ければ既定値を使う", "読んだ内容を画面の設定として検証する", "未知の接頭辞のキーは拒否する"],
   "戻り値": "画面の設定",
   "エラー": { "IllegalArgumentException": "設定の内容が不正（起動前に止める）" },
