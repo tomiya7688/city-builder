@@ -24,7 +24,7 @@ import build_buildings  # noqa: E402
 
 # 並べる建物の種類と、横の間隔（メートル）。
 KINDS = ["residential", "commercial", "industrial", "office", "school"]
-SPACING = 14.0
+SPACING = 34.0
 # 画像の大きさ（ピクセル）。
 WIDTH = 1280
 HEIGHT = 720
@@ -50,6 +50,28 @@ def _place_all():
             obj.location.x += index * SPACING
 
 
+def _place_ground():
+    """
+    {
+      "責務": "建物の下に、地面の板を敷く",
+      "処理": "大きな平面を作り、舗装の灰色（道路）に近い色の材料を付ける",
+      "引数": null,
+      "戻り値": "なし",
+      "フィールド": null,
+      "副作用": "場面に平面を 1 つ追加する",
+      "エラー": "なし",
+      "補足": "地面は見た目の確認用の単純な平面。ゲームの地面の素材は別に作る"
+    }
+    """
+    # 建物の並びより広い平面を、原点の下に置く。
+    bpy.ops.mesh.primitive_plane_add(size=240.0, location=(SPACING * 2.0, 0.0, 0.0))
+    ground = bpy.context.active_object
+    material = bpy.data.materials.new(name="地面")
+    material.use_nodes = True
+    material.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.42, 0.42, 0.40, 1.0)
+    ground.data.materials.append(material)
+
+
 def _camera_and_light(center_x):
     """
     {
@@ -64,7 +86,7 @@ def _camera_and_light(center_x):
     }
     """
     # 斜めの位置から、並び全体が入る距離に置く。
-    bpy.ops.object.camera_add(location=(center_x - 20.0, -45.0, 30.0))
+    bpy.ops.object.camera_add(location=(center_x - 40.0, -110.0, 70.0))
     camera = bpy.context.active_object
     target = bpy.data.objects.new("注視点", None)
     bpy.context.collection.objects.link(target)
@@ -131,6 +153,7 @@ def main():
     output_path = sys.argv[-1]
     # 空の場面から始める。
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    _place_ground()
     _place_all()
     center_x = SPACING * (len(KINDS) - 1) / 2.0
     _camera_and_light(center_x)
