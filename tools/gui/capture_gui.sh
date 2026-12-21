@@ -33,18 +33,16 @@ check_black() {
   python3 tools/gui/is_black_capture.py "$OUT/screen.png" || rc=$?
   return "$rc"
 }
-capture_screen
 BLACK_RC=0
-check_black || BLACK_RC=$?
-# 黒い撮影なら、アプリは起動したままなので 1 回だけ撮り直す
-if [ "$BLACK_RC" -eq 1 ]; then
-  echo "黒い撮影を検出したため、1 回だけ撮り直します"
-  sleep 1
+# 描画が間に合わない時があるため、黒くない画面が撮れるまで 1 秒ごとに最大 30 回撮り直す
+for _ in $(seq 1 30); do
   capture_screen
   BLACK_RC=0
   check_black || BLACK_RC=$?
-  if [ "$BLACK_RC" -eq 1 ]; then echo "撮り直しても黒い撮影でした（$OUT/screen.png を確認）"; exit 1; fi
-fi
+  [ "$BLACK_RC" -eq 1 ] || break
+  sleep 1
+done
+if [ "$BLACK_RC" -eq 1 ]; then echo "30 秒待っても黒い撮影でした（$OUT/screen.png を確認）"; exit 1; fi
 # 判定できなかった時は、黒かどうか分からないまま成功にしない
 [ "$BLACK_RC" -eq 0 ] || { echo "黒い撮影の判定に失敗しました（終了コード $BLACK_RC）"; exit 1; }
 kill -- -"$APP_PID" 2>/dev/null || true
