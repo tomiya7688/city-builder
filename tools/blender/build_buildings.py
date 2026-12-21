@@ -1,0 +1,474 @@
+# 都市の建物の模型を bpy で 5 種類作る（住宅・商業・工業・事務所・学校）。
+# 標準ライブラリと bpy のみを使い、外部の素材ファイルは読まない。
+# 呼ぶ側が場面を初期化してから build() を呼ぶ。
+import bmesh
+import bpy
+
+# 1 階分の高さ（メートル）。階数に掛けて壁の高さを決める。
+FLOOR_H = 3.0
+# 窓やドアを壁から外へ出す量（メートル）。窓は凹みではなく板として出す。
+PROTRUDE = 0.12
+# 窓枠の板を壁の中へ少し埋める量（メートル）。浮いて見えないようにする。
+EMBED = 0.02
+# 1 種類あたりの物体数の上限（窓の格子を含む）。
+MAX_OBJECTS = 500
+
+# 種類ごとの階数。高さ = 階数 × FLOOR_H で決まる。
+FLOORS = {
+    "residential": 2,
+    "commercial": 1,
+    "industrial": 2,
+    "office": 6,
+    "school": 3,
+}
+
+# 写実的な基本色（RGB、0〜1）。種類と部位ごとに材料を分ける。
+PALETTE = {
+    "residential": {
+        "wall": (0.86, 0.78, 0.58), "roof": (0.42, 0.14, 0.11),
+        "window": (0.45, 0.62, 0.76), "door": (0.36, 0.22, 0.12),
+        "base": (0.55, 0.53, 0.50), "trim": (0.92, 0.90, 0.85),
+    },
+    "commercial": {
+        "wall": (0.84, 0.82, 0.76), "roof": (0.36, 0.36, 0.37),
+        "window": (0.52, 0.70, 0.82), "door": (0.30, 0.32, 0.36),
+        "base": (0.50, 0.50, 0.48), "sign": (0.12, 0.22, 0.48),
+    },
+    "industrial": {
+        "wall": (0.58, 0.57, 0.54), "roof": (0.30, 0.31, 0.33),
+        "window": (0.60, 0.72, 0.78), "door": (0.34, 0.38, 0.42),
+        "base": (0.42, 0.42, 0.40), "chimney": (0.50, 0.27, 0.20),
+    },
+    "office": {
+        "wall": (0.72, 0.74, 0.76), "roof": (0.40, 0.42, 0.46),
+        "window": (0.40, 0.56, 0.70), "door": (0.25, 0.30, 0.36),
+        "base": (0.48, 0.48, 0.50), "equip": (0.55, 0.58, 0.62),
+    },
+    "school": {
+        "wall": (0.93, 0.88, 0.74), "roof": (0.48, 0.20, 0.14),
+        "window": (0.48, 0.66, 0.80), "door": (0.40, 0.26, 0.14),
+        "base": (0.56, 0.54, 0.50), "clock": (0.96, 0.96, 0.92),
+    },
+}
+
+# {
+#   "責務": "種類と部位に対応する材料を返す（無ければ作る）",
+#   "処理": ["材料名を決める", "既にあれば再利用する", "無ければ PBR の材料を作り基本色を入れる"],
+#   "引数": {"kind": "建物の種類", "part": "部位名（wall・roof など）"},
+#   "戻り値": {"material": "bpy の材料"},
+#   "フィールド": null,
+#   "副作用": "bpy.data に材料を追加することがある",
+#   "エラー": {},
+#   "補足": ["材料名は City_<種類>_<部位> の形にする", "部位が PALETTE に無い時は灰色にする"]
+# }
+def _material(kind, part):
+    # 材料名で既存の材料を探す。
+    name = "City_{}_{}".format(kind, part)
+    color = PALETTE[kind].get(part, (0.5, 0.5, 0.5))
+    # 同じ名前の材料が場面にあれば再利用する（build を繰り返しても材料が増えない）。
+    mat = bpy.data.materials.get(name)
+    if mat is None:
+        mat = bpy.data.materials.new(name=name)
+    # ノードで基本色と粗さを入れる。
+    mat.use_nodes = True
+    bsdf = None
+    for node in mat.node_tree.nodes:
+        if node.type == "BSDF_PRINCIPLED":
+            bsdf = node
+            break
+    if bsdf is not None:
+        bsdf.inputs["Base Color"].default_value = (color[0], color[1], color[2], 1.0)
+        # ガラスは光沢を強く、壁は粗くする。
+        bsdf.inputs["Roughness"].default_value = 0.15 if part == "window" else 0.8
+    return mat
+
+
+# {
+#   "責務": "bmesh で作った形を、場面に載る物体にする",
+#   "処理": ["bmesh から Mesh を作る", "材料を 1 つ付ける", "場面の既定の集まりに物体を載せる"],
+#   "引数": {"name": "物体の名前", "bm": "作り終えた bmesh", "mat": "付ける材料"},
+#   "戻り値": {"obj": "場面に載った物体"},
+#   "フィールド": null,
+#   "副作用": "bpy.data に Mesh と Object を追加し、場面の集まりに載せる",
+#   "エラー": {},
+#   "補足": ["bm は呼び出し後に解放する", "物体の原点は変えず、座標は建物の底面中心を基準にした値のまま"]
+# }
+def _new_object(name, bm, mat):
+    # bmesh を Mesh に書き出す。
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    obj.data.materials.append(mat)
+    # 場面の既定の集まりに載せる。
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+# {
+#   "責務": "直方体を 1 つの物体として作る",
+#   "処理": ["8 頂点を作る", "6 面を張る", "面の向きを外向きに揃える", "物体にして返す"],
+#   "引数": {"name": "物体の名前", "lo": "最小の角 (x, y, z)", "hi": "最大の角 (x, y, z)", "mat": "付ける材料"},
+#   "戻り値": {"obj": "作った直方体の物体"},
+#   "フィールド": null,
+#   "副作用": "bpy.data に Mesh と Object を追加する",
+#   "エラー": {},
+#   "補足": ["lo と hi の各成分は lo より大きい値を渡す前提", "窓・扉・壁・屋根の板に使う"]
+# }
+def _box_object(name, lo, hi, mat):
+    x0, y0, z0 = lo
+    x1, y1, z1 = hi
+    bm = bmesh.new()
+    # 底の 4 頂点、上の 4 頂点の順に作る。
+    corners = [
+        (x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
+        (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1),
+    ]
+    verts = [bm.verts.new(p) for p in corners]
+    # 6 面を張る（頂点の番号で指定する）。
+    for idx in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4),
+                (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
+        bm.faces.new([verts[i] for i in idx])
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    return _new_object(name, bm, mat)
+
+
+# {
+#   "責務": "2 次元の多角形を、もう一つの軸に沿って押し出した立体を作る（切妻の屋根・のこぎり屋根など）",
+#   "処理": ["多角形の頂点を 3 次元にして、始点側と終点側の 2 枚を作る", "両者をつないで側面を張る", "面の向きを揃えて物体にする"],
+#   "引数": {
+#     "name": "物体の名前",
+#     "profile": "多角形の頂点 [(u, v), ...]（凸で、順に並べる）",
+#     "plane": "多角形のある平面（'xz'・'yz'・'xy'）。押し出す軸は残りの軸",
+#     "a0": "押し出しの始点",
+#     "a1": "押し出しの終点",
+#     "mat": "付ける材料"
+#   },
+#   "戻り値": {"obj": "押し出した立体の物体"},
+#   "フィールド": null,
+#   "副作用": "bpy.data に Mesh と Object を追加する",
+#   "エラー": {},
+#   "補足": ["plane が 'xz' の時は (u, v) = (x, z) で押し出しは y 軸", "plane が 'yz' の時は (u, v) = (y, z) で押し出しは x 軸"]
+# }
+def _extrude_object(name, profile, plane, a0, a1, mat):
+    def to3(u, v, a):
+        # 2 次元の点を、平面に応じて 3 次元の点にする。
+        if plane == "yz":
+            return (a, u, v)
+        if plane == "xz":
+            return (u, a, v)
+        return (u, v, a)
+
+    bm = bmesh.new()
+    n = len(profile)
+    # 始点側の頂点を先に、終点側の頂点を後に作る。
+    front = [bm.verts.new(to3(u, v, a0)) for u, v in profile]
+    back = [bm.verts.new(to3(u, v, a1)) for u, v in profile]
+    # 始点側と終点側の両端の面を張る。
+    bm.faces.new(front)
+    bm.faces.new(list(reversed(back)))
+    # 多角形の各辺から側面を張る。
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new([front[i], front[j], back[j], back[i]])
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    return _new_object(name, bm, mat)
+
+
+# {
+#   "責務": "建物の外壁のどれかの面に、壁から外へ出た板（窓・扉・看板）を作る",
+#   "処理": ["面に応じて外へ出す範囲を決める", "u の範囲と z の範囲を板の大きさにする", "直方体の物体にする"],
+#   "引数": {
+#     "name": "物体の名前",
+#     "face": "面（'front' 'back' 'left' 'right'）",
+#     "W": "建物の幅（X 方向）",
+#     "D": "建物の奥行き（Y 方向）",
+#     "u0": "面の上の始点（front/back は X、left/right は Y）",
+#     "u1": "面の上の終点",
+#     "z0": "板の下端の高さ",
+#     "z1": "板の上端の高さ",
+#     "mat": "付ける材料",
+#     "protrude": "壁から外へ出す量"
+#   },
+#   "戻り値": {"obj": "作った板の物体"},
+#   "フィールド": null,
+#   "副作用": "bpy.data に Mesh と Object を追加する",
+#   "エラー": {"ValueError": "face が 4 つの面のどれでもない時"},
+#   "補足": ["壁の中へ EMBED だけ埋めて、壁との隙間を作らない"]
+# }
+def _face_box(name, face, W, D, u0, u1, z0, z1, mat, protrude=PROTRUDE):
+    # 面に応じて、外へ出す方向の範囲を決める。
+    if face == "front":
+        ylo, yhi = -D / 2 - protrude, -D / 2 + EMBED
+        return _box_object(name, (u0, ylo, z0), (u1, yhi, z1), mat)
+    if face == "back":
+        ylo, yhi = D / 2 - EMBED, D / 2 + protrude
+        return _box_object(name, (u0, ylo, z0), (u1, yhi, z1), mat)
+    if face == "left":
+        xlo, xhi = -W / 2 - protrude, -W / 2 + EMBED
+        return _box_object(name, (xlo, u0, z0), (xhi, u1, z1), mat)
+    if face == "right":
+        xlo, xhi = W / 2 - EMBED, W / 2 + protrude
+        return _box_object(name, (xlo, u0, z0), (xhi, u1, z1), mat)
+    raise ValueError("面は front・back・left・right のどれかにしてください: {}".format(face))
+
+
+# {
+#   "責務": "ある面に窓の格子を手続きで並べ、窓の板を out に追加する",
+#   "処理": ["面の長さを cols で等分する", "各列の中心に窓の板を作る", "zs の各段に同じ窓を並べる", "skip が真の窓は作らない"],
+#   "引数": {
+#     "out": "作った物体を追加するリスト",
+#     "name": "物体名の接頭辞",
+#     "mat": "窓の材料",
+#     "face": "面（'front' 'back' 'left' 'right'）",
+#     "W": "建物の幅",
+#     "D": "建物の奥行き",
+#     "zs": "各段の窓の中心の高さのリスト",
+#     "cols": "面に並べる列数",
+#     "win_w": "窓の幅",
+#     "win_h": "窓の高さ",
+#     "skip": "(列の番号, 窓の中心の高さ) を受け、真なら作らない関数。無ければ None"
+#   },
+#   "戻り値": {"out": "窓の物体を追加したリスト（同じオブジェクト）"},
+#   "フィールド": null,
+#   "副作用": "out に窓の物体を追加し、bpy.data に物体を追加する",
+#   "エラー": {},
+#   "補足": ["前後の面は X 方向、左右の面は Y 方向に列を並べる", "窓の数は cols × len(zs) 以下"]
+# }
+def _facade_windows(out, name, mat, face, W, D, zs, cols, win_w, win_h, skip=None):
+    length = W if face in ("front", "back") else D
+    for i in range(cols):
+        # 列の中心（面の中央を基準にした位置）。
+        uc = -length / 2 + (i + 0.5) * length / cols
+        for z in zs:
+            if skip is not None and skip(i, z):
+                continue
+            # 窓の板を、列の中心から幅の半分ずつ両側へ広げて作る。
+            out.append(_face_box(
+                "{}_{}_{}".format(name, i, round(z, 2)), face, W, D,
+                uc - win_w / 2, uc + win_w / 2,
+                z - win_h / 2, z + win_h / 2, mat))
+    return out
+
+
+# {
+#   "責務": "2 階建ての住宅を作る（外壁・窓の格子・切妻の屋根・玄関の扉）",
+#   "処理": ["基礎と外壁の箱を作る", "前後と左右の窓の格子を並べる", "玄関の扉を前面の中央に置く", "切妻の屋根を押し出して載せる"],
+#   "引数": null,
+#   "戻り値": {"objs": "作った物体のリスト"},
+#   "フィールド": null,
+#   "副作用": "bpy.data に材料と物体を追加する",
+#   "エラー": {},
+#   "補足": ["幅 10 m、奥行き 8 m、壁の高さは階数 × 3 m = 6 m", "切妻の棟の高さは壁の上に 2 m"]
+# }
+def _build_residential():
+    kind = "residential"
+    W, D, floors = 10.0, 8.0, FLOORS[kind]
+    h = floors * FLOOR_H
+    objs = []
+    # 基礎と外壁。
+    objs.append(_box_object("res_base", (-W / 2 - 0.1, -D / 2 - 0.1, 0.0), (W / 2 + 0.1, D / 2 + 0.1, 0.3), _material(kind, "base")))
+    objs.append(_box_object("res_wall", (-W / 2, -D / 2, 0.0), (W / 2, D / 2, h), _material(kind, "wall")))
+    # 窓の段（各階の中央）。
+    zs = [f * FLOOR_H + 1.5 for f in range(floors)]
+    win = _material(kind, "window")
+    # 玄関の扉の列（前面の中央の列）を 1 階だけ空ける。
+    door_col = 1
+    _facade_windows(objs, "res_win_front", win, "front", W, D, zs, 3, 1.2, 1.4,
+                    skip=lambda i, z: i == door_col and z < FLOOR_H)
+    _facade_windows(objs, "res_win_back", win, "back", W, D, zs, 3, 1.2, 1.4)
+    _facade_windows(objs, "res_win_left", win, "left", W, D, zs, 2, 1.2, 1.4)
+    _facade_windows(objs, "res_win_right", win, "right", W, D, zs, 2, 1.2, 1.4)
+    # 玄関の扉（前面の中央、床から 2.1 m）。
+    objs.append(_face_box("res_door", "front", W, D, -0.5, 0.5, 0.0, 2.1, _material(kind, "door")))
+    # 切妻の屋根。奥行き方向の断面を押し出して、棟を X 方向に通す。
+    overhang = 0.4
+    ridge = h + 2.0
+    profile = [(-D / 2 - overhang, h), (D / 2 + overhang, h), (0.0, ridge)]
+    objs.append(_extrude_object("res_roof", profile, "yz", -W / 2 - overhang, W / 2 + overhang, _material(kind, "roof")))
+    return objs
+
+
+# {
+#   "責務": "1 階の店舗を作る（大きな窓・看板の帯・平屋根）",
+#   "処理": ["基礎と外壁の箱を作る", "前面に看板の帯を載せる", "大きな窓（ショーウィンドウ）を並べ、中央に入口の扉を置く", "平屋根の板を載せる"],
+#   "引数": null,
+#   "戻り値": {"objs": "作った物体のリスト"},
+#   "フィールド": null,
+#   "副作用": "bpy.data に材料と物体を追加する",
+#   "エラー": {},
+#   "補足": ["幅 16 m、奥行き 10 m、壁の高さは 1 階 = 3 m", "看板の上端は 3.2 m で、建物の最高点になる"]
+# }
+def _build_commercial():
+    kind = "commercial"
+    W, D, floors = 16.0, 10.0, FLOORS[kind]
+    h = floors * FLOOR_H
+    objs = []
+    objs.append(_box_object("com_base", (-W / 2 - 0.1, -D / 2 - 0.1, 0.0), (W / 2 + 0.1, D / 2 + 0.1, 0.3), _material(kind, "base")))
+    objs.append(_box_object("com_wall", (-W / 2, -D / 2, 0.0), (W / 2, D / 2, h), _material(kind, "wall")))
+    # 看板の帯（前面の上部、壁の上端をまたぐ）。
+    objs.append(_face_box("com_sign", "front", W, D, -W / 2 + 0.6, W / 2 - 0.6, 2.5, 3.2, _material(kind, "sign"), protrude=0.15))
+    # ショーウィンドウ（大きな窓）。前面の中央は入口の扉にするため空ける。
+    win = _material(kind, "window")
+    zc = 1.4
+    _facade_windows(objs, "com_win_front", win, "front", W, D, [zc], 3, 3.0, 2.0,
+                    skip=lambda i, z: i == 1)
+    _facade_windows(objs, "com_win_back", win, "back", W, D, [zc], 3, 3.0, 2.0)
+    _facade_windows(objs, "com_win_left", win, "left", W, D, [zc], 2, 3.0, 2.0)
+    _facade_windows(objs, "com_win_right", win, "right", W, D, [zc], 2, 3.0, 2.0)
+    # 入口の扉（前面の中央、床から 2.2 m）。
+    objs.append(_face_box("com_door", "front", W, D, -0.6, 0.6, 0.0, 2.2, _material(kind, "door")))
+    # 平屋根の板（壁より少し大きく、薄く載せる）。
+    objs.append(_box_object("com_roof", (-W / 2 - 0.2, -D / 2 - 0.2, h), (W / 2 + 0.2, D / 2 + 0.2, h + 0.15), _material(kind, "roof")))
+    return objs
+
+
+# {
+#   "責務": "工場を作る（のこぎり屋根・高い窓の帯・煙突 1 本）",
+#   "処理": ["基礎と外壁の箱を作る", "高い位置に窓の帯を並べる", "のこぎり屋根の断面を押し出して 4 つ並べる", "煙突を後ろ側の角に立てる", "前面に大きな搬入の扉を置く"],
+#   "引数": null,
+#   "戻り値": {"objs": "作った物体のリスト"},
+#   "フィールド": null,
+#   "副作用": "bpy.data に材料と物体を追加する",
+#   "エラー": {},
+#   "補足": ["幅 20 m、奥行き 12 m、壁の高さは 2 階分 = 6 m", "煙突の上端は 10 m、のこぎり屋根の山は 7.5 m"]
+# }
+def _build_industrial():
+    kind = "industrial"
+    W, D, floors = 20.0, 12.0, FLOORS[kind]
+    h = floors * FLOOR_H
+    objs = []
+    objs.append(_box_object("ind_base", (-W / 2 - 0.1, -D / 2 - 0.1, 0.0), (W / 2 + 0.1, D / 2 + 0.1, 0.3), _material(kind, "base")))
+    objs.append(_box_object("ind_wall", (-W / 2, -D / 2, 0.0), (W / 2, D / 2, h), _material(kind, "wall")))
+    # 高い窓の帯（壁の上部に横長に並べる）。
+    win = _material(kind, "window")
+    band = [h - 1.2]
+    _facade_windows(objs, "ind_band_front", win, "front", W, D, band, 10, 1.6, 1.0)
+    _facade_windows(objs, "ind_band_back", win, "back", W, D, band, 10, 1.6, 1.0)
+    _facade_windows(objs, "ind_band_left", win, "left", W, D, band, 6, 2.0, 1.0)
+    _facade_windows(objs, "ind_band_right", win, "right", W, D, band, 6, 2.0, 1.0)
+    # 搬入の扉（前面の中央、大きな扉）。
+    objs.append(_face_box("ind_door", "front", W, D, -2.0, 2.0, 0.0, 3.6, _material(kind, "door")))
+    # のこぎり屋根。各山は、低い側から高い側へ傾いた斜面と、垂直の採光面からなる断面。
+    roof = _material(kind, "roof")
+    teeth = 4
+    tooth_w = W / teeth
+    low, high = h, h + 1.5
+    for k in range(teeth):
+        xa = -W / 2 + k * tooth_w
+        xb = xa + tooth_w
+        profile = [(xa, low), (xb, high), (xb, low)]
+        objs.append(_extrude_object("ind_saw_{}".format(k), profile, "xz", -D / 2, D / 2, roof))
+    # 煙突 1 本（後ろ側の右の角に、屋根から上へ立てる）。
+    objs.append(_box_object("ind_chimney", (W / 2 - 3.0, D / 2 - 3.0, 5.0), (W / 2 - 1.6, D / 2 - 1.4, 10.0), _material(kind, "chimney")))
+    return objs
+
+
+# {
+#   "責務": "6 階建ての事務所（高層）を作る（各階の窓の格子・屋上の設備の箱）",
+#   "処理": ["基礎と外壁の箱を作る", "各階の窓の格子を 4 面に並べる", "1 階の中央に入口を置く", "屋上の設備の箱を載せる"],
+#   "引数": null,
+#   "戻り値": {"objs": "作った物体のリスト"},
+#   "フィールド": null,
+#   "副作用": "bpy.data に材料と物体を追加する",
+#   "エラー": {},
+#   "補足": ["幅 24 m、奥行き 16 m、壁の高さは 6 階 = 18 m", "窓は 4 面の合計で 300 個前後で、物体数の上限 500 に収める"]
+# }
+def _build_office():
+    kind = "office"
+    W, D, floors = 24.0, 16.0, FLOORS[kind]
+    h = floors * FLOOR_H
+    objs = []
+    objs.append(_box_object("off_base", (-W / 2 - 0.1, -D / 2 - 0.1, 0.0), (W / 2 + 0.1, D / 2 + 0.1, 0.3), _material(kind, "base")))
+    objs.append(_box_object("off_wall", (-W / 2, -D / 2, 0.0), (W / 2, D / 2, h), _material(kind, "wall")))
+    # 各階の窓の段（階ごとの中央）。
+    zs = [f * FLOOR_H + 1.5 for f in range(floors)]
+    win = _material(kind, "window")
+    # 1 階の中央の列は、入口のガラス扉にする。
+    _facade_windows(objs, "off_win_front", win, "front", W, D, zs, 8, 1.6, 1.8,
+                    skip=lambda i, z: i in (3, 4) and z < FLOOR_H)
+    _facade_windows(objs, "off_win_back", win, "back", W, D, zs, 8, 1.6, 1.8)
+    _facade_windows(objs, "off_win_left", win, "left", W, D, zs, 5, 1.6, 1.8)
+    _facade_windows(objs, "off_win_right", win, "right", W, D, zs, 5, 1.6, 1.8)
+    # 入口のガラス扉（前面の中央、1 階）。
+    objs.append(_face_box("off_door", "front", W, D, -1.5, 1.5, 0.0, 2.6, _material(kind, "door")))
+    # 屋上の設備の箱（中央、屋上から 2 m）。
+    objs.append(_box_object("off_equip", (-3.0, -2.0, h), (3.0, 2.0, h + 2.0), _material(kind, "equip")))
+    return objs
+
+
+# {
+#   "責務": "3 階建ての学校を作る（窓の格子・中央の玄関の張り出し・屋上の時計塔）",
+#   "処理": ["基礎と外壁の箱を作る", "前後と左右の窓の格子を並べる", "中央の玄関の張り出しを前へ出す", "玄関の扉と時計盤を付ける", "屋上の中央に時計塔を載せる"],
+#   "引数": null,
+#   "戻り値": {"objs": "作った物体のリスト"},
+#   "フィールド": null,
+#   "副作用": "bpy.data に材料と物体を追加する",
+#   "エラー": {},
+#   "補足": ["幅 24 m、奥行き 12 m、壁の高さは 3 階 = 9 m", "時計塔の上端は 12 m"]
+# }
+def _build_school():
+    kind = "school"
+    W, D, floors = 24.0, 12.0, FLOORS[kind]
+    h = floors * FLOOR_H
+    objs = []
+    objs.append(_box_object("sch_base", (-W / 2 - 0.1, -D / 2 - 0.1, 0.0), (W / 2 + 0.1, D / 2 + 0.1, 0.3), _material(kind, "base")))
+    objs.append(_box_object("sch_wall", (-W / 2, -D / 2, 0.0), (W / 2, D / 2, h), _material(kind, "wall")))
+    # 中央の玄関の張り出し（前へ 2 m 出し、高さ 4 m）。
+    canopy_depth = 2.0
+    canopy_h = 4.0
+    objs.append(_box_object("sch_canopy", (-3.0, -D / 2 - canopy_depth, 0.0), (3.0, -D / 2 + EMBED, canopy_h), _material(kind, "roof")))
+    # 窓の段。玄関の張り出しに当たる前面の中央の窓は作らない。
+    zs = [f * FLOOR_H + 1.5 for f in range(floors)]
+    win = _material(kind, "window")
+    _facade_windows(objs, "sch_win_front", win, "front", W, D, zs, 6, 1.6, 1.6,
+                    skip=lambda i, z: i in (2, 3) and z < canopy_h + 0.5)
+    _facade_windows(objs, "sch_win_back", win, "back", W, D, zs, 6, 1.6, 1.6)
+    _facade_windows(objs, "sch_win_left", win, "left", W, D, zs, 3, 1.6, 1.6)
+    _facade_windows(objs, "sch_win_right", win, "right", W, D, zs, 3, 1.6, 1.6)
+    # 玄関の扉（張り出しの前面の中央）。
+    objs.append(_box_object("sch_door", (-1.0, -D / 2 - canopy_depth - PROTRUDE, 0.0), (1.0, -D / 2 - canopy_depth + EMBED, 2.4), _material(kind, "door")))
+    # 屋上の時計塔（中央、屋上から 3 m）と、その前後の時計盤。
+    tower_top = h + 3.0
+    objs.append(_box_object("sch_tower", (-2.0, -2.0, h), (2.0, 2.0, tower_top), _material(kind, "wall")))
+    clock = _material(kind, "clock")
+    objs.append(_box_object("sch_clock_front", (-0.9, -2.0 - PROTRUDE, h + 1.5), (0.9, -2.0 + EMBED, h + 2.4), clock))
+    objs.append(_box_object("sch_clock_back", (-0.9, 2.0 - EMBED, h + 1.5), (0.9, 2.0 + PROTRUDE, h + 2.4), clock))
+    return objs
+
+
+# 種類 → 作る関数の対応表。
+_BUILDERS = {
+    "residential": _build_residential,
+    "commercial": _build_commercial,
+    "industrial": _build_industrial,
+    "office": _build_office,
+    "school": _build_school,
+}
+
+
+# {
+#   "責務": "指定された種類の建物の模型を bpy で作り、作った物体のリストを返す",
+#   "処理": ["種類が 5 種類のどれかを確かめる", "種類に対応する関数で物体を作る", "物体数が上限以内か確かめる", "物体のリストを返す"],
+#   "引数": {"kind": "建物の種類（residential・commercial・industrial・office・school のどれか）"},
+#   "戻り値": {"objs": "作った物体（bpy.types.Object）のリスト。原点は底面の中心"},
+#   "フィールド": null,
+#   "副作用": "現在の bpy の場面に物体と材料を追加する。場面は初期化しない",
+#   "エラー": {
+#     "ValueError": "kind が 5 種類のどれでもない時（何も作らない）",
+#     "RuntimeError": "作った物体数が上限 500 を超えた時"
+#   },
+#   "補足": [
+#     "高さは階数 × 3 m で決まり、屋根・時計塔・煙突などを足した最高点は種類ごとに違う",
+#     "呼ぶ側が場面を初期化してから呼ぶ前提"
+#   ]
+# }
+def build(kind):
+    # 種類の検査（作る前に弾く）。
+    if kind not in _BUILDERS:
+        raise ValueError("未知の建物の種類です: {!r}（residential・commercial・industrial・office・school のどれか）".format(kind))
+    objs = _BUILDERS[kind]()
+    # 物体数の上限を確かめる。
+    if len(objs) > MAX_OBJECTS:
+        raise RuntimeError("物体数が上限 {} を超えました: {}".format(MAX_OBJECTS, len(objs)))
+    return objs
