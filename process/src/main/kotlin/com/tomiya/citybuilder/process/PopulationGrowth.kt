@@ -5,7 +5,8 @@ package com.tomiya.citybuilder.process
   "責務": { "PopulationGrowth": "新しく来る住民を、住宅の空きと雇用の空きの範囲で受け入れ、住宅と勤務先を割り当てる" },
   "フィールド": {
     "lifecycle": "建物の状態（参照のみ、住宅の入居を行う）",
-    "employment": "勤務先の割り当て（参照のみ、勤務先を割り当てる）"
+    "employment": "勤務先の割り当て（参照のみ、勤務先を割り当てる）",
+    "households": "世帯の登録（入居した住民を一人一世帯として登録する）"
   },
   "処理": [
     "住宅の空きと雇用の空きの少ない方を、受け入れられる人数とする",
@@ -23,6 +24,8 @@ package com.tomiya.citybuilder.process
 final class PopulationGrowth(
     private val lifecycle: BuildingLifecycle,
     private val employment: EmploymentRegistry,
+    // 既定は空の世帯登録（既存の呼び出しを壊さないため）。都市の組み立てでは都市の世帯登録を渡す
+    private val households: HouseholdRegistry = HouseholdRegistry(),
 ) {
 
     /*
@@ -100,16 +103,21 @@ final class PopulationGrowth(
 
     /*
     {
-      "責務": { "applyPlan": "決めた割り当てのとおりに、住民を入居させ、勤務先を割り当てる" },
-      "処理": ["組ごとに住宅へ入居させ、勤務先を割り当てる"],
+      "責務": { "applyPlan": "決めた割り当てのとおりに、住民を入居させ、世帯に登録し、勤務先を割り当てる" },
+      "処理": ["組ごとに住宅へ入居させ、住民を一人一世帯として登録し、勤務先を割り当てる"],
       "引数": { "plan": "住民・住宅・勤務先の組の一覧" },
-      "副作用": { "buildings": "住民が入居する", "employment": "勤務先が決まる" },
-      "エラー": { "IllegalArgumentException": "入居・割り当ての検査に失敗する（計画時に検査済みのため通常は起きない）" }
+      "副作用": { "buildings": "住民が入居する", "households": "住民の世帯を登録する", "employment": "勤務先が決まる" },
+      "エラー": { "IllegalArgumentException": "入居・割り当ての検査に失敗する（計画時に検査済みのため通常は起きない）" },
+      "補足": ["世帯の番号は住民の番号と同じにする（一人一世帯）", "既に同じ番号の世帯があれば作り直さない"]
     }
     */
     private fun applyPlan(plan: List<Triple<CitizenId, BuildingId, BuildingId>>) {
         plan.forEach { (citizen, home, work) ->
             lifecycle.assignResident(home, citizen)
+            // 統計の世帯数は世帯の登録から数えるため、入居した住民を世帯として登録する
+            val household = HouseholdId(citizen.raw)
+            if (household !in households.exportHouseholds()) households.create(household)
+            households.addMember(household, citizen)
             employment.assign(citizen, work)
         }
     }

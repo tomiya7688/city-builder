@@ -153,7 +153,8 @@ final class CityWorld(
           "責務": { "assemble": "部品・在学・在庫を、製造・購買・経済・財政・時刻の役・操作に結んで都市を作る（create と restore の共通部分）" },
           "処理": [
             "製造・購買・経済・財政を、同じ在庫と建物の状態に結ぶ",
-            "時刻を進める役と操作を、同じ在学と部品に結ぶ"
+            "時刻を進める役と操作を、同じ在学と部品に結ぶ",
+            "住民の入居を、都市の世帯登録（parts.households）に結ぶ（入居した住民が世帯として数えられるように）"
           ],
           "引数": {
             "parts": "都市の部品",
@@ -204,7 +205,7 @@ final class CityWorld(
                 fiscalPeriodMs,
                 economy,
                 education,
-                ResidentArrivals(PopulationGrowth(parts.lifecycle, employment), parts.lifecycle, population.jobsPerBuilding, population.arrivalsPerPeriod),
+                ResidentArrivals(PopulationGrowth(parts.lifecycle, employment, parts.households), parts.lifecycle, population.jobsPerBuilding, population.arrivalsPerPeriod),
             )
             val commands = CityCommands(parts, parts.treasury, buildCost, education)
             return CityWorld(parts, education, inventory, runner, commands, employment)

@@ -61,6 +61,42 @@ final class CityStatisticsViewTest {
         )
     }
 
+    /*
+    {
+      "責務": { "countsHouseholdForOperatingHouseResident": "稼働中の住宅に住民が入居すると、統計の世帯数が1以上になることを確かめる（試験のみ）" },
+      "処理": ["住宅と勤務先（稼働中）を作り、住民を入居させる（入居の処理を通す）", "統計の世帯数が1以上で、世帯の行が 1 世帯になることを確かめる"],
+      "副作用": "なし",
+      "エラー": {},
+      "補足": ["世帯が0のままだと、住宅に住民がいても「世帯: 0 世帯」になる不具合を防ぐ"]
+    }
+    */
+    @Test
+    fun countsHouseholdForOperatingHouseResident() {
+        val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        layout.placePlot(PlotId(2L), PlotRect(CellPos(7, 6), 2, 2))
+        val zoning = ZoningMap()
+        zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
+        zoning.setZone(PlotId(2L), ZoneUse.OFFICE)
+        val queue = EventQueue()
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 10L, 2)
+        lifecycle.start(BuildingId(2L), PlotId(2L), ZoneUse.OFFICE, 0L, 10L, 0)
+        while (true) {
+            val event = queue.popNext() ?: break
+            lifecycle.handleEvent(event)
+        }
+        val households = HouseholdRegistry()
+        val employment = com.tomiya.citybuilder.process.EmploymentRegistry(lifecycle, jobsPerBuilding = 1)
+        val demand = com.tomiya.citybuilder.process.DemandReport(lifecycle, jobsPerBuilding = 1)
+        // 入居の処理を通して、世帯が登録されることを確かめる
+        com.tomiya.citybuilder.process.PopulationGrowth(lifecycle, employment, households).admit(listOf(CitizenId(7L)), demand)
+        val text = CityStatisticsView(lifecycle, households, demand, com.tomiya.citybuilder.process.Treasury(0L)).render()
+        assertTrue(households.exportHouseholds().size >= 1)
+        assertTrue(text.lines().contains("世帯: 1 世帯"))
+    }
+
     @Test
     fun showsResidentialDemandLineWhenGiven() {
         val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
