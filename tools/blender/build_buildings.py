@@ -51,15 +51,18 @@ PALETTE = {
     },
 }
 
+# 部位の質感ごとの粗さ（Roughness）。ガラスは別に設定する。
+_ROUGHNESS = {"brick": 0.85, "concrete": 0.7, "speckle": 0.8, "flat": 0.8}
+
 # {
 #   "責務": "種類と部位に対応する材料を返す（無ければ作る）",
-#   "処理": ["材料名を決める", "既にあれば再利用する", "無ければ PBR の材料を作り基本色を入れる"],
+#   "処理": ["材料名を決める", "既にあれば再利用する", "無ければ PBR の材料を作る", "基本色を入れ、質感に応じてノードをつなぐ"],
 #   "引数": {"kind": "建物の種類", "part": "部位名（wall・roof など）"},
 #   "戻り値": {"material": "bpy の材料"},
 #   "フィールド": null,
-#   "副作用": "bpy.data に材料を追加することがある",
+#   "副作用": "bpy.data に材料を追加することがある。Base Color へのリンクを張り直す",
 #   "エラー": {},
-#   "補足": ["材料名は City_<種類>_<部位> の形にする", "部位が PALETTE に無い時は灰色にする"]
+#   "補足": ["材料名は City_<種類>_<部位> の形にする", "部位が PALETTE に無い時は灰色にする", "壁はレンガかコンクリート、屋根は細かい斑点、窓はガラスの質感にする"]
 # }
 def _material(kind, part):
     # 材料名で既存の材料を探す。
@@ -71,16 +74,207 @@ def _material(kind, part):
         mat = bpy.data.materials.new(name=name)
     # ノードで基本色と粗さを入れる。
     mat.use_nodes = True
-    bsdf = None
+    bsdf = _find_principled(mat)
+    if bsdf is not None:
+        # 前回の張り方が残っていれば外し、基本色を既定の色にしてから張り直す。
+        _unlink_base_color(mat, bsdf)
+        bsdf.inputs["Base Color"].default_value = _shade(color, 1.0)
+        style = _surface_style(kind, part)
+        if style == "glass":
+            _set_glass(bsdf, color)
+        else:
+            bsdf.inputs["Roughness"].default_value = _ROUGHNESS[style]
+            _link_texture(mat, bsdf, style, color)
+    return mat
+
+
+# {
+#   "責務": "材料のノード木から Principled BSDF のノードを探して返す",
+#   "処理": ["ノード木の全ノードを順に見る", "種類が BSDF_PRINCIPLED のものを返す", "無ければ None を返す"],
+#   "引数": {"mat": "調べる材料"},
+#   "戻り値": {"bsdf": "見つけた Principled BSDF のノード。無ければ None"},
+#   "フィールド": null,
+#   "副作用": "なし",
+#   "エラー": {},
+#   "補足": ["既定の材料には Principled BSDF が 1 つ入っている"]
+# }
+def _find_principled(mat):
+    # ノード木を順に見て、最初の Principled BSDF を返す。
     for node in mat.node_tree.nodes:
         if node.type == "BSDF_PRINCIPLED":
-            bsdf = node
-            break
-    if bsdf is not None:
-        bsdf.inputs["Base Color"].default_value = (color[0], color[1], color[2], 1.0)
-        # ガラスは光沢を強く、壁は粗くする。
-        bsdf.inputs["Roughness"].default_value = 0.15 if part == "window" else 0.8
-    return mat
+            return node
+    return None
+
+
+# {
+#   "責務": "Base Color の入力に既に入っているリンクを外す",
+#   "処理": ["Base Color に繋がっているリンクを集める", "そのリンクを順に外す"],
+#   "引数": {"mat": "リンクを外す材料", "bsdf": "Principled BSDF のノード"},
+#   "戻り値": {"なし": "戻り値は無い"},
+#   "フィールド": null,
+#   "副作用": "材料のノード木からリンクを削除する（ノードは残す）",
+#   "エラー": {},
+#   "補足": ["再実行で模様のリンクが二重にならないための後片付け"]
+# }
+def _unlink_base_color(mat, bsdf):
+    # 繋がっているリンクを一覧にしてから外す（一覧を回しながら外すと壊れるため）。
+    for link in list(bsdf.inputs["Base Color"].links):
+        mat.node_tree.links.remove(link)
+
+
+# {
+#   "責務": "名前で指定したノードを返し、無ければ作る（同じ名前のノードを重ねない）",
+#   "処理": ["同じ名前のノードがあれば取り出す", "無ければ種類を指定して作り、名前を付ける", "位置を決める"],
+#   "引数": {
+#     "nodes": "ノードの集まり（material.node_tree.nodes）",
+#     "name": "ノードの名前",
+#     "node_type": "作るノードの種類（例: ShaderNodeTexBrick）",
+#     "loc": "ノードエディタ上の位置 (x, y)"
+#   },
+#   "戻り値": {"node": "取り出した、または作ったノード"},
+#   "フィールド": null,
+#   "副作用": "無ければノードを 1 つ追加する",
+#   "エラー": {},
+#   "補足": ["材料を繰り返し作っても、模様のノードが増えない"]
+# }
+def _node(nodes, name, node_type, loc):
+    # 同じ名前のノードが既にあれば、それを使う。
+    node = nodes.get(name)
+    if node is None:
+        node = nodes.new(node_type)
+        node.name = name
+    node.location = loc
+    return node
+
+
+# {
+#   "責務": "基本色（RGB）を、明るさを k 倍した RGBA の 4 要素にする",
+#   "処理": ["各成分に k を掛けて 0〜1 に収める", "アルファを 1.0 にして返す"],
+#   "引数": {"color": "基本色 (r, g, b)", "k": "明るさの倍率（1.0 で元の色）"},
+#   "戻り値": {"rgba": "(r, g, b, 1.0) の 4 要素のタプル"},
+#   "フィールド": null,
+#   "副作用": "なし",
+#   "エラー": {},
+#   "補足": ["モルタルや暗い灰色など、基本色に近い色を作るのに使う"]
+# }
+def _shade(color, k):
+    # 各成分を k 倍し、1.0 を超えないように収める。
+    return (min(1.0, color[0] * k), min(1.0, color[1] * k), min(1.0, color[2] * k), 1.0)
+
+
+# {
+#   "責務": "部位と種類から、その部位の質感（ガラス・レンガ・コンクリート・斑点・平ら）を決める",
+#   "処理": ["窓ならガラス", "壁は住宅・商業・学校ならレンガ、事務所・工場ならコンクリート", "屋根は斑点", "それ以外は平ら"],
+#   "引数": {"kind": "建物の種類", "part": "部位名"},
+#   "戻り値": {"style": "質感の名前（glass・brick・concrete・speckle・flat のどれか）"},
+#   "フィールド": null,
+#   "副作用": "なし",
+#   "エラー": {},
+#   "補足": ["種類が 5 種類以外でも、壁は flat になる"]
+# }
+def _surface_style(kind, part):
+    if part == "window":
+        return "glass"
+    if part == "wall":
+        if kind in ("residential", "commercial", "school"):
+            return "brick"
+        if kind in ("office", "industrial"):
+            return "concrete"
+        return "flat"
+    if part == "roof":
+        return "speckle"
+    return "flat"
+
+
+# {
+#   "責務": "質感に応じて、Base Color に模様のノードをつなぐ（平らな質感なら何もしない）",
+#   "処理": ["brick ならレンガのノードをつなぐ", "concrete なら灰色の濃淡の模様をつなぐ", "speckle なら屋根の色の濃淡の斑点をつなぐ", "flat は何もしない"],
+#   "引数": {"mat": "材料", "bsdf": "Principled BSDF のノード", "style": "質感の名前", "color": "基本色 (r, g, b)"},
+#   "戻り値": {"なし": "戻り値は無い"},
+#   "フィールド": null,
+#   "副作用": "材料のノード木にノードを追加し、Base Color へリンクを張る",
+#   "エラー": {},
+#   "補足": ["glass は _set_glass が扱うので、ここでは何もしない"]
+# }
+def _link_texture(mat, bsdf, style, color):
+    if style == "brick":
+        _link_brick(mat, bsdf, color)
+    elif style == "concrete":
+        # 灰色の 2 段階で、コンクリートの粒の模様にする。
+        _link_noise_ramp(mat, bsdf, "City_concrete", color, 40.0, 4.0, 0.9, 1.08)
+    elif style == "speckle":
+        # 屋根は基本色の濃淡で、細かい斑点の模様にする。
+        _link_noise_ramp(mat, bsdf, "City_speckle", color, 60.0, 6.0, 0.8, 1.1)
+
+
+# {
+#   "責務": "レンガの模様（基本色とモルタル色）を Base Color につなぐ",
+#   "処理": ["Brick Texture のノードを用意する", "Color1 に基本色、Color2 に暗いモルタル色を入れる", "Color の出力を Base Color につなぐ"],
+#   "引数": {"mat": "材料", "bsdf": "Principled BSDF のノード", "color": "基本色 (r, g, b)"},
+#   "戻り値": {"なし": "戻り値は無い"},
+#   "フィールド": null,
+#   "副作用": "材料のノード木にレンガのノードを追加（既にあれば再利用）し、リンクを張る",
+#   "エラー": {},
+#   "補足": ["Color2 は仕様どおりモルタル色の意味で使う（Blender の Mortar 入力は使わない）"]
+# }
+def _link_brick(mat, bsdf, color):
+    nodes = mat.node_tree.nodes
+    brick = _node(nodes, "City_brick", "ShaderNodeTexBrick", (-500, 300))
+    brick.inputs["Color1"].default_value = _shade(color, 1.0)
+    # モルタルは基本色より暗くする。
+    brick.inputs["Color2"].default_value = _shade(color, 0.7)
+    mat.node_tree.links.new(brick.outputs["Color"], bsdf.inputs["Base Color"])
+
+
+# {
+#   "責務": "ノイズの模様を 2 段階の色に変えて、Base Color につなぐ",
+#   "処理": ["Noise Texture を用意し、Scale と Detail を入れる", "Color Ramp を用意し、暗い色と明るい色を入れる", "ノイズの Fac を Color Ramp に、Color Ramp の出力を Base Color につなぐ"],
+#   "引数": {
+#     "mat": "材料",
+#     "bsdf": "Principled BSDF のノード",
+#     "prefix": "ノードの名前の接頭辞（重ならないように分ける）",
+#     "color": "基本色 (r, g, b)",
+#     "scale": "ノイズの大きさ",
+#     "detail": "ノイズの細かさ",
+#     "dark": "暗い側の倍率",
+#     "light": "明るい側の倍率"
+#   },
+#   "戻り値": {"なし": "戻り値は無い"},
+#   "フィールド": null,
+#   "副作用": "材料のノード木にノードを追加（既にあれば再利用）し、リンクを張る",
+#   "エラー": {},
+#   "補足": ["座標は Blender の既定の生成座標を使う（Mapping は置かない）"]
+# }
+def _link_noise_ramp(mat, bsdf, prefix, color, scale, detail, dark, light):
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    noise = _node(nodes, prefix + "_noise", "ShaderNodeTexNoise", (-700, 0))
+    noise.inputs["Scale"].default_value = scale
+    noise.inputs["Detail"].default_value = detail
+    ramp = _node(nodes, prefix + "_ramp", "ShaderNodeValToRGB", (-400, 0))
+    # 色の帯の両端を、基本色の暗い版と明るい版にする。
+    ramp.color_ramp.elements[0].color = _shade(color, dark)
+    ramp.color_ramp.elements[1].color = _shade(color, light)
+    links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+    links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+
+
+# {
+#   "責務": "窓の材料をガラスの質感にする（光沢を強く、透明にはしない）",
+#   "処理": ["基本色を入れる", "粗さを 0.05 にする", "金属性を 0 にする", "透過を 0 にする", "Specular IOR Level を 0.8 にする"],
+#   "引数": {"bsdf": "Principled BSDF のノード", "color": "基本色 (r, g, b)"},
+#   "戻り値": {"なし": "戻り値は無い"},
+#   "フィールド": null,
+#   "副作用": "bsdf の入力値を変える",
+#   "エラー": {},
+#   "補足": ["Transmission ノードは使わない。透過の重みは 0 のまま"]
+# }
+def _set_glass(bsdf, color):
+    bsdf.inputs["Base Color"].default_value = _shade(color, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.05
+    bsdf.inputs["Metallic"].default_value = 0.0
+    bsdf.inputs["Transmission Weight"].default_value = 0.0
+    bsdf.inputs["Specular IOR Level"].default_value = 0.8
 
 
 # {

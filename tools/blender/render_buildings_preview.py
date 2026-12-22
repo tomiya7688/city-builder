@@ -50,26 +50,94 @@ def _place_all():
             obj.location.x += index * SPACING
 
 
-def _place_ground():
-    """
-    {
-      "責務": "建物の下に、地面の板を敷く",
-      "処理": "大きな平面を作り、舗装の灰色（道路）に近い色の材料を付ける",
-      "引数": null,
-      "戻り値": "なし",
-      "フィールド": null,
-      "副作用": "場面に平面を 1 つ追加する",
-      "エラー": "なし",
-      "補足": "地面は見た目の確認用の単純な平面。ゲームの地面の素材は別に作る"
-    }
-    """
-    # 建物の並びより広い平面を、原点の下に置く。
-    bpy.ops.mesh.primitive_plane_add(size=240.0, location=(SPACING * 2.0, 0.0, 0.0))
-    ground = bpy.context.active_object
-    material = bpy.data.materials.new(name="地面")
+# {
+#   "責務": "地面の材料を作る（ノイズで色にむらを付けた Principled BSDF）",
+#   "処理": ["新しい材料を作り、表面の粗さを設定する", "ノイズの模様をカラーランプに通し、ベースカラーへつなぐ"],
+#   "引数": {"name": "材料の名前", "dark_color": "むらの暗い側の色（RGBA）", "light_color": "むらの明るい側の色（RGBA）", "roughness": "表面の粗さ（0 から 1）", "noise_scale": "ノイズの細かさ（大きいほど細かい模様）"},
+#   "戻り値": "作った材料",
+#   "フィールド": null,
+#   "副作用": "bpy.data に材料を 1 つ追加する",
+#   "エラー": "なし",
+#   "補足": ["ノイズは乱数を使わないので、同じ引数なら毎回同じ模様になる"]
+# }
+def _make_surface_material(name, dark_color, light_color, roughness, noise_scale):
+    # 材料を作り、ノードを使う設定にする。
+    material = bpy.data.materials.new(name=name)
     material.use_nodes = True
-    material.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.42, 0.42, 0.40, 1.0)
-    ground.data.materials.append(material)
+    tree = material.node_tree
+    bsdf = tree.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = roughness
+    # ノイズの模様を作り、暗い色と明るい色の間に割り当ててベースカラーへつなぐ。
+    noise = tree.nodes.new(type="ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = noise_scale
+    ramp = tree.nodes.new(type="ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].color = dark_color
+    ramp.color_ramp.elements[1].color = light_color
+    tree.links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+    tree.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+    return material
+
+
+# {
+#   "責務": "地面の上に置く、四角い薄い板を 1 つ作って場面につなぐ",
+#   "処理": ["四隅の頂点で面を 1 つ持つメッシュを作る", "中心と高さに置き、材料を付けて場面の集まりに入れる"],
+#   "引数": {"name": "オブジェクトの名前", "center": "板の中心の (x, y)", "length": "x 方向の長さ（メートル）", "width": "y 方向の幅（メートル）", "z": "置く高さ（メートル）", "material": "付ける材料"},
+#   "戻り値": "作った板のオブジェクト",
+#   "フィールド": null,
+#   "副作用": "bpy.data にメッシュとオブジェクトを追加し、場面の集まりにリンクする",
+#   "エラー": "なし",
+#   "補足": ["頂点は上から見て反時計回りにして、面が上を向くようにする"]
+# }
+def _make_strip(name, center, length, width, z, material):
+    center_x, center_y = center
+    half_length = length / 2.0
+    half_width = width / 2.0
+    # 四隅の頂点（高さ 0）で、面を 1 つだけ持つメッシュを作る。
+    mesh = bpy.data.meshes.new(name + "_mesh")
+    verts = [
+        (-half_length, -half_width, 0.0),
+        (half_length, -half_width, 0.0),
+        (half_length, half_width, 0.0),
+        (-half_length, half_width, 0.0),
+    ]
+    mesh.from_pydata(verts, [], [(0, 1, 2, 3)])
+    mesh.update()
+    mesh.materials.append(material)
+    # 中心と高さを決めて、場面の集まりに入れる。
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = (center_x, center_y, z)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+# {
+#   "責務": "建物の下に、芝生・大通り（道路）・歩道の板を重ねて敷く",
+#   "処理": ["芝生・道路・歩道の材料を作る", "芝生を一番下に、道路と歩道を少し高く置く（z 方向の重なりで前後を決める）"],
+#   "引数": null,
+#   "戻り値": "なし",
+#   "フィールド": null,
+#   "副作用": "場面に ground_grass・ground_road・ground_sidewalk_north・ground_sidewalk_south の 4 つを追加する",
+#   "エラー": "なし",
+#   "補足": ["道路は y = -14 から 14 の帯で x 方向に伸びる大通り", "歩道は道路の両側に幅 4 m で置く", "見た目の確認用の簡単な地面。ゲームの地面の素材は別に作る"]
+# }
+def _place_ground():
+    # 地面全体の一辺の長さと、中心の位置。
+    ground_size = 240.0
+    center_x = SPACING * 2.0
+    # 道路の幅（y = -14 から 14）と、歩道の幅。
+    road_half_width = 14.0
+    sidewalk_width = 4.0
+    # 材料は芝生・道路・歩道の 3 種類。
+    grass_material = _make_surface_material("芝生", (0.20, 0.27, 0.10, 1.0), (0.36, 0.40, 0.16, 1.0), 0.9, 6.0)
+    road_material = _make_surface_material("道路", (0.07, 0.07, 0.08, 1.0), (0.11, 0.11, 0.12, 1.0), 0.85, 40.0)
+    sidewalk_material = _make_surface_material("歩道", (0.50, 0.49, 0.45, 1.0), (0.60, 0.59, 0.55, 1.0), 0.9, 20.0)
+    # 一番下の芝生、その上の道路、さらに上の歩道の順に置く。
+    _make_strip("ground_grass", (center_x, 0.0), ground_size, ground_size, 0.0, grass_material)
+    _make_strip("ground_road", (center_x, 0.0), ground_size, road_half_width * 2.0, 0.02, road_material)
+    # 歩道は道路の両側に、道路の端から外へ置く。
+    sidewalk_y = road_half_width + sidewalk_width / 2.0
+    _make_strip("ground_sidewalk_north", (center_x, sidewalk_y), ground_size, sidewalk_width, 0.03, sidewalk_material)
+    _make_strip("ground_sidewalk_south", (center_x, -sidewalk_y), ground_size, sidewalk_width, 0.03, sidewalk_material)
 
 
 def _camera_and_light(center_x):
