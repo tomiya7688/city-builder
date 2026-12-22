@@ -140,21 +140,19 @@ def _place_ground():
     _make_strip("ground_sidewalk_south", (center_x, -sidewalk_y), ground_size, sidewalk_width, 0.03, sidewalk_material)
 
 
+# {
+#   "責務": "斜めから全体を見るカメラと、光を置く",
+#   "処理": ["並びの中央の真正面・斜め手前にカメラを置き、中央を見るように向ける", "太陽光と空の光を置く"],
+#   "引数": {"center_x": "並びの中央の x 座標"},
+#   "戻り値": null,
+#   "フィールド": null,
+#   "副作用": "場面にカメラ・注視点・太陽光を追加し、そのカメラを使用カメラにする",
+#   "エラー": "なし",
+#   "補足": ["カメラは中央の真上ではなく手前斜めから見下ろす（見下ろし角はおよそ 32 度）", "以前の距離（約 133 m）では端の建物が枠外に出たため、距離を約 2 倍（約 258 m）に広げ、画角内に 5 棟すべてが入るようにした", "x は中央に合わせ、左右の端が同じ余白になるようにする"]
+# }
 def _camera_and_light(center_x):
-    """
-    {
-      "責務": "斜めから全体を見るカメラと、光を置く",
-      "処理": "並びの中央を見る透視投影カメラと、太陽光と空の光を置く",
-      "引数": {"center_x": "並びの中央の x 座標"},
-      "戻り値": "なし",
-      "フィールド": null,
-      "副作用": "場面にカメラと光を追加する",
-      "エラー": "なし",
-      "補足": "見下ろす角度は 35 度、横からの角度は 45 度"
-    }
-    """
-    # 斜めの位置から、並び全体が入る距離に置く。
-    bpy.ops.object.camera_add(location=(center_x - 40.0, -110.0, 70.0))
+    # 中央の真正面寄りの斜め手前に、並び全体が入る距離でカメラを置く。
+    bpy.ops.object.camera_add(location=(center_x, -220.0, 140.0))
     camera = bpy.context.active_object
     target = bpy.data.objects.new("注視点", None)
     bpy.context.collection.objects.link(target)

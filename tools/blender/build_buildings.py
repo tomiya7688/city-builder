@@ -200,8 +200,8 @@ def _link_texture(mat, bsdf, style, color):
     if style == "brick":
         _link_brick(mat, bsdf, color)
     elif style == "concrete":
-        # 灰色の 2 段階で、コンクリートの粒の模様にする。
-        _link_noise_ramp(mat, bsdf, "City_concrete", color, 40.0, 4.0, 0.9, 1.08)
+        # 基本色の 0.8 倍と 1.15 倍の 2 段階で、コンクリートの粒の模様にする（遠景でも見えるよう差を強くする）。
+        _link_noise_ramp(mat, bsdf, "City_concrete", color, 40.0, 4.0, 0.8, 1.15)
     elif style == "speckle":
         # 屋根は基本色の濃淡で、細かい斑点の模様にする。
         _link_noise_ramp(mat, bsdf, "City_speckle", color, 60.0, 6.0, 0.8, 1.1)
@@ -209,21 +209,33 @@ def _link_texture(mat, bsdf, style, color):
 
 # {
 #   "責務": "レンガの模様（基本色とモルタル色）を Base Color につなぐ",
-#   "処理": ["Brick Texture のノードを用意する", "Color1 に基本色、Color2 に暗いモルタル色を入れる", "Color の出力を Base Color につなぐ"],
+#   "処理": ["Brick Texture のノードを用意し、Scale を 7 にする", "Color1 に基本色、Color2 に基本色の 0.45 倍のモルタル色を入れる", "Fac を Bump の Height につなぎ、Strength を 0.3 にする", "Color を Base Color、Bump の Normal を Normal につなぐ"],
 #   "引数": {"mat": "材料", "bsdf": "Principled BSDF のノード", "color": "基本色 (r, g, b)"},
 #   "戻り値": {"なし": "戻り値は無い"},
 #   "フィールド": null,
-#   "副作用": "材料のノード木にレンガのノードを追加（既にあれば再利用）し、リンクを張る",
+#   "副作用": "材料のノード木にレンガとBumpのノードを追加（既にあれば再利用）し、リンクを張り直す",
 #   "エラー": {},
-#   "補足": ["Color2 は仕様どおりモルタル色の意味で使う（Blender の Mortar 入力は使わない）"]
+#   "補足": ["Color2 は仕様どおりモルタル色の意味で使う（Blender の Mortar 入力は使わない）", "遠くから見てもレンガの目地が見えるよう、模様を大きくし、目地の暗さを強くする"]
 # }
 def _link_brick(mat, bsdf, color):
     nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    # レンガの模様。遠景でも目地が見えるよう、Scale を大きくする。
     brick = _node(nodes, "City_brick", "ShaderNodeTexBrick", (-500, 300))
+    brick.inputs["Scale"].default_value = 7.0
     brick.inputs["Color1"].default_value = _shade(color, 1.0)
-    # モルタルは基本色より暗くする。
-    brick.inputs["Color2"].default_value = _shade(color, 0.7)
-    mat.node_tree.links.new(brick.outputs["Color"], bsdf.inputs["Base Color"])
+    # モルタルは基本色の 0.45 倍にして、レンガとの差を強くする。
+    brick.inputs["Color2"].default_value = _shade(color, 0.45)
+    # 目地の凹凸を Bump で作る（再実行で同じリンクが重ならないよう、先に外す）。
+    bump = _node(nodes, "City_brick_bump", "ShaderNodeBump", (-250, 100))
+    bump.inputs["Strength"].default_value = 0.3
+    for link in list(bump.inputs["Height"].links):
+        links.remove(link)
+    for link in list(bsdf.inputs["Normal"].links):
+        links.remove(link)
+    links.new(brick.outputs["Fac"], bump.inputs["Height"])
+    links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    links.new(brick.outputs["Color"], bsdf.inputs["Base Color"])
 
 
 # {
