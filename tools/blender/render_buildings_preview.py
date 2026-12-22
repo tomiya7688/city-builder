@@ -111,18 +111,12 @@ def _make_strip(name, center, length, width, z, material):
 
 
 # {
-#   "責務": "建物の下に、芝生・大通り（道路）・歩道の板を重ねて敷く",
-#   "処理": ["芝生・道路・歩道の材料を作る", "芝生を一番下に、道路と歩道を少し高く置く（z 方向の重なりで前後を決める）"],
-#   "引数": null,
-#   "戻り値": "なし",
-#   "フィールド": null,
-#   "副作用": "場面に ground_grass・ground_road・ground_sidewalk_north・ground_sidewalk_south の 4 つを追加する",
-#   "エラー": "なし",
-#   "補足": ["道路は y = -14 から 14 の帯で x 方向に伸びる大通り", "歩道は道路の両側に幅 4 m で置く", "見た目の確認用の簡単な地面。ゲームの地面の素材は別に作る"]
+#   "責務": "建物の下に、芝生・大通り（道路）・歩道の板を重ねて敷く", "処理": ["芝生・道路・歩道の材料を作る", "芝生は一辺 150 m の板にし、道路と歩道は長さ 240 m のまま、芝生の上に重ねて高く置く（z 方向の重なりで前後を決める）"], "引数": null, "戻り値": null, "フィールド": null, "副作用": "場面に ground_grass・ground_road・ground_sidewalk_north・ground_sidewalk_south の 4 つを追加する", "エラー": {}, "補足": ["道路は y = -14 から 14 の帯で x 方向に伸びる大通り", "歩道は道路の両側に幅 4 m で置く", "芝生を 150 m に縮めたので、画面の大部分を芝生が占めないようにした", "見た目の確認用の簡単な地面。ゲームの地面の素材は別に作る"]
 # }
 def _place_ground():
-    # 地面全体の一辺の長さと、中心の位置。
-    ground_size = 240.0
+    # 芝生の一辺の長さ（150 m）と、道路・歩道の長さ（240 m のまま）。
+    grass_size = 150.0
+    strip_length = 240.0
     center_x = SPACING * 2.0
     # 道路の幅（y = -14 から 14）と、歩道の幅。
     road_half_width = 14.0
@@ -132,27 +126,20 @@ def _place_ground():
     road_material = _make_surface_material("道路", (0.07, 0.07, 0.08, 1.0), (0.11, 0.11, 0.12, 1.0), 0.85, 40.0)
     sidewalk_material = _make_surface_material("歩道", (0.50, 0.49, 0.45, 1.0), (0.60, 0.59, 0.55, 1.0), 0.9, 20.0)
     # 一番下の芝生、その上の道路、さらに上の歩道の順に置く。
-    _make_strip("ground_grass", (center_x, 0.0), ground_size, ground_size, 0.0, grass_material)
-    _make_strip("ground_road", (center_x, 0.0), ground_size, road_half_width * 2.0, 0.02, road_material)
+    _make_strip("ground_grass", (center_x, 0.0), grass_size, grass_size, 0.0, grass_material)
+    _make_strip("ground_road", (center_x, 0.0), strip_length, road_half_width * 2.0, 0.02, road_material)
     # 歩道は道路の両側に、道路の端から外へ置く。
     sidewalk_y = road_half_width + sidewalk_width / 2.0
-    _make_strip("ground_sidewalk_north", (center_x, sidewalk_y), ground_size, sidewalk_width, 0.03, sidewalk_material)
-    _make_strip("ground_sidewalk_south", (center_x, -sidewalk_y), ground_size, sidewalk_width, 0.03, sidewalk_material)
+    _make_strip("ground_sidewalk_north", (center_x, sidewalk_y), strip_length, sidewalk_width, 0.03, sidewalk_material)
+    _make_strip("ground_sidewalk_south", (center_x, -sidewalk_y), strip_length, sidewalk_width, 0.03, sidewalk_material)
 
 
 # {
-#   "責務": "斜めから全体を見るカメラと、光を置く",
-#   "処理": ["並びの中央の真正面・斜め手前にカメラを置き、中央を見るように向ける", "太陽光と空の光を置く"],
-#   "引数": {"center_x": "並びの中央の x 座標"},
-#   "戻り値": null,
-#   "フィールド": null,
-#   "副作用": "場面にカメラ・注視点・太陽光を追加し、そのカメラを使用カメラにする",
-#   "エラー": "なし",
-#   "補足": ["カメラは中央の真上ではなく手前斜めから見下ろす（見下ろし角はおよそ 32 度）", "以前の距離（約 133 m）では端の建物が枠外に出たため、距離を約 2 倍（約 258 m）に広げ、画角内に 5 棟すべてが入るようにした", "x は中央に合わせ、左右の端が同じ余白になるようにする"]
+#   "責務": "斜めから全体を見るカメラと、光を置く", "処理": ["並びの中央の真正面・斜め手前（(center_x, -150, 95)）にカメラを置き、中央を見るように向ける", "太陽光と空の光を置く"], "引数": {"center_x": "並びの中央の x 座標"}, "戻り値": null, "フィールド": null, "副作用": "場面にカメラ・注視点・太陽光を追加し、そのカメラを使用カメラにする", "エラー": {}, "補足": ["カメラは中央の真上ではなく手前斜めから見下ろす（見下ろし角はおよそ 31 度）", "以前の位置 (center_x, -220, 140) から距離を約 0.65 倍に寄せ、5 棟が画面の幅のおよそ 70% を占めるようにした（注視点までの距離は約 175 m）", "x は中央に合わせ、左右の端が同じ余白になるようにする"]
 # }
 def _camera_and_light(center_x):
-    # 中央の真正面寄りの斜め手前に、並び全体が入る距離でカメラを置く。
-    bpy.ops.object.camera_add(location=(center_x, -220.0, 140.0))
+    # 中央の真正面寄りの斜め手前に、建物が画面の大部分に入る距離でカメラを置く。
+    bpy.ops.object.camera_add(location=(center_x, -150.0, 95.0))
     camera = bpy.context.active_object
     target = bpy.data.objects.new("注視点", None)
     bpy.context.collection.objects.link(target)
