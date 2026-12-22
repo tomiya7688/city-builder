@@ -139,7 +139,7 @@ def _place_ground():
 # }
 def _camera_and_light(center_x):
     # 中央の真正面寄りの斜め手前に、建物が画面の大部分に入る距離でカメラを置く。
-    bpy.ops.object.camera_add(location=(center_x, -185.0, 115.0))
+    bpy.ops.object.camera_add(location=(center_x, -200.0, 125.0))
     camera = bpy.context.active_object
     target = bpy.data.objects.new("注視点", None)
     bpy.context.collection.objects.link(target)
