@@ -12,6 +12,9 @@ PROTRUDE = 0.12
 EMBED = 0.02
 # 窓枠が窓の四方から外へ広がる量（メートル）。枠の縁の幅になる。
 FRAME_MARGIN = 0.1
+# 窓台（窓の下の薄い板）の高さと、壁から外へ出す量（メートル）。
+SILL_H = 0.06
+SILL_OUT = 0.2
 # 壁の上端の出っ張り（コーニス）の高さと、壁から外へ出す量（メートル）。
 CORNICE_H = 0.12
 CORNICE_OUT = 0.15
@@ -426,7 +429,7 @@ def _face_box(name, face, W, D, u0, u1, z0, z1, mat, protrude=PROTRUDE):
 
 # {
 #   "責務": "ある面に窓の格子を手続きで並べ、窓の板を out に追加する",
-#   "処理": ["面の長さを cols で等分する", "各列の中心に窓の板を作る", "zs の各段に同じ窓を並べる", "skip が真の窓は作らない"],
+#   "処理": ["面の長さを cols で等分する", "各列の中心に窓の板を作る", "窓の真下に窓台の薄い板を作る（sill が有る時）", "zs の各段に同じ窓を並べる", "skip が真の窓は作らない"],
 #   "引数": {
 #     "out": "作った物体を追加するリスト",
 #     "name": "物体名の接頭辞",
@@ -439,15 +442,16 @@ def _face_box(name, face, W, D, u0, u1, z0, z1, mat, protrude=PROTRUDE):
 #     "win_w": "窓の幅",
 #     "win_h": "窓の高さ",
 #     "skip": "(列の番号, 窓の中心の高さ) を受け、真なら作らない関数。無ければ None",
-#     "frame": "窓枠の材料。無ければ None（枠を作らない）。枠は窓より一回り大きく、窓より浅く出す"
+#     "frame": "窓枠の材料。無ければ None（枠を作らない）。枠は窓より一回り大きく、窓より浅く出す",
+#     "sill": "窓台の材料。無ければ None（窓台を作らない）。窓台は窓の真下に、窓より深く出す"
 #   },
 #   "戻り値": {"out": "窓の物体を追加したリスト（同じオブジェクト）"},
 #   "フィールド": null,
 #   "副作用": "out に窓の物体（と枠の物体）を追加し、bpy.data に物体を追加する",
 #   "エラー": {},
-#   "補足": ["前後の面は X 方向、左右の面は Y 方向に列を並べる", "窓の数は cols × len(zs) 以下", "枠は窓の四方に FRAME_MARGIN だけ広く、半分の出っ張りにして、窓の周りに縁だけ見せる"]
+#   "補足": ["前後の面は X 方向、左右の面は Y 方向に列を並べる", "窓の数は cols × len(zs) 以下", "枠は窓の四方に FRAME_MARGIN だけ広く、半分の出っ張りにして、窓の周りに縁だけ見せる", "窓台は窓と同じ幅で、窓の下端から SILL_H だけ下に SILL_OUT 出す。窓と枠の数だけ物体が増える"]
 # }
-def _facade_windows(out, name, mat, face, W, D, zs, cols, win_w, win_h, skip=None, frame=None):
+def _facade_windows(out, name, mat, face, W, D, zs, cols, win_w, win_h, skip=None, frame=None, sill=None):
     length = W if face in ("front", "back") else D
     for i in range(cols):
         # 列の中心（面の中央を基準にした位置）。
@@ -468,18 +472,24 @@ def _facade_windows(out, name, mat, face, W, D, zs, cols, win_w, win_h, skip=Non
                 key, face, W, D,
                 uc - win_w / 2, uc + win_w / 2,
                 z - win_h / 2, z + win_h / 2, mat))
+            # 窓台があれば、窓の真下に薄く出した板を作る（窓の下端に接する）。
+            if sill is not None:
+                out.append(_face_box(
+                    key + "_sill", face, W, D,
+                    uc - win_w / 2, uc + win_w / 2,
+                    z - win_h / 2 - SILL_H, z - win_h / 2, sill, protrude=SILL_OUT))
     return out
 
 
 # {
 #   "責務": "2 階建ての住宅を作る（外壁・窓の格子・切妻の屋根・玄関の扉）",
-#   "処理": ["基礎と外壁の箱を作る", "前後と左右の窓の格子を、窓枠つきで並べる", "玄関の扉を前面の中央に置く", "壁の上端にコーニスの薄い箱を載せる", "切妻の屋根を押し出して載せる"],
+#   "処理": ["基礎と外壁の箱を作る", "前後と左右の窓の格子を、窓枠と窓台つきで並べる", "玄関の扉を前面の中央に置く", "前面の 1 階分の高さに、バルコニーの薄い板を前へ出す", "壁の上端にコーニスの薄い箱を載せる", "切妻の屋根を押し出して載せる"],
 #   "引数": null,
 #   "戻り値": {"objs": "作った物体のリスト"},
 #   "フィールド": null,
 #   "副作用": "bpy.data に材料と物体を追加する",
 #   "エラー": {},
-#   "補足": ["幅 10 m、奥行き 8 m、壁の高さは階数 × 3 m = 6 m", "切妻の棟の高さは壁の上に 2 m", "コーニスは壁の上端から 0.12 m 上、壁から 0.15 m 外へ出す"]
+#   "補足": ["幅 10 m、奥行き 8 m、壁の高さは階数 × 3 m = 6 m", "切妻の棟の高さは壁の上に 2 m", "コーニスは壁の上端から 0.12 m 上、壁から 0.15 m 外へ出す", "バルコニーは幅が前面の幅から左右 0.4 m 短く、奥行き 1.6 m、厚さ 0.1 m で、床の高さ（3 m）に置く"]
 # }
 def _build_residential():
     kind = "residential"
@@ -495,15 +505,20 @@ def _build_residential():
     zs = [f * FLOOR_H + 1.5 for f in range(floors)]
     win = _material(kind, "window")
     frame = _material(kind, "door")
+    sill = _material(kind, "trim")
     # 玄関の扉の列（前面の中央の列）を 1 階だけ空ける。
     door_col = 1
     _facade_windows(objs, "res_win_front", win, "front", W, D, zs, 3, 1.2, 1.4,
-                    skip=lambda i, z: i == door_col and z < FLOOR_H, frame=frame)
-    _facade_windows(objs, "res_win_back", win, "back", W, D, zs, 3, 1.2, 1.4, frame=frame)
-    _facade_windows(objs, "res_win_left", win, "left", W, D, zs, 2, 1.2, 1.4, frame=frame)
-    _facade_windows(objs, "res_win_right", win, "right", W, D, zs, 2, 1.2, 1.4, frame=frame)
+                    skip=lambda i, z: i == door_col and z < FLOOR_H, frame=frame, sill=sill)
+    _facade_windows(objs, "res_win_back", win, "back", W, D, zs, 3, 1.2, 1.4, frame=frame, sill=sill)
+    _facade_windows(objs, "res_win_left", win, "left", W, D, zs, 2, 1.2, 1.4, frame=frame, sill=sill)
+    _facade_windows(objs, "res_win_right", win, "right", W, D, zs, 2, 1.2, 1.4, frame=frame, sill=sill)
     # 玄関の扉（前面の中央、床から 2.1 m）。
     objs.append(_face_box("res_door", "front", W, D, -0.5, 0.5, 0.0, 2.1, _material(kind, "door")))
+    # 前面のバルコニー（1 階分の高さの床の線に、薄い板を前へ出す）。
+    # 幅は前面の幅から左右 0.2 m ずつ引き、奥行きは 1.6 m、厚さは 0.1 m。
+    balcony_inset, balcony_out, balcony_t = 0.2, 1.6, 0.1
+    objs.append(_box_object("res_balcony", (-W / 2 + balcony_inset, -D / 2 - balcony_out, FLOOR_H), (W / 2 - balcony_inset, -D / 2 + EMBED, FLOOR_H + balcony_t), _material(kind, "trim")))
     # 切妻の屋根。奥行き方向の断面を押し出して、棟を X 方向に通す。
     overhang = 0.4
     ridge = h + 2.0
@@ -514,7 +529,7 @@ def _build_residential():
 
 # {
 #   "責務": "1 階の店舗を作る（大きな窓・看板の帯・平屋根）",
-#   "処理": ["基礎と外壁の箱を作る", "前面に看板の帯を載せる", "大きな窓（ショーウィンドウ）を窓枠つきで並べ、中央に入口の扉を置く", "壁の上端にコーニスの薄い箱を載せる", "平屋根の板を載せる"],
+#   "処理": ["基礎と外壁の箱を作る", "前面に看板の帯を載せる", "大きな窓（ショーウィンドウ）を窓枠と窓台つきで並べ、中央に入口の扉を置く", "壁の上端にコーニスの薄い箱を載せる", "平屋根の板を載せる"],
 #   "引数": null,
 #   "戻り値": {"objs": "作った物体のリスト"},
 #   "フィールド": null,
@@ -536,12 +551,13 @@ def _build_commercial():
     # ショーウィンドウ（大きな窓）。前面の中央は入口の扉にするため空ける。
     win = _material(kind, "window")
     frame = _material(kind, "door")
+    sill = _material(kind, "trim")
     zc = 1.4
     _facade_windows(objs, "com_win_front", win, "front", W, D, [zc], 3, 3.0, 2.0,
-                    skip=lambda i, z: i == 1, frame=frame)
-    _facade_windows(objs, "com_win_back", win, "back", W, D, [zc], 3, 3.0, 2.0, frame=frame)
-    _facade_windows(objs, "com_win_left", win, "left", W, D, [zc], 2, 3.0, 2.0, frame=frame)
-    _facade_windows(objs, "com_win_right", win, "right", W, D, [zc], 2, 3.0, 2.0, frame=frame)
+                    skip=lambda i, z: i == 1, frame=frame, sill=sill)
+    _facade_windows(objs, "com_win_back", win, "back", W, D, [zc], 3, 3.0, 2.0, frame=frame, sill=sill)
+    _facade_windows(objs, "com_win_left", win, "left", W, D, [zc], 2, 3.0, 2.0, frame=frame, sill=sill)
+    _facade_windows(objs, "com_win_right", win, "right", W, D, [zc], 2, 3.0, 2.0, frame=frame, sill=sill)
     # 入口の扉（前面の中央、床から 2.2 m）。
     objs.append(_face_box("com_door", "front", W, D, -0.6, 0.6, 0.0, 2.2, _material(kind, "door")))
     # 平屋根の板（壁より少し大きく、薄く載せる）。
@@ -551,7 +567,7 @@ def _build_commercial():
 
 # {
 #   "責務": "工場を作る（のこぎり屋根・高い窓の帯・煙突 1 本）",
-#   "処理": ["基礎と外壁の箱を作る", "高い位置に窓の帯を、窓枠つきで並べる", "のこぎり屋根の断面を押し出して 4 つ並べる", "煙突を後ろ側の角に立てる", "前面に大きな搬入の扉を置く"],
+#   "処理": ["基礎と外壁の箱を作る", "高い位置に窓の帯を、窓枠と窓台つきで並べる", "のこぎり屋根の断面を押し出して 4 つ並べる", "煙突を後ろ側の角に立てる", "前面に大きな搬入の扉を置く"],
 #   "引数": null,
 #   "戻り値": {"objs": "作った物体のリスト"},
 #   "フィールド": null,
@@ -569,11 +585,12 @@ def _build_industrial():
     # 高い窓の帯（壁の上部に横長に並べる）。
     win = _material(kind, "window")
     frame = _material(kind, "door")
+    sill = _material(kind, "trim")
     band = [h - 1.2]
-    _facade_windows(objs, "ind_band_front", win, "front", W, D, band, 10, 1.6, 1.0, frame=frame)
-    _facade_windows(objs, "ind_band_back", win, "back", W, D, band, 10, 1.6, 1.0, frame=frame)
-    _facade_windows(objs, "ind_band_left", win, "left", W, D, band, 6, 2.0, 1.0, frame=frame)
-    _facade_windows(objs, "ind_band_right", win, "right", W, D, band, 6, 2.0, 1.0, frame=frame)
+    _facade_windows(objs, "ind_band_front", win, "front", W, D, band, 10, 1.6, 1.0, frame=frame, sill=sill)
+    _facade_windows(objs, "ind_band_back", win, "back", W, D, band, 10, 1.6, 1.0, frame=frame, sill=sill)
+    _facade_windows(objs, "ind_band_left", win, "left", W, D, band, 6, 2.0, 1.0, frame=frame, sill=sill)
+    _facade_windows(objs, "ind_band_right", win, "right", W, D, band, 6, 2.0, 1.0, frame=frame, sill=sill)
     # 搬入の扉（前面の中央、大きな扉）。
     objs.append(_face_box("ind_door", "front", W, D, -2.0, 2.0, 0.0, 3.6, _material(kind, "door")))
     # のこぎり屋根。各山は、低い側から高い側へ傾いた斜面と、垂直の採光面からなる断面。
@@ -593,13 +610,13 @@ def _build_industrial():
 
 # {
 #   "責務": "6 階建ての事務所（高層）を作る（各階の窓の格子・屋上の設備の箱）",
-#   "処理": ["基礎と外壁の箱を作る", "各階の窓の格子を、窓枠つきで 4 面に並べる", "1 階の中央に入口を置く", "屋上の設備の箱を載せる"],
+#   "処理": ["基礎と外壁の箱を作る", "各階の窓の格子を、窓枠と窓台つきで 4 面に並べる", "1 階の中央に入口を置く", "屋上の設備の箱を載せる", "屋上の中央に、高さ 1.2 m の屋根の段を載せる"],
 #   "引数": null,
 #   "戻り値": {"objs": "作った物体のリスト"},
 #   "フィールド": null,
 #   "副作用": "bpy.data に材料と物体を追加する",
 #   "エラー": {},
-#   "補足": ["幅 24 m、奥行き 16 m、壁の高さは 6 階 = 18 m", "窓は 4 面の合計で 300 個前後で、物体数の上限 500 に収める"]
+#   "補足": ["幅 24 m、奥行き 16 m、壁の高さは 6 階 = 18 m", "窓は 4 面の合計で 300 個前後で、物体数の上限 500 に収める", "屋根の段は設備の箱と重なり、幅と奥行きは屋上の 40%"]
 # }
 def _build_office():
     kind = "office"
@@ -612,28 +629,31 @@ def _build_office():
     zs = [f * FLOOR_H + 1.5 for f in range(floors)]
     win = _material(kind, "window")
     frame = _material(kind, "door")
+    sill = _material(kind, "trim")
     # 1 階の中央の列は、入口のガラス扉にする。
     _facade_windows(objs, "off_win_front", win, "front", W, D, zs, 8, 1.6, 1.8,
-                    skip=lambda i, z: i in (3, 4) and z < FLOOR_H, frame=frame)
-    _facade_windows(objs, "off_win_back", win, "back", W, D, zs, 8, 1.6, 1.8, frame=frame)
-    _facade_windows(objs, "off_win_left", win, "left", W, D, zs, 5, 1.6, 1.8, frame=frame)
-    _facade_windows(objs, "off_win_right", win, "right", W, D, zs, 5, 1.6, 1.8, frame=frame)
+                    skip=lambda i, z: i in (3, 4) and z < FLOOR_H, frame=frame, sill=sill)
+    _facade_windows(objs, "off_win_back", win, "back", W, D, zs, 8, 1.6, 1.8, frame=frame, sill=sill)
+    _facade_windows(objs, "off_win_left", win, "left", W, D, zs, 5, 1.6, 1.8, frame=frame, sill=sill)
+    _facade_windows(objs, "off_win_right", win, "right", W, D, zs, 5, 1.6, 1.8, frame=frame, sill=sill)
     # 入口のガラス扉（前面の中央、1 階）。
     objs.append(_face_box("off_door", "front", W, D, -1.5, 1.5, 0.0, 2.6, _material(kind, "door")))
     # 屋上の設備の箱（中央、屋上から 2 m）。
     objs.append(_box_object("off_equip", (-3.0, -2.0, h), (3.0, 2.0, h + 2.0), _material(kind, "equip")))
+    # 屋根の段（屋上の中央に、幅と奥行きの 40% で、高さ 1.2 m の小さな箱）。
+    objs.append(_box_object("off_roof_step", (-W * 0.2, -D * 0.2, h), (W * 0.2, D * 0.2, h + 1.2), _material(kind, "roof")))
     return objs
 
 
 # {
 #   "責務": "3 階建ての学校を作る（窓の格子・中央の玄関の張り出し・屋上の時計塔）",
-#   "処理": ["基礎と外壁の箱を作る", "壁の上端にコーニスの薄い箱を載せる", "前後と左右の窓の格子を、窓枠つきで並べる", "中央の玄関の張り出しを前へ出す", "玄関の扉と時計盤を付ける", "屋上の中央に時計塔を載せる"],
+#   "処理": ["基礎と外壁の箱を作る", "壁の上端にコーニスの薄い箱を載せる", "前後と左右の窓の格子を、窓枠と窓台つきで並べる", "中央の玄関の張り出しを前へ出す", "玄関の扉と時計盤を付ける", "屋上の中央に、高さ 1.2 m の屋根の段を載せる", "屋上の中央に時計塔を載せる"],
 #   "引数": null,
 #   "戻り値": {"objs": "作った物体のリスト"},
 #   "フィールド": null,
 #   "副作用": "bpy.data に材料と物体を追加する",
 #   "エラー": {},
-#   "補足": ["幅 24 m、奥行き 12 m、壁の高さは 3 階 = 9 m", "時計塔の上端は 12 m"]
+#   "補足": ["幅 24 m、奥行き 12 m、壁の高さは 3 階 = 9 m", "時計塔の上端は 12 m", "屋根の段は時計塔と重なり、幅と奥行きは屋上の 40%"]
 # }
 def _build_school():
     kind = "school"
@@ -652,11 +672,12 @@ def _build_school():
     zs = [f * FLOOR_H + 1.5 for f in range(floors)]
     win = _material(kind, "window")
     frame = _material(kind, "door")
+    sill = _material(kind, "trim")
     _facade_windows(objs, "sch_win_front", win, "front", W, D, zs, 6, 1.6, 1.6,
-                    skip=lambda i, z: i in (2, 3) and z < canopy_h + 0.5, frame=frame)
-    _facade_windows(objs, "sch_win_back", win, "back", W, D, zs, 6, 1.6, 1.6, frame=frame)
-    _facade_windows(objs, "sch_win_left", win, "left", W, D, zs, 3, 1.6, 1.6, frame=frame)
-    _facade_windows(objs, "sch_win_right", win, "right", W, D, zs, 3, 1.6, 1.6, frame=frame)
+                    skip=lambda i, z: i in (2, 3) and z < canopy_h + 0.5, frame=frame, sill=sill)
+    _facade_windows(objs, "sch_win_back", win, "back", W, D, zs, 6, 1.6, 1.6, frame=frame, sill=sill)
+    _facade_windows(objs, "sch_win_left", win, "left", W, D, zs, 3, 1.6, 1.6, frame=frame, sill=sill)
+    _facade_windows(objs, "sch_win_right", win, "right", W, D, zs, 3, 1.6, 1.6, frame=frame, sill=sill)
     # 玄関の扉（張り出しの前面の中央）。
     objs.append(_box_object("sch_door", (-1.0, -D / 2 - canopy_depth - PROTRUDE, 0.0), (1.0, -D / 2 - canopy_depth + EMBED, 2.4), _material(kind, "door")))
     # 屋上の時計塔（中央、屋上から 3 m）と、その前後の時計盤。
@@ -665,6 +686,8 @@ def _build_school():
     clock = _material(kind, "clock")
     objs.append(_box_object("sch_clock_front", (-0.9, -2.0 - PROTRUDE, h + 1.5), (0.9, -2.0 + EMBED, h + 2.4), clock))
     objs.append(_box_object("sch_clock_back", (-0.9, 2.0 - EMBED, h + 1.5), (0.9, 2.0 + PROTRUDE, h + 2.4), clock))
+    # 屋根の段（屋上の中央に、幅と奥行きの 40% で、高さ 1.2 m の小さな箱）。時計塔はその上に立つ。
+    objs.append(_box_object("sch_roof_step", (-W * 0.2, -D * 0.2, h), (W * 0.2, D * 0.2, h + 1.2), _material(kind, "roof")))
     return objs
 
 

@@ -149,26 +149,18 @@ def _camera_and_light(center_x):
     track.track_axis = "TRACK_NEGATIVE_Z"
     track.up_axis = "UP_Y"
     bpy.context.scene.camera = camera
-    # 太陽光（斜め上から）と、空の光を弱く置く。
+    # 太陽光（斜め上から）を強く置く。角度を下げて影を長くし、ふちを締めて影をくっきりさせる。
     bpy.ops.object.light_add(type="SUN", location=(20.0, -30.0, 40.0))
     sun = bpy.context.active_object
-    sun.rotation_euler = (math.radians(50), 0.0, math.radians(30))
-    sun.data.energy = 4.0
+    sun.rotation_euler = (math.radians(40), 0.0, math.radians(30))
+    sun.data.energy = 6.0
+    sun.data.shadow_soft_size = 0.5
 
 
+# {
+#   "責務": "CPU の Cycles で、指定の大きさの PNG に書き出す設定にする", "処理": ["描画の機械を CPU にし、サンプル数と大きさを決める", "空の色を薄い青にし、背景の強さを 0.6 にする（Background ノードの Strength がある時だけ）"], "引数": {"output_path": "書き出す PNG のパス"}, "戻り値": null, "フィールド": null, "副作用": "場面の描画設定と世界（空）の設定を変える", "エラー": {}, "補足": ["空の色は背景に使う。透明にしない（建物の見た目を確かめるため）", "空が強すぎて場面が平らに見えるのを防ぐため、背景の強さを下げる"]
+# }
 def _configure_render(output_path):
-    """
-    {
-      "責務": "CPU の Cycles で、指定の大きさの PNG に書き出す設定にする",
-      "処理": "描画の機械を CPU にし、サンプル数と大きさを決め、空の色を薄い青にする",
-      "引数": {"output_path": "書き出す PNG のパス"},
-      "戻り値": "なし",
-      "フィールド": null,
-      "副作用": "場面の描画設定を変える",
-      "エラー": "なし",
-      "補足": "空の色は背景に使う。透明にしない（建物の見た目を確かめるため）"
-    }
-    """
     # 描画は CPU の Cycles にし、画質は見た目を確かめられる程度にする。
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
@@ -183,6 +175,9 @@ def _configure_render(output_path):
     world.use_nodes = True
     background = world.node_tree.nodes.get("Background")
     background.inputs["Color"].default_value = (0.55, 0.7, 0.9, 1.0)
+    # Background ノードに Strength 入力がある時だけ、空の強さを 0.6 にする。
+    if background is not None and "Strength" in background.inputs:
+        background.inputs["Strength"].default_value = 0.6
     scene.world = world
 
 
