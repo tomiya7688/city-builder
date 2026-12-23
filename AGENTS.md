@@ -22,6 +22,9 @@ City Builder にコードや設計文書を追加・編集する際は、この�
 - [機能ごとの実装仕様（Issue #13〜#60）](https://github.com/tomiya7688/city-builder/issues)
 - [コーディング規約の正本](docs/CODING_RULES.md)
 - [UPD Design の必須境界](https://github.com/tomiya7688/upd-design/blob/main/docs/developers/boundaries.md)
+- [tools/blender](tools/blender/README.md) — 建物モデルを Blender（bpy）で作り `.g3dj` に書き出すツール群
+- [tools/gui](tools/gui/README.md) — 仮想ディスプレイで画面を撮って検査するツールの一覧
+- [windows-uia](windows-uia/README.md) — 窓を Windows UIA に公開するプロバイダと確認用プローブ
 
 ## 絶対に守る規約
 
