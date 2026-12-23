@@ -28,3 +28,7 @@ jobs:
         run: python3 -m unittest tools/gui/design_judge/test_judge.py -v
       - name: 作業単位の検査の試験
         run: python3 -m unittest discover -s tools/tests -v
+      - name: 遊び・画面判定の試験を全件走らせる
+        run: |
+          python3 -m unittest discover -s tools/gameplay -p "test_*.py" -v
+          python3 -m unittest discover -s tools/gui/design_judge -p "test_*.py" -v
