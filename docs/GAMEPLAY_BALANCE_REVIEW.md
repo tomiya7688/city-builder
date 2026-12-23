@@ -95,6 +95,23 @@ python3 tools/gameplay/design_score.py --input tools/gameplay/examples/sample_pl
 
 **注意（この点数は遊びの良さを表していません）。** 記録では、住宅は 2 棟のまま増えず、住民は 4 期目から 8 人で止まり、資金だけが 30 期で 5650 まで増えます。つまり建設が止まった遊びです。今の採点は「止まったこと」を減点せず、総合 90 点になります。「建設の増え方」（直近 6 期で建物が一度も増えなければ 40 点）は、この点数を出した後に採点へ加えました。上の表の点は、加える前に出した値です。
 
+### 住宅の定員ごとの実測（住民と空室）
+
+住宅の定員（`city.housing.capacity`）を 4 と 6 にした二通りで、同じ開始手順から 30 期進めた記録の一部です。開始手順は、道路を一本引き、住宅二棟と商業一棟を建てるものです。住宅の定員だけを変えます。試験は `PlaythroughRecordTest` の `playthroughRecordsResidentsAndVacanciesForCapacities4And6` です。
+
+| 期 | 定員 4: 住民 | 定員 4: 空室 | 定員 6: 住民 | 定員 6: 空室 |
+| --- | --- | --- | --- | --- |
+| 1 | 2 | 6 | 2 | 10 |
+| 2 | 4 | 4 | 4 | 8 |
+| 3 | 6 | 2 | 6 | 6 |
+| 4 | 8 | 0 | 8 | 4 |
+| 10 | 8 | 0 | 10 | 2 |
+| 30 | 8 | 0 | 10 | 2 |
+
+- 定員 4 の行は、既存の記録（`tools/gameplay/out/playthrough.json`、`PlaythroughRecordTest` の 30 期の記録）の値です。同じ開始手順と同じ期間です。
+- 定員 6 の行は、`PlaythroughRecordTest` の新しい試験（`playthroughRecordsResidentsAndVacanciesForCapacities4And6`）で書き出した `tools/gameplay/out/playthrough_capacity6.json` の値です。定員 6 では住民が 10 で頭打ちになり、空室は 2 で残ります。
+- 定員 4 では、住宅二棟の定員の合計（8）に 4 期目で届き、その後は住民が 8 人で止まります。建設は増えません。これは、建設の増え方が無いことを示します。
+
 ### 設定値からの静的な確認
 
 次の数値は、`config/city-builder.balance.example` の値（仮の値）を計算したものです。実測ではありません。

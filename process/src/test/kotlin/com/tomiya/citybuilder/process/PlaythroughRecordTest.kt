@@ -1,5 +1,6 @@
 package com.tomiya.citybuilder.process
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -35,11 +36,11 @@ final class PlaythroughRecordTest {
 
     /*
     {
-      "責務": { "buildOpening": "道路を引き、住宅二棟と商業一棟を建てる（LongRunEconomyTest と同じ開始手順）" },
+      "責務": { "buildOpening": "道路を引き、住宅二棟と商業一棟を建てる（LongRunEconomyTest と同じ開始手順）。住宅の定員は都市の既定の定員に合わせる" },
       "処理": [
         "道路を一本引く",
-        "住宅の区画を二つ置いて用途を決め、建設を始める",
-        "商業の区画を一つ置いて用途を決め、建設を始める"
+        "住宅の区画を二つ置いて用途を決め、建設を始める（定員は city.housingCapacity）",
+        "商業の区画を一つ置いて用途を決め、建設を始める（定員は従来どおり 4）"
       ],
       "引数": { "city": "操作の対象の都市" },
       "副作用": { "city": "道路・区画・用途・建設の操作で都市の状態を変える" }
@@ -47,32 +48,33 @@ final class PlaythroughRecordTest {
     */
     private fun buildOpening(city: CityWorld) {
         assertTrue(city.commands.placeRoad(CellPos(0, 5), CellPos(20, 5)).ok, "道路を引けません")
-        placeAndBuild(city, plot = 1L, rectX = 3, use = ZoneUse.RESIDENTIAL, building = 1L)
-        placeAndBuild(city, plot = 2L, rectX = 6, use = ZoneUse.RESIDENTIAL, building = 2L)
-        placeAndBuild(city, plot = 3L, rectX = 9, use = ZoneUse.COMMERCIAL, building = 3L)
+        placeAndBuild(city, plot = 1L, rectX = 3, use = ZoneUse.RESIDENTIAL, building = 1L, capacity = city.housingCapacity)
+        placeAndBuild(city, plot = 2L, rectX = 6, use = ZoneUse.RESIDENTIAL, building = 2L, capacity = city.housingCapacity)
+        placeAndBuild(city, plot = 3L, rectX = 9, use = ZoneUse.COMMERCIAL, building = 3L, capacity = 4)
     }
 
     /*
     {
       "責務": { "placeAndBuild": "道路に接する敷地を一つ置き、用途を決めて建設を始め、その結果が成功であることを確かめる" },
-      "処理": ["敷地を置く（幅 2、高さ 2、道路の一段下）", "用途を決める", "建設を始める（期間 5000 ミリ秒、容量 4）"],
+      "処理": ["敷地を置く（幅 2、高さ 2、道路の一段下）", "用途を決める", "建設を始める（期間 5000 ミリ秒、容量は引数の capacity）"],
       "引数": {
         "city": "操作の対象の都市",
         "plot": "敷地の番号",
         "rectX": "敷地の左上の横の位置",
         "use": "用途",
-        "building": "建物の番号"
+        "building": "建物の番号",
+        "capacity": "建物の定員（住宅は都市の既定の定員、それ以外は 4）"
       },
       "副作用": { "city": "敷地・用途・建物の状態を変える" },
       "エラー": { "AssertionError": "いずれかの操作が拒否された（理由を含める）" }
     }
     */
-    private fun placeAndBuild(city: CityWorld, plot: Long, rectX: Int, use: ZoneUse, building: Long) {
+    private fun placeAndBuild(city: CityWorld, plot: Long, rectX: Int, use: ZoneUse, building: Long, capacity: Int) {
         val placed = city.commands.placePlot(PlotId(plot), PlotRect(CellPos(rectX, 6), 2, 2))
         assertTrue(placed.ok, "区画 $plot を置けません: ${placed.reason}")
         val zoned = city.commands.zonePlot(PlotId(plot), use)
         assertTrue(zoned.ok, "区画 $plot の用途を決められません: ${zoned.reason}")
-        val started = city.commands.startBuilding(BuildingId(building), PlotId(plot), use, 5_000L, 4)
+        val started = city.commands.startBuilding(BuildingId(building), PlotId(plot), use, 5_000L, capacity)
         assertTrue(started.ok, "建物 $building を建てられません: ${started.reason}")
     }
 
@@ -211,5 +213,44 @@ final class PlaythroughRecordTest {
         val residentKeys = Regex("\"residents\":").findAll(written).count()
         assertTrue(treasuryKeys == records.size, "資金のキーが期の数と一致しません: $treasuryKeys / ${records.size}")
         assertTrue(residentKeys == records.size, "住民の数のキーが期の数と一致しません: $residentKeys / ${records.size}")
+    }
+
+    /*
+    {
+      "責務": { "playthroughRecordsResidentsAndVacanciesForCapacities4And6": "住宅の定員を 4 と 6 にした二通りで、同じ期間の数だけ遊びを進め、期ごとの住民と空室を記録する" },
+      "処理": [
+        "例の設定の定員の行（city.housing.capacity=4）を、定員 4 と 6 のそれぞれに置き換えた設定の値を作る",
+        "定員ごとに都市を作り、標準の開始手順を行って 30 期進め、期ごとの状態を記録する",
+        "定員ごとに、都市の定員が設定の値と同じことを確かめる",
+        "定員ごとに、期の数が 30 であること、住民が定員の合計を超えないこと、空室が 0 未満でないことを確かめる",
+        "定員ごとの記録を ../tools/gameplay/out/playthrough_capacity<定員>.json に書き出す（フォルダは無ければ作る）"
+      ],
+      "補足": [
+        "二通りとも同じ期間（一期間の長さ、期の数 30）で進めるため、遊びの時間は同じ",
+        "既定の設定（定員 4）の開始手順と同じ建物の配置で、定員だけを変える"
+      ],
+      "エラー": {
+        "AssertionError": "定員の不一致、期の数が 30 でない、住民が定員の合計を超える、空室が 0 未満のいずれか（定員と期を含める）"
+      }
+    }
+    */
+    @Test
+    fun playthroughRecordsResidentsAndVacanciesForCapacities4And6() {
+        val text = File("../config/city-builder.balance.example").readText(Charsets.UTF_8)
+        for (capacity in listOf(4, 6)) {
+            val balance = CityBalanceReader.parse(text.replace("city.housing.capacity=4", "city.housing.capacity=$capacity"))
+            val city = balance.newWorld(SimulationClock())
+            assertEquals(capacity, city.housingCapacity, "都市の定員が設定の値と一致しません")
+            buildOpening(city)
+            val records = playPeriodsRecorded(city, balance.jobsPerBuilding, balance.fiscalPeriodMs, periods = 30)
+            assertEquals(30, records.size, "定員 $capacity の期の数が 30 ではありません")
+            records.forEachIndexed { index, r ->
+                assertTrue(r.residents <= r.households * capacity, "定員 $capacity の期 ${index + 1} で住民が定員の合計を超えました: ${r.residents} / ${r.households * capacity}")
+                assertTrue(r.vacancies >= 0, "定員 $capacity の期 ${index + 1} で空室が 0 未満です: ${r.vacancies}")
+            }
+            val out = File("../tools/gameplay/out/playthrough_capacity$capacity.json")
+            out.parentFile.mkdirs()
+            out.writeText(toJson(records), Charsets.UTF_8)
+        }
     }
 }
