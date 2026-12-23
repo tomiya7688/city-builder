@@ -15,6 +15,10 @@ FRAME_MARGIN = 0.1
 # 窓台（窓の下の薄い板）の高さと、壁から外へ出す量（メートル）。
 SILL_H = 0.06
 SILL_OUT = 0.2
+# 住宅の窓の庇（窓の上端の薄い板）の厚さ、壁から外へ出す量、窓の幅より左右へ広げる量（メートル）。
+HOOD_T = 0.05
+HOOD_OUT = 0.1
+HOOD_MARGIN = 0.05
 # 壁の上端の出っ張り（コーニス）の高さと、壁から外へ出す量（メートル）。
 CORNICE_H = 0.12
 CORNICE_OUT = 0.15
@@ -486,8 +490,50 @@ def _facade_windows(out, name, mat, face, W, D, zs, cols, win_w, win_h, skip=Non
 
 
 # {
-#   "責務": "2 階建ての住宅を作る（外壁・窓の格子・切妻の屋根・玄関の扉）",
-#   "処理": ["基礎と外壁の箱を作る", "前後と左右の窓の格子を、窓枠と窓台つきで並べる", "玄関の扉を前面の中央に置く", "前面の 1 階分の高さに、バルコニーの薄い板を前へ出す", "壁の上端にコーニスの薄い箱を載せる", "切妻の屋根を押し出して載せる"],
+#   "責務": "ある面の窓の上端に、薄い庇の板を窓 1 つにつき 1 個作る",
+#   "処理": ["窓の幅より左右 HOOD_MARGIN ずつ広い庇を作る", "庇は窓の上端から HOOD_T だけ上に置く", "庇は壁から HOOD_OUT だけ外へ出す", "zs の各段・各列に同じ庇を並べる", "skip が真の窓には庇を作らない"],
+#   "引数": {
+#     "out": "作った物体を追加するリスト",
+#     "name": "物体名の接頭辞（例 res_hood）",
+#     "mat": "庇の材料",
+#     "face": "面（'front' 'back' 'left' 'right'）",
+#     "W": "建物の幅",
+#     "D": "建物の奥行き",
+#     "zs": "各段の窓の中心の高さのリスト",
+#     "cols": "面に並べる列数",
+#     "win_w": "窓の幅",
+#     "win_h": "窓の高さ",
+#     "start": "最初の庇の番号（物体名は {name}_{番号}）",
+#     "skip": "(列の番号, 窓の中心の高さ) を受け、真なら庇を作らない関数。無ければ None"
+#   },
+#   "戻り値": {"next": "次に使う番号（start に作った庇の数を足した値）"},
+#   "フィールド": null,
+#   "副作用": "out に庇の物体を追加し、bpy.data に物体を追加する",
+#   "エラー": {},
+#   "補足": ["庇の幅は窓の幅に HOOD_MARGIN を左右に足した幅", "窓と同じ列の位置と skip の条件を使うので、窓が無い所には庇も無い", "既存の窓台はそのまま残し、庇は窓台に重ねて足さない（窓台と庇は別の位置）"]
+# }
+def _window_hoods(out, name, mat, face, W, D, zs, cols, win_w, win_h, start, skip=None):
+    length = W if face in ("front", "back") else D
+    n = start
+    for i in range(cols):
+        # 列の中心（面の中央を基準にした位置）。
+        uc = -length / 2 + (i + 0.5) * length / cols
+        for z in zs:
+            if skip is not None and skip(i, z):
+                continue
+            # 窓の上端から上へ薄く置く。
+            top = z + win_h / 2
+            out.append(_face_box(
+                "{}_{}".format(name, n), face, W, D,
+                uc - win_w / 2 - HOOD_MARGIN, uc + win_w / 2 + HOOD_MARGIN,
+                top, top + HOOD_T, mat, protrude=HOOD_OUT))
+            n += 1
+    return n
+
+
+# {
+#   "責務": "2 階建ての住宅を作る（外壁・窓の格子・窓の庇・切妻の屋根・玄関の扉）",
+#   "処理": ["基礎と外壁の箱を作る", "前後と左右の窓の格子を、窓枠と窓台つきで並べる", "窓の上端に庇を 1 個ずつ置く（窓台は既存のものを使う）", "玄関の扉を前面の中央に置く", "前面の 1 階分の高さに、バルコニーの薄い板を前へ出す", "壁の上端にコーニスの薄い箱を載せる", "切妻の屋根を押し出して載せる"],
 #   "引数": null,
 #   "戻り値": {"objs": "作った物体のリスト"},
 #   "フィールド": null,
@@ -518,6 +564,14 @@ def _build_residential():
     _facade_windows(objs, "res_win_back", win, "back", W, D, zs, 3, 1.2, 1.4, frame=frame, sill=sill)
     _facade_windows(objs, "res_win_left", win, "left", W, D, zs, 2, 1.2, 1.4, frame=frame, sill=sill)
     _facade_windows(objs, "res_win_right", win, "right", W, D, zs, 2, 1.2, 1.4, frame=frame, sill=sill)
+    # 窓の上端の庇（窓 1 つにつき 1 個）。窓台は既存のものを使い、二重には足さない。
+    hood = _material(kind, "trim")
+    hood_no = 1
+    hood_no = _window_hoods(objs, "res_hood", hood, "front", W, D, zs, 3, 1.2, 1.4, hood_no,
+                            skip=lambda i, z: i == door_col and z < FLOOR_H)
+    hood_no = _window_hoods(objs, "res_hood", hood, "back", W, D, zs, 3, 1.2, 1.4, hood_no)
+    hood_no = _window_hoods(objs, "res_hood", hood, "left", W, D, zs, 2, 1.2, 1.4, hood_no)
+    hood_no = _window_hoods(objs, "res_hood", hood, "right", W, D, zs, 2, 1.2, 1.4, hood_no)
     # 玄関の扉（前面の中央、床から 2.1 m）。
     objs.append(_face_box("res_door", "front", W, D, -0.5, 0.5, 0.0, 2.1, _material(kind, "door")))
     # 前面のバルコニー（1 階分の高さの床の線に、薄い板を前へ出す）。
