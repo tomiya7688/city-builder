@@ -878,7 +878,8 @@ final class CityBuilderApp(
         // 右の統計パネルの幅と余白（ピクセル）、その背景の色
         const val PANEL_WIDTH = 440f
         const val PANEL_PADDING = 12f
-        internal val PANEL_BACKGROUND = Color(0.08f, 0.09f, 0.11f, 1f)
+        // 地面（輝度 約 29）と十分に離れるよう、少し明るい灰青にする（色差の検査で近い組を避けるため）
+        internal val PANEL_BACKGROUND = Color(0.16f, 0.18f, 0.21f, 1f)
         internal val HUD_BAR = Color(0.05f, 0.05f, 0.08f, 0.95f)
     }
 }
