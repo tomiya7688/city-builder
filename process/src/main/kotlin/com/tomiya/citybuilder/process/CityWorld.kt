@@ -117,7 +117,8 @@ final class CityWorld(
             "businessTaxPerBuilding": "事業所一棟あたりの事業税",
             "upkeepPerBuilding": "稼働中の建物一棟あたりの維持費（期間ごと）",
             "buildCost": "建設費",
-            "notificationCapacity": "出来事の記録の上限"
+            "notificationCapacity": "出来事の記録の上限",
+            "housingCapacity": "住宅一棟あたりの既定の住民の定員（省略時は CityBalanceReader.DEFAULT_HOUSING_CAPACITY。設定の値を渡す）"
           },
           "戻り値": { "city": "復元した都市" },
           "エラー": { "IllegalArgumentException": "保存値の整合、在学の枠を超える在学、在庫の重複のいずれか" },
@@ -139,6 +140,7 @@ final class CityWorld(
             buildCost: Long,
             notificationCapacity: Int,
             population: PopulationRules,
+            housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
         ): CityWorld {
             val snapshotter = WorldSnapshotter()
             val parts = snapshotter.restore(snapshot, graph)
@@ -149,7 +151,7 @@ final class CityWorld(
                 parts, education, inventory, employment,
                 recipes, productionSlotUnits, purchaseQuantities, storeSlotUnits,
                 economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding, upkeepPerBuilding,
-                buildCost, notificationCapacity, population,
+                buildCost, notificationCapacity, population, housingCapacity,
             )
         }
 
