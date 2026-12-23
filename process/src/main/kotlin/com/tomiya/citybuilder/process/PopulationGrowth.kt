@@ -58,17 +58,28 @@ final class PopulationGrowth(
 
     /*
     {
-      "責務": { "dismiss": "住民を住宅から退去させ、世帯の登録からも外す" },
-      "処理": ["住宅から退去させる（失敗すれば何も変えない）", "世帯の登録から外し、空になった世帯を消す"],
+      "責務": { "dismiss": "住民を住宅から退去させ、勤務を辞めさせ、世帯の登録からも外す" },
+      "処理": [
+        "住宅から退去させる（失敗すれば何も変えない）",
+        "勤務先の割り当てがあれば外す（勤務の無い住民は何もしない）",
+        "世帯の登録から外し、空になった世帯を消す"
+      ],
       "引数": { "id": "建物ID", "citizen": "住民ID" },
-      "副作用": { "buildings": "住民が外れる", "residence": "退去を記録する", "households": "住民を外し、空の世帯を消す" },
+      "副作用": {
+        "buildings": "住民が外れる",
+        "residence": "退去を記録する",
+        "employment": "勤務先の割り当てを外す",
+        "households": "住民を外し、空の世帯を消す"
+      },
       "エラー": { "IllegalArgumentException": "建物が無い、またはその住民が住んでいない（何も変えない）" },
-      "補足": ["住民が退去する時はこの関数を通す（世帯の登録を残さないため）"]
+      "補足": ["住民が退去する時はこの関数を通す（世帯の登録と勤務先の割り当てを残さないため）"]
     }
     */
     fun dismiss(id: BuildingId, citizen: CitizenId) {
-        // 住宅から退去させてから世帯を外す（退去で失敗すれば世帯も変わらない）
+        // 住宅から退去させてから勤務と世帯を外す（退去で失敗すれば勤務も世帯も変わらない）
         lifecycle.removeResident(id, citizen)
+        // 勤務の記録があれば辞職させる（exportWorkplaces は撤去で無くなった記録を先に消すので、辞職で例外にならない）
+        if (employment.exportWorkplaces().containsKey(citizen)) employment.leave(citizen)
         households.removeCitizen(citizen)
     }
 

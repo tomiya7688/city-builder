@@ -91,4 +91,33 @@ final class PopulationGrowthTest {
         assertEquals(0, households.exportHouseholds().size)
         assertNull(lifecycle.residenceOf(CitizenId(1L)))
     }
+
+    // 勤務先を持つ住民が退去すると、その勤務先の割り当てが外れて雇用の空きが一つ戻ることを確認する
+    @Test
+    fun dismissingResidentReleasesTheirJob() {
+        val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        layout.placePlot(PlotId(2L), PlotRect(CellPos(7, 6), 2, 2))
+        val zoning = ZoningMap()
+        zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
+        zoning.setZone(PlotId(2L), ZoneUse.OFFICE)
+        val queue = EventQueue()
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 10L, 1)
+        lifecycle.start(BuildingId(2L), PlotId(2L), ZoneUse.OFFICE, 0L, 10L, 0)
+        while (true) {
+            val event = queue.popNext() ?: break
+            lifecycle.handleEvent(event)
+        }
+        val employment = EmploymentRegistry(lifecycle, jobsPerBuilding = 1)
+        val demand = DemandReport(lifecycle, jobsPerBuilding = 1)
+        val growth = PopulationGrowth(lifecycle, employment)
+        assertEquals(1, employment.vacantJobs())
+        assertEquals(1, growth.admit(listOf(CitizenId(1L)), demand))
+        assertEquals(0, employment.vacantJobs())
+        growth.dismiss(BuildingId(1L), CitizenId(1L))
+        assertNull(employment.workplaceOf(CitizenId(1L)))
+        assertEquals(1, employment.vacantJobs())
+    }
 }
