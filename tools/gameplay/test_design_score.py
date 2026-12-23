@@ -201,6 +201,44 @@ class EmploymentTest(unittest.TestCase):
         self.assertEqual(design_score.score_employment(periods), 0.0)
 
 
+class ConstructionTest(unittest.TestCase):
+    """
+    {
+      "責務": "建設の増え方の評価を確かめる",
+      "処理": "建物が増え続ける合格例と、直近 6 期が横ばいの不合格例を比べる",
+      "フィールド": null,
+      "副作用": "なし",
+      "補足": "建物の項目は houses"
+    }
+    """
+
+    def test_pass_when_houses_keep_growing(self):
+        """
+        {
+          "責務": "建物が増えている時に 100 点になることを確かめる",
+          "処理": "期ごとに建物が増える入力を評価し、100 点を期待する",
+          "フィールド": null,
+          "副作用": "なし",
+          "補足": "合格例"
+        }
+        """
+        periods = [{"houses": 1}, {"houses": 2}, {"houses": 3}, {"houses": 4}]
+        self.assertEqual(design_score.score_construction(periods), 100.0)
+
+    def test_fail_when_last_six_periods_flat(self):
+        """
+        {
+          "責務": "直近 6 期で建物が増えなければ 40 点になることを確かめる",
+          "処理": "前半だけ増えて直近 6 期が横ばいの入力を評価し、40 点を期待する",
+          "フィールド": null,
+          "副作用": "なし",
+          "補足": "不合格例。直近の窓の外の増加は数えないことの確認を兼ねる"
+        }
+        """
+        periods = [{"houses": 1}, {"houses": 2}, {"houses": 3}] + [{"houses": 3}] * 6
+        self.assertEqual(design_score.score_construction(periods), 40.0)
+
+
 class MissingItemTest(unittest.TestCase):
     """
     {

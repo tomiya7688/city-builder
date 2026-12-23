@@ -12,6 +12,11 @@ import sys
 # 既定の閾値（総合点がこれ未満なら終了コード 1）。
 DEFAULT_THRESHOLD = 60.0
 
+# 建設の増え方で見る直近の期の数。
+CONSTRUCTION_WINDOW = 6
+# 直近の期で建物が一度も増えなかった時の点。
+CONSTRUCTION_FLAT_SCORE = 40.0
+
 
 def _periods_with(periods, key):
     """
@@ -118,12 +123,35 @@ def score_employment(periods):
     return 100.0 if unemployed_total < jobs_total else 0.0
 
 
+def score_construction(periods):
+    """
+    {
+      "責務": "建設の増え方を 0〜100 点で評価し、停滞した街を減点する",
+      "処理": "直近 6 期のうち一期でも建物の数（houses）が前の期より増えていれば 100 点、一度も増えていなければ 40 点",
+      "引数": {"periods": "期の辞書のリスト"},
+      "戻り値": "点（float）。建物の項目が無ければ None",
+      "フィールド": null,
+      "副作用": "なし",
+      "エラー": "なし",
+      "補足": "houses を持つ期だけで比べる。増えた期の判定に使う直前の期は、直近 6 期より前の期も使う。期が 1 つだけなら増えていないとして 40 点"
+    }
+    """
+    rows = _periods_with(periods, "houses")
+    if not rows:
+        return None
+    # 直近の期（最大 6 期）について、前の期より建物が増えたかを見る。
+    start = max(1, len(rows) - CONSTRUCTION_WINDOW)
+    rose = any(rows[i]["houses"] > rows[i - 1]["houses"] for i in range(start, len(rows)))
+    return 100.0 if rose else CONSTRUCTION_FLAT_SCORE
+
+
 # 項目名と評価関数の対応（出力の順番もこの順）。
 SCORERS = [
     ("資金の安定", score_treasury),
     ("成長", score_growth),
     ("空室の少なさ", score_vacancy),
     ("雇用の充足", score_employment),
+    ("建設の増え方", score_construction),
 ]
 
 
