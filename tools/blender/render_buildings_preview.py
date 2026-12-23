@@ -295,6 +295,19 @@ def _configure_render(output_path):
     scene.world = world
 
 
+# {
+#   "責務": "縁石の近くから道路を見る、近景用のカメラの位置と向きに変える", "処理": ["使用カメラの位置を (center_x, -20, 3) に動かす", "注視点を道路の中心 (center_x, 0, 0) に動かし、カメラがそちらを向くようにする"], "引数": {"center_x": "並びの中央の x 座標"}, "戻り値": null, "フィールド": null, "副作用": "使用カメラと注視点の位置を変える（既定のカメラは BUILDINGS_CLOSEUP が 1 のときだけ変わる）", "エラー": {}, "補足": ["カメラは道路の南側の縁石（y = -14）より手前に置き、縁石の上を通して道路を見る", "注視点は _camera_and_light で作った「注視点」を使う", "呼び出しは main で BUILDINGS_CLOSEUP が \"1\" の時だけ行う"]
+# }
+def _closeup_camera(center_x):
+    # 使用カメラ（_camera_and_light で置いたもの）を取り出す。
+    camera = bpy.context.scene.camera
+    # 縁石の手前、道路の中心を見る位置に動かす。注視点は TRACK_TO で向きに使われる。
+    camera.location = (center_x, -20.0, 3.0)
+    target = bpy.data.objects.get("注視点")
+    if target is not None:
+        target.location = (center_x, 0.0, 0.0)
+
+
 def main():
     """
     {
@@ -319,6 +332,9 @@ def main():
     _place_all()
     center_x = SPACING * (len(KINDS) - 1) / 2.0
     _camera_and_light(center_x)
+    # 近景の確認用。BUILDINGS_CLOSEUP が 1 の時だけ、縁石の近くのカメラに変える（既定は変えない）。
+    if os.environ.get("BUILDINGS_CLOSEUP") == "1":
+        _closeup_camera(center_x)
     _configure_render(output_path)
     bpy.ops.render.render(write_still=True)
     print("書き出しました:", output_path)
