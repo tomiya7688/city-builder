@@ -26,8 +26,8 @@ import build_buildings  # noqa: E402
 KINDS = ["residential", "commercial", "industrial", "office", "school"]
 SPACING = 34.0
 # 画像の大きさ（ピクセル）。
-WIDTH = 1280
-HEIGHT = 720
+WIDTH = int(os.environ.get("BUILDINGS_W", "1280"))
+HEIGHT = int(os.environ.get("BUILDINGS_H", "720"))
 
 
 def _place_all():

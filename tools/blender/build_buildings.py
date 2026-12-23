@@ -217,7 +217,7 @@ def _link_texture(mat, bsdf, style, color):
 
 # {
 #   "責務": "レンガの模様（基本色とモルタル色）を Base Color につなぐ",
-#   "処理": ["Brick Texture のノードを用意し、Scale を 7 にする", "Color1 に基本色、Color2 に基本色の 0.45 倍のモルタル色を入れる", "Fac を Bump の Height につなぎ、Strength を 0.3 にする", "Color を Base Color、Bump の Normal を Normal につなぐ"],
+#   "処理": ["Brick Texture のノードを用意し、Scale を 7 にする", "Color1 に基本色、Color2 に基本色の 0.9 倍の揺らぎ色、Mortar に基本色の 0.6 倍の目地色を入れる", "Fac を Bump の Height につなぎ、Strength を 0.3 にする", "Color を Base Color、Bump の Normal を Normal につなぐ"],
 #   "引数": {"mat": "材料", "bsdf": "Principled BSDF のノード", "color": "基本色 (r, g, b)"},
 #   "戻り値": {"なし": "戻り値は無い"},
 #   "フィールド": null,
@@ -232,8 +232,10 @@ def _link_brick(mat, bsdf, color):
     brick = _node(nodes, "City_brick", "ShaderNodeTexBrick", (-500, 300))
     brick.inputs["Scale"].default_value = 7.0
     brick.inputs["Color1"].default_value = _shade(color, 1.0)
-    # モルタルは基本色の 0.45 倍にして、レンガとの差を強くする。
-    brick.inputs["Color2"].default_value = _shade(color, 0.45)
+    # Color2 はレンガごとの色の揺らぎ（わずかに暗い）にする。
+    brick.inputs["Color2"].default_value = _shade(color, 0.9)
+    # 目地（Mortar）は既定で黒になるため、基本色の 0.6 倍を明示して、壁が黒く見えないようにする。
+    brick.inputs["Mortar"].default_value = _shade(color, 0.6)
     # 目地の凹凸を Bump で作る（再実行で同じリンクが重ならないよう、先に外す）。
     bump = _node(nodes, "City_brick_bump", "ShaderNodeBump", (-250, 100))
     bump.inputs["Strength"].default_value = 0.3
