@@ -588,7 +588,7 @@ def _build_residential():
 
 # {
 #   "責務": "1 階の店舗を作る（大きな窓・看板の帯・平屋根）",
-#   "処理": ["基礎と外壁の箱を作る", "前面に看板の帯を載せる", "大きな窓（ショーウィンドウ）を窓枠と窓台つきで並べ、中央に入口の扉を置く", "壁の上端にコーニスの薄い箱を載せる", "平屋根の板を載せる", "屋根の外周に沿う縁の薄い箱を載せる"],
+#   "処理": ["基礎と外壁の箱を作る", "前面に看板の帯を載せる", "大きな窓（ショーウィンドウ）を窓枠と窓台つきで並べ、中央に入口の扉を置く", "壁の上端にコーニスの薄い箱を載せる", "階の境ごとに、前面の胴蛇腹（壁から 0.05 m 外の薄い箱）を幅いっぱいに載せる", "平屋根の板を載せる", "屋根の外周に沿う縁の薄い箱を載せる"],
 #   "引数": null,
 #   "戻り値": {"objs": "作った物体のリスト"},
 #   "フィールド": null,
@@ -619,6 +619,13 @@ def _build_commercial():
     _facade_windows(objs, "com_win_right", win, "right", W, D, [zc], 2, 3.0, 2.0, frame=frame, sill=sill)
     # 入口の扉（前面の中央、床から 2.2 m）。
     objs.append(_face_box("com_door", "front", W, D, -0.6, 0.6, 0.0, 2.2, _material(kind, "door")))
+    # 階の境ごとの胴蛇腹（前面の細い帯）。床の線を中心に厚さ 0.08 m、壁から 0.05 m 外へ出し、幅は建物と同じ。
+    belt_t, belt_out = 0.08, 0.05
+    belt = _material(kind, "roof")
+    for f in range(1, floors + 1):
+        line = f * FLOOR_H
+        objs.append(_face_box("com_belt_{}".format(f), "front", W, D, -W / 2, W / 2,
+                              line - belt_t / 2, line + belt_t / 2, belt, protrude=belt_out))
     # 平屋根の板（壁より少し大きく、薄く載せる）。
     objs.append(_box_object("com_roof", (-W / 2 - 0.2, -D / 2 - 0.2, h), (W / 2 + 0.2, D / 2 + 0.2, h + 0.15), _material(kind, "roof")))
     # 屋根の縁の帯（屋根の外形より 0.1 m 外へ出す薄い箱。屋根の下端の上 0.1 m から厚さ 0.1 m）。
@@ -714,7 +721,7 @@ def _build_office():
 
 # {
 #   "責務": "3 階建ての学校を作る（窓の格子・中央の玄関の張り出し・屋上の時計塔）",
-#   "処理": ["基礎と外壁の箱を作る", "壁の上端にコーニスの薄い箱を載せる", "前後と左右の窓の格子を、窓枠と窓台つきで並べる", "中央の玄関の張り出しを前へ出す", "玄関の扉と時計盤を付ける", "屋上の中央に、高さ 1.2 m の屋根の段を載せる", "屋上の中央に時計塔を載せる"],
+#   "処理": ["基礎と外壁の箱を作る", "壁の上端にコーニスの薄い箱を載せる", "前後と左右の窓の格子を、窓枠と窓台つきで並べる", "中央の玄関の張り出しを前へ出す", "玄関の扉と時計盤を付ける", "階の境ごとに、前面の胴蛇腹（壁から 0.05 m 外の薄い箱）を幅いっぱいに載せる", "屋上の中央に、高さ 1.2 m の屋根の段を載せる", "屋上の中央に時計塔を載せる"],
 #   "引数": null,
 #   "戻り値": {"objs": "作った物体のリスト"},
 #   "フィールド": null,
@@ -756,6 +763,13 @@ def _build_school():
     objs.append(_box_object("sch_clock_back", (-0.9, 2.0 - EMBED, h + 1.5), (0.9, 2.0 + PROTRUDE, h + 2.4), clock))
     # 屋根の段（屋上の中央に、幅と奥行きの 40% で、高さ 1.2 m の小さな箱）。時計塔はその上に立つ。
     objs.append(_box_object("sch_roof_step", (-W * 0.2, -D * 0.2, h), (W * 0.2, D * 0.2, h + 1.2), _material(kind, "roof")))
+    # 階の境ごとの胴蛇腹（前面の細い帯）。床の線を中心に厚さ 0.08 m、壁から 0.05 m 外へ出し、幅は建物と同じ。
+    belt_t, belt_out = 0.08, 0.05
+    belt = _material(kind, "roof")
+    for f in range(1, floors + 1):
+        line = f * FLOOR_H
+        objs.append(_face_box("sch_belt_{}".format(f), "front", W, D, -W / 2, W / 2,
+                              line - belt_t / 2, line + belt_t / 2, belt, protrude=belt_out))
     return objs
 
 
