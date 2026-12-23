@@ -37,7 +37,20 @@ def main() -> int:
     parser.add_argument("--reason", default="", help="目安に届かない理由（届かない時に必須）")
     parser.add_argument("--tasks-dir", required=True, help="サブエージェントの記録のフォルダ（使用割合の検査に使う）")
     parser.add_argument("--min-haiku-share", type=float, default=0.9, help="haiku の下限の割合")
+    parser.add_argument("--parallel", type=int, default=None, help="この「次」で並列に起動したサブエージェントの数（目安 8 以上）")
+    parser.add_argument("--reason-parallel", default="", help="並列の数が 8 未満の時の理由（8 未満の時に必須）")
     args = parser.parse_args()
+
+    # 並列の数を先に検査する。未指定、または 8 未満で理由が無ければ止める。
+    if args.parallel is None:
+        print("並列の数が未指定です（--parallel N を付けてください）")
+        return 2
+    if args.parallel < 8 and not args.reason_parallel.strip():
+        print("並列が 8 未満です。8 件を目安に増やすか、理由を --reason-parallel に書いてください")
+        return 2
+    print(f"並列に起動した数: {args.parallel}（目安 8 件以上）")
+    if args.parallel < 8:
+        print(f"並列の理由: {args.reason_parallel}")
 
     # 使用割合を先に検査する。下回れば作業量に関係なく止める。
     import agent_model_usage
