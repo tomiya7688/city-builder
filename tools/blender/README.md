@@ -37,3 +37,9 @@ City Builder の建物モデルを Blender の Python（bpy）で作り、libGDX
 ## 出力先
 
 生成したファイルは `tools/blender/out/` に書きます。このフォルダは `.gitignore` 済みで、コミットされません。
+
+## 直近の変更
+
+- **レンガの目地の色**: `build_buildings.py` の Brick Texture で、Mortar（目地）に基本色の 0.6 倍を入れます。従来は既定の黒だったため、壁が黒く見えていました。Color1 は基本色、Color2 は基本色の 0.9 倍です。
+- **プレビューの解像度の指定**: `render_buildings_preview.py` は、環境変数 `BUILDINGS_W`（幅）と `BUILDINGS_H`（高さ）で描画の解像度を指定できます。既定は 1280×720 です。例: `BUILDINGS_W=1920 BUILDINGS_H=1080 <blender-python> tools/blender/render_buildings_preview.py <out.png>`
+- **学校の玄関の扉**: `build_buildings.py` の学校（school）では、扉の奥行きを 0.1 m にします。扉の外側の面は玄関の張り出しの前面と同じ位置にし、張り出しの外へ出さないようにしました。
