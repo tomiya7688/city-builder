@@ -175,9 +175,9 @@ def _configure_render(output_path):
     world.use_nodes = True
     background = world.node_tree.nodes.get("Background")
     background.inputs["Color"].default_value = (0.55, 0.7, 0.9, 1.0)
-    # Background ノードに Strength 入力がある時だけ、空の強さを 0.6 にする。
+    # Background ノードに Strength 入力がある時だけ、空の強さを 0.85 にする。
     if background is not None and "Strength" in background.inputs:
-        background.inputs["Strength"].default_value = 0.6
+        background.inputs["Strength"].default_value = 0.85
     scene.world = world
 
 
