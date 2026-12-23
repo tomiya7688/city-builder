@@ -158,7 +158,52 @@ def _make_strip(name, center, length, width, z, material):
 
 
 # {
-#   "責務": "建物の下に、芝生・大通り（道路）・歩道の板を重ねて敷く", "処理": ["芝生・道路・歩道の材料を作る", "芝生は一辺 150 m の板にし、道路と歩道は長さ 240 m のまま、芝生の上に重ねて高く置く（z 方向の重なりで前後を決める）"], "引数": null, "戻り値": null, "フィールド": null, "副作用": "場面に ground_grass・ground_road・ground_sidewalk_north・ground_sidewalk_south の 4 つを追加する", "エラー": {}, "補足": ["道路は y = -14 から 14 の帯で x 方向に伸びる大通り", "歩道は道路の両側に幅 4 m で置く", "芝生を 150 m に縮めたので、画面の大部分を芝生が占めないようにした", "見た目の確認用の簡単な地面。ゲームの地面の素材は別に作る"]
+#   "責務": "地面の上に置く、低い細い箱を 1 つ作って場面につなぐ（縁石に使う）",
+#   "処理": ["上下に 2 面ずつある 8 頂点の箱のメッシュを作る", "中心と下端の高さに置き、材料を付けて場面の集まりに入れる"],
+#   "引数": {"name": "オブジェクトの名前", "center": "箱の中心の (x, y)", "size": "箱の大きさ (x, y, z)（メートル）", "z": "箱の下端の高さ（メートル）", "material": "付ける材料"},
+#   "戻り値": "作った箱のオブジェクト",
+#   "フィールド": null,
+#   "副作用": "bpy.data にメッシュとオブジェクトを追加し、場面の集まりにリンクする",
+#   "エラー": "なし",
+#   "補足": ["箱の中心の高さは z に高さの半分を足して決める", "面の向きは外側を向くように頂点の順を決める"]
+# }
+def _make_box(name, center, size, z, material):
+    center_x, center_y = center
+    size_x, size_y, size_z = size
+    half_x = size_x / 2.0
+    half_y = size_y / 2.0
+    # 8 頂点（下 4 つ、上 4 つ）と 6 面の箱を作る。
+    mesh = bpy.data.meshes.new(name + "_mesh")
+    verts = [
+        (-half_x, -half_y, 0.0),
+        (half_x, -half_y, 0.0),
+        (half_x, half_y, 0.0),
+        (-half_x, half_y, 0.0),
+        (-half_x, -half_y, size_z),
+        (half_x, -half_y, size_z),
+        (half_x, half_y, size_z),
+        (-half_x, half_y, size_z),
+    ]
+    faces = [
+        (0, 3, 2, 1),
+        (4, 5, 6, 7),
+        (0, 1, 5, 4),
+        (1, 2, 6, 5),
+        (2, 3, 7, 6),
+        (3, 0, 4, 7),
+    ]
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    mesh.materials.append(material)
+    # 中心と下端の高さを決めて、場面の集まりに入れる。
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = (center_x, center_y, z)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+# {
+#   "責務": "建物の下に、芝生・大通り（道路）・歩道の板を重ねて敷く", "処理": ["芝生・道路・歩道の材料を作る", "芝生は一辺 150 m の板にし、道路と歩道は長さ 240 m のまま、芝生の上に重ねて高く置く（z 方向の重なりで前後を決める）"], "引数": null, "戻り値": null, "フィールド": null, "副作用": "場面に ground_grass・ground_road・ground_sidewalk_north・ground_sidewalk_south・ground_curb_north・ground_curb_south と、白線の破線 ground_line_00 から ground_line_39 を追加する", "エラー": {}, "補足": ["道路は y = -14 から 14 の帯で x 方向に伸びる大通り", "歩道は道路の両側に幅 4 m で置く", "縁石は道路と歩道の境（y = ±14）に幅 0.25 m・高さ 0.12 m の箱で置く", "中央の白線は幅 0.2 m・長さ 3 m の破線で、6 m おきに道路の長さ分だけ並べる（1 本 1 物体で、合計は 40 個）", "芝生を 150 m に縮めたので、画面の大部分を芝生が占めないようにした", "見た目の確認用の簡単な地面。ゲームの地面の素材は別に作る"]
 # }
 def _place_ground():
     # 芝生の一辺の長さ（150 m）と、道路・歩道の長さ（240 m のまま）。
@@ -181,6 +226,26 @@ def _place_ground():
     sidewalk_y = road_half_width + sidewalk_width / 2.0
     _make_strip("ground_sidewalk_north", (center_x, sidewalk_y), strip_length, sidewalk_width, 0.03, sidewalk_material)
     _make_strip("ground_sidewalk_south", (center_x, -sidewalk_y), strip_length, sidewalk_width, 0.03, sidewalk_material)
+    # 縁石と白線の材料を作り、その上に乗せる。
+    curb_material = _make_surface_material("縁石", (0.5, 0.5, 0.48, 1.0), (0.66, 0.66, 0.63, 1.0), 0.9, 40.0, detail_scale=150.0, bump_strength=0.05)
+    line_material = _make_surface_material("白線", (0.82, 0.82, 0.8, 1.0), (0.95, 0.95, 0.93, 1.0), 0.6, 30.0)
+    # 縁石は道路と歩道の境（y = ±14）に、歩道の上へ低く置く（下端 0.03、高さ 0.12）。
+    curb_width = 0.25
+    curb_height = 0.12
+    curb_y = road_half_width + curb_width / 2.0
+    curb_z = 0.03
+    _make_box("ground_curb_north", (center_x, curb_y), (strip_length, curb_width, curb_height), curb_z, curb_material)
+    _make_box("ground_curb_south", (center_x, -curb_y), (strip_length, curb_width, curb_height), curb_z, curb_material)
+    # 中央の白線は、3 m の破線を 6 m おきに道路の長さ分だけ並べる（1 本 1 物体）。
+    dash_length = 3.0
+    dash_period = 6.0
+    dash_width = 0.2
+    line_z = 0.03
+    dash_count = int(strip_length // dash_period)
+    left_edge = center_x - strip_length / 2.0
+    for i in range(dash_count):
+        dash_x = left_edge + dash_length / 2.0 + dash_period * i
+        _make_strip("ground_line_%02d" % i, (dash_x, 0.0), dash_length, dash_width, line_z, line_material)
 
 
 # {
