@@ -126,6 +126,21 @@ python3 tools/gameplay/design_score.py --input tools/gameplay/examples/sample_pl
 
 【解消済み】以前は説明文が「二棟」、計算が「三棟」で食い違っていました。現在の config の説明文（`config/city-builder.balance.example` の 13 行目）は「建設費 city.build.cost（500）なら三棟建てられる額」と書いており、開始資金 1500 円÷建設費 500 円＝3 棟と一致しています。
 
+## 定員 6 で住民が 10 人で止まる理由
+
+結論: 住民が 10 人で止まるのは、雇用（勤務先の空き）が尽きるためです。商業一棟の雇用は 10 人分で、住民の数がこれに届くと、新しい住民は受け入れられません。住宅の空き（2）や資金は、止める原因ではありません。
+
+根拠:
+- 受け入れる人数は「住宅の空き・雇用の空き・来る人数」の最小です（`process/src/main/kotlin/com/tomiya/citybuilder/process/PopulationGrowth.kt` 47 行）。
+- 雇用の空きは「稼働中の非住宅の雇用の数 − 就業者の数」です（`EmploymentRegistry.kt` 121〜123 行）。雇用の合計は「稼働中の商業・工業・オフィスの棟数 × 一棟あたりの雇用数」です（`DemandReport.kt` 46〜47 行）。開始手順の商業は一棟なので、雇用は 10 で固定されます（`config/city-builder.balance.example` 16 行の `city.jobs.perBuilding=10`）。
+- 記録（`tools/gameplay/out/playthrough_capacity6.json`）では、5 期目から 30 期目まで residents と jobs がどちらも 10 です。住宅の空きは 2 のまま残り、失業は 0 です。住宅ではなく雇用が上限です。
+- 1〜4 期目は住民が 2 人ずつ増えます。これは来る人数の 2 人（`config/city-builder.balance.example` 18 行）がそのまま入るためです（`ResidentArrivals.kt` 38〜41 行）。来る人数が増加の速さを決め、雇用が上限を決めます。
+- 定員 4 では、住宅の空きが 0 になる 4 期目（8/8）で止まります（`tools/gameplay/out/playthrough.json`）。定員 6 では住宅が止めているわけではありません。
+- 資金は受け入れの判定に使われません（`PopulationGrowth.kt` 46〜57 行、`ResidentArrivals.kt` 38〜41 行に資金の参照は無い）。資金が 6645 まで増えても止まりません。
+- 商業の定員 4（`process/src/test/kotlin/com/tomiya/citybuilder/process/PlaythroughRecordTest.kt` 53 行）は、雇用の数に効きません。雇用は `jobsPerBuilding` で決まります（`DemandReport.kt` 47 行）。
+
+未確認: 試験は Gradle を使わないため実行していません。結論は記録の JSON と読んだコードの照合によるもので、雇用が変わった時の再配分（`WorkplaceReassignment.kt`）は読んでいません。
+
 ## 止まる遊びの有無
 
 判定できません。理由は次のとおりです。
