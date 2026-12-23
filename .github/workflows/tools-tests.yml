@@ -26,3 +26,5 @@ jobs:
         run: python3 -m unittest tools/gui/test_design_checks.py -v
       - name: 画面の判定器の試験
         run: python3 -m unittest tools/gui/design_judge/test_judge.py -v
+      - name: 作業単位の検査の試験
+        run: python3 -m unittest discover -s tools/tests -v

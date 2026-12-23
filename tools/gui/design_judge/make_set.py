@@ -4,6 +4,7 @@
 乱数を使わないため、何度作っても同じバイト列の画像になる。
 """
 
+import argparse
 import os
 import sys
 
@@ -157,13 +158,21 @@ def write_index(out_dir, paths):
     return index_path
 
 
-# {"責務": {"main": "既定の保存先へ校正セットを作り、作ったファイルを表示して INDEX.md を書く"},
-#  "処理": ["make_calibration を既定の引数で呼ぶ", "作ったファイルの一覧を表示する", "同じ保存先に INDEX.md を書く"],
-#  "引数": {"argv": "未使用（将来の引数のため）"},
+# {"責務": {"main": "既定の保存先へ校正セットを作り、作ったファイルを表示して INDEX.md を書く。--index-only の時は PNG を作らず INDEX.md だけを書く"},
+#  "処理": ["--index-only が無ければ make_calibration を既定の引数で呼ぶ", "--index-only の時は既存の PNG の一覧を保存先から集める", "作ったファイルの一覧を表示する", "同じ保存先に INDEX.md を書く"],
+#  "引数": {"argv": "コマンドライン引数のリスト（None の時は sys.argv を使う）"},
 #  "戻り値": {"code": "終了コード（0 は成功）"},
-#  "副作用": {"標準出力": "作ったファイルの一覧を書く", "保存先": "INDEX.md を書く"}}
+#  "副作用": {"標準出力": "作ったファイルの一覧を書く", "保存先": "INDEX.md を書く（--index-only の時は PNG を書き換えない）"}}
 def main(argv=None):
-    paths = make_calibration()
+    parser = argparse.ArgumentParser(description="校正セットを作り、INDEX.md を書く。")
+    # 指定時は PNG を作り直さず、既存の PNG の一覧から INDEX.md だけを書く。
+    parser.add_argument("--index-only", action="store_true", help="PNG は作らず、既存の PNG から INDEX.md だけを書く")
+    args = parser.parse_args(argv)
+    if args.index_only:
+        # 既存の PNG（良い・悪い画像）の一覧を、保存先の中から名前順に集める。
+        paths = [os.path.join(DEFAULT_OUT, name) for name in sorted(os.listdir(DEFAULT_OUT)) if name.endswith(".png")]
+    else:
+        paths = make_calibration()
     for path in paths:
         print(path)
     # 同じ保存先（既定の calibration）に一覧を書く。
