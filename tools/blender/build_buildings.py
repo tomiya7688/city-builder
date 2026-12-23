@@ -18,6 +18,9 @@ SILL_OUT = 0.2
 # 壁の上端の出っ張り（コーニス）の高さと、壁から外へ出す量（メートル）。
 CORNICE_H = 0.12
 CORNICE_OUT = 0.15
+# 接地の帯（基礎の帯）の高さと、壁から外へ出す量（メートル）。建物の下端から上へ立てる。
+FOUNDATION_H = 0.4
+FOUNDATION_OUT = 0.1
 # 1 種類あたりの物体数の上限（窓の格子を含む）。
 MAX_OBJECTS = 500
 
@@ -493,6 +496,28 @@ def _facade_windows(out, name, mat, face, W, D, zs, cols, win_w, win_h, skip=Non
 #   "エラー": {},
 #   "補足": ["幅 10 m、奥行き 8 m、壁の高さは階数 × 3 m = 6 m", "切妻の棟の高さは壁の上に 2 m", "コーニスは壁の上端から 0.12 m 上、壁から 0.15 m 外へ出す", "バルコニーは幅が前面の幅から左右 0.4 m 短く、奥行き 1.6 m、厚さ 0.1 m で、床の高さ（3 m）に置く"]
 # }
+# {
+#   "責務": "建物の下端に、接地の帯（基礎の帯）の直方体を 1 つ作る",
+#   "処理": ["建物の幅と奥行きに FOUNDATION_OUT を足した範囲を決める", "下端 Z=0 から FOUNDATION_H の高さまでの直方体を作る", "種類の base 材料を付けて物体にする"],
+#   "引数": {
+#     "name": "物体の名前（例: res_foundation）",
+#     "kind": "建物の種類（材料の名前に使う）",
+#     "W": "建物の幅（X 方向）",
+#     "D": "建物の奥行き（Y 方向）"
+#   },
+#   "戻り値": {"obj": "作った基礎の帯の物体"},
+#   "フィールド": null,
+#   "副作用": "bpy.data に Mesh と Object を追加する",
+#   "エラー": {},
+#   "補足": ["壁の中心に置き、壁より外へ FOUNDATION_OUT だけ出す", "既存の base（高さ 0.3 m）と重なるため、下端の面は同じ材料で揃う"]
+# }
+def _foundation_object(name, kind, W, D):
+    # 壁より外へ FOUNDATION_OUT だけ出した、下端から FOUNDATION_H までの箱を作る。
+    lo = (-W / 2 - FOUNDATION_OUT, -D / 2 - FOUNDATION_OUT, 0.0)
+    hi = (W / 2 + FOUNDATION_OUT, D / 2 + FOUNDATION_OUT, FOUNDATION_H)
+    return _box_object(name, lo, hi, _material(kind, "base"))
+
+
 def _build_residential():
     kind = "residential"
     W, D, floors = 10.0, 8.0, FLOORS[kind]
@@ -500,6 +525,7 @@ def _build_residential():
     objs = []
     # 基礎と外壁。
     objs.append(_box_object("res_base", (-W / 2 - 0.1, -D / 2 - 0.1, 0.0), (W / 2 + 0.1, D / 2 + 0.1, 0.3), _material(kind, "base")))
+    objs.append(_foundation_object("res_foundation", kind, W, D))
     objs.append(_box_object("res_wall", (-W / 2, -D / 2, 0.0), (W / 2, D / 2, h), _material(kind, "wall")))
     # 壁の上端の薄い出っ張り（コーニス）。
     objs.append(_box_object("res_cornice", (-W / 2 - CORNICE_OUT, -D / 2 - CORNICE_OUT, h), (W / 2 + CORNICE_OUT, D / 2 + CORNICE_OUT, h + CORNICE_H), _material(kind, "trim")))
@@ -545,6 +571,7 @@ def _build_commercial():
     h = floors * FLOOR_H
     objs = []
     objs.append(_box_object("com_base", (-W / 2 - 0.1, -D / 2 - 0.1, 0.0), (W / 2 + 0.1, D / 2 + 0.1, 0.3), _material(kind, "base")))
+    objs.append(_foundation_object("com_foundation", kind, W, D))
     objs.append(_box_object("com_wall", (-W / 2, -D / 2, 0.0), (W / 2, D / 2, h), _material(kind, "wall")))
     # 壁の上端の薄い出っ張り（コーニス）。
     objs.append(_box_object("com_cornice", (-W / 2 - CORNICE_OUT, -D / 2 - CORNICE_OUT, h), (W / 2 + CORNICE_OUT, D / 2 + CORNICE_OUT, h + CORNICE_H), _material(kind, "roof")))
@@ -583,6 +610,7 @@ def _build_industrial():
     h = floors * FLOOR_H
     objs = []
     objs.append(_box_object("ind_base", (-W / 2 - 0.1, -D / 2 - 0.1, 0.0), (W / 2 + 0.1, D / 2 + 0.1, 0.3), _material(kind, "base")))
+    objs.append(_foundation_object("ind_foundation", kind, W, D))
     objs.append(_box_object("ind_wall", (-W / 2, -D / 2, 0.0), (W / 2, D / 2, h), _material(kind, "wall")))
     # 高い窓の帯（壁の上部に横長に並べる）。
     win = _material(kind, "window")
@@ -626,6 +654,7 @@ def _build_office():
     h = floors * FLOOR_H
     objs = []
     objs.append(_box_object("off_base", (-W / 2 - 0.1, -D / 2 - 0.1, 0.0), (W / 2 + 0.1, D / 2 + 0.1, 0.3), _material(kind, "base")))
+    objs.append(_foundation_object("off_foundation", kind, W, D))
     objs.append(_box_object("off_wall", (-W / 2, -D / 2, 0.0), (W / 2, D / 2, h), _material(kind, "wall")))
     # 各階の窓の段（階ごとの中央）。
     zs = [f * FLOOR_H + 1.5 for f in range(floors)]
@@ -663,6 +692,7 @@ def _build_school():
     h = floors * FLOOR_H
     objs = []
     objs.append(_box_object("sch_base", (-W / 2 - 0.1, -D / 2 - 0.1, 0.0), (W / 2 + 0.1, D / 2 + 0.1, 0.3), _material(kind, "base")))
+    objs.append(_foundation_object("sch_foundation", kind, W, D))
     objs.append(_box_object("sch_wall", (-W / 2, -D / 2, 0.0), (W / 2, D / 2, h), _material(kind, "wall")))
     # 壁の上端の薄い出っ張り（コーニス）。
     objs.append(_box_object("sch_cornice", (-W / 2 - CORNICE_OUT, -D / 2 - CORNICE_OUT, h), (W / 2 + CORNICE_OUT, D / 2 + CORNICE_OUT, h + CORNICE_H), _material(kind, "roof")))
