@@ -66,7 +66,7 @@ final class CityStatisticsView(
       "戻り値": { "lines": "上限行数以下に収めた行の一覧" },
       "副作用": "なし",
       "エラー": {},
-      "補足": ["上限行数は MAX_LINES（既定 17 行）", "省略の行も上限行数の一行に数える"]
+      "補足": ["上限行数は MAX_LINES（既定 20 行）", "省略の行も上限行数の一行に数える"]
     }
     */
     private fun limitLines(lines: List<String>): List<String> {
@@ -79,13 +79,13 @@ final class CityStatisticsView(
     /*
     {
       "責務": { "companion": "統計の上限行数を持つ（定数のみ）" },
-      "フィールド": { "MAX_LINES": "統計の表示の上限行数（既定 17 行。需要込みの全行数に合わせた値）" },
+      "フィールド": { "MAX_LINES": "統計の表示の上限行数（既定 20 行。需要と雇用を含む全行数に合わせた値）" },
       "補足": ["上限行数を超えた行は省略し、最後の行に省いた行数を示す"]
     }
     */
     companion object {
         // 統計の表示の上限行数。超えた分は最後の行で「…ほか N 行」にする
-        const val MAX_LINES: Int = 17
+        const val MAX_LINES: Int = 20
     }
 
     /*

@@ -224,6 +224,8 @@ private fun cityRuntime(clock: SimulationClock, viewQueue: ViewCommandQueue): Ci
         world.parts.households,
         DemandReport(world.parts.lifecycle, balance.jobsPerBuilding),
         world.parts.treasury,
+        // 就業数と雇用の空きは、都市の勤務先の登録（CityWorld.employment）から読む
+        employment = world.employment,
     )
     // 起動時に、設定された操作の文を順に実行する（撮影と検査の準備に使う）
     startupScriptLines().forEach { line -> System.err.println("起動時の操作: ${text.run(line)}") }

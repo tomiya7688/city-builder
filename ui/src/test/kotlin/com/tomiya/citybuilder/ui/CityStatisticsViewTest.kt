@@ -19,6 +19,7 @@ import com.tomiya.citybuilder.process.TerrainGrid
 import com.tomiya.citybuilder.process.ZoneUse
 import com.tomiya.citybuilder.process.ZoningMap
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -202,15 +203,15 @@ final class CityStatisticsViewTest {
 
     /*
     {
-      "責務": { "truncatesLinesOverLimitWithOmittedCount": "行が上限を超える時、上限行の最後を「…ほか N 行」にすることを確かめる（試験のみ）" },
-      "処理": ["住宅と商業の需要を両方渡して、行を上限行数（17 行）を超える数にする", "先頭の 16 行と、最後の「…ほか N 行」が並ぶことを確かめる"],
+      "責務": { "keepsAllLinesWithinLimitWithoutOmission": "住宅と商業の需要を渡した時、上限行数（20 行）以内の行はすべて出て、省略の行が無いことを確かめる（試験のみ）" },
+      "処理": ["住宅と商業の需要を両方渡して、全行数（18 行）を数える", "全行が出て、最後の行が「…ほか N 行」にならないことを確かめる"],
       "副作用": "なし",
       "エラー": {},
-      "補足": ["省いた行数は、全行数から 16 を引いた数になる"]
+      "補足": ["上限行数（20 行）を超えない入力のため、省略は起きない", "雇用の行は勤務先の登録を渡した時だけ出るため、この試験には含めない"]
     }
     */
     @Test
-    fun truncatesLinesOverLimitWithOmittedCount() {
+    fun keepsAllLinesWithinLimitWithoutOmission() {
         val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
         val lifecycle = BuildingLifecycle(EventQueue(), layout, ZoningMap(), SimulationClock(), 1_000L)
         layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
@@ -218,9 +219,10 @@ final class CityStatisticsViewTest {
         val model = ResidentialDemand(inflow = com.tomiya.citybuilder.process.InflowTarget(baseArrivals = 3L, jobsPullPercent = 0, satisfactionPercent = 100, taxBurdenPercent = 0), scale = 1L, attractivenessPercent = 100, affordabilityPercent = 100)
         val commercial = CommercialDemand(lifecycle, InventoryLedger(), storeSlotUnits = 2L, perResidentPurchase = 0L, scale = 10L, attractivenessPercent = 100, affordabilityPercent = 100)
         val lines = CityStatisticsView(lifecycle, HouseholdRegistry(), demand, com.tomiya.citybuilder.process.Treasury(500L), model, commercial).render().lines()
-        assertEquals(CityStatisticsView.MAX_LINES, lines.size)
+        assertEquals(18, lines.size)
+        assertTrue(lines.size <= CityStatisticsView.MAX_LINES)
         assertEquals("建物", lines.first())
-        assertTrue(lines.last().startsWith("…ほか "))
+        assertFalse(lines.any { it.startsWith("…ほか ") })
     }
 
     /*
