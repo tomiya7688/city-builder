@@ -136,7 +136,7 @@ python3 tools/gameplay/design_score.py --input tools/gameplay/examples/sample_pl
 - 記録（`tools/gameplay/out/playthrough_capacity6.json`）では、5 期目から 30 期目まで residents と jobs がどちらも 10 です。住宅の空きは 2 のまま残り、失業は 0 です。住宅ではなく雇用が上限です。
 - 1〜4 期目は住民が 2 人ずつ増えます。これは来る人数の 2 人（`config/city-builder.balance.example` 18 行）がそのまま入るためです（`ResidentArrivals.kt` 38〜41 行）。来る人数が増加の速さを決め、雇用が上限を決めます。
 - 定員 4 では、住宅の空きが 0 になる 4 期目（8/8）で止まります（`tools/gameplay/out/playthrough.json`）。定員 6 では住宅が止めているわけではありません。
-- 資金は受け入れの判定に使われません（`PopulationGrowth.kt` 46〜57 行、`ResidentArrivals.kt` 38〜41 行に資金の参照は無い）。資金が 6645 まで増えても止まりません。
+- 資金は受け入れの判定に使われません（`PopulationGrowth.kt` 46〜57 行、`ResidentArrivals.kt` 38〜41 行に資金の参照は無い）。資金が 6900（定員 6 の記録の 30 期目）まで増えても止まりません。
 - 商業の定員 4（`process/src/test/kotlin/com/tomiya/citybuilder/process/PlaythroughRecordTest.kt` 53 行）は、雇用の数に効きません。雇用は `jobsPerBuilding` で決まります（`DemandReport.kt` 47 行）。
 
 未確認: 試験は Gradle を使わないため実行していません。結論は記録の JSON と読んだコードの照合によるもので、雇用が変わった時の再配分（`WorkplaceReassignment.kt`）は読んでいません。
@@ -169,3 +169,47 @@ python3 tools/gameplay/design_score.py --input tools/gameplay/examples/sample_pl
 
 - 設定値は仮の値です。点数の目標は、設計書で決めた値に従います。この文書の閾値 60 点は、`design_score.py` の既定値です。
 - この文書の静的な計算は、設定値だけから求めたものです。実際の遊びの結果とは違う場合があります。
+
+## 定員と雇用の直し方の比較
+
+> 状態: 推奨（確定は未決定です。この節では設定値もコードも変えていません）
+> 根拠: `tools/gameplay/out/playthrough.json`（定員 4）と `tools/gameplay/out/playthrough_capacity6.json`（定員 6）の 30 期の値だけです。
+
+### 記録から読んだ現状
+
+- 定員 6: 5 期目から 30 期目まで、住民 10、雇用 10、空室 2、失業 0 です。住民と空室の合計は 12 です。
+- 定員 4: 4 期目で住民 8、空室 0 に届き、30 期目まで変わりません。雇用は 10 のままです。
+- 資金は両方とも止まらず増えます（30 期目で、定員 6 は 6900、定員 4 は 5650）。
+
+### 選択肢
+
+#### (a) 商業の雇用（`city.jobs.perBuilding`）を上げる
+
+- 利点: 設定値の変更だけで済み、コードと試験を変えずに済みます。住民の上限が、雇用から住宅へ移ります。
+- 欠点: 値は住宅と商業の棟数に依存するため、棟数が変わると再び合わなくなります。記録の住宅の合計 12 に合わせた値（12）が候補ですが、他の棟数では同じ値になりません。
+- 変更するファイルと値: `config/city-builder.balance.example` の `city.jobs.perBuilding`（現在 10、候補 12）。
+
+#### (b) 住宅の定員を下げる（`city.housing.capacity` を 4 に戻す）
+
+- 利点: 例の設定（4）に戻すだけで、コードは変わりません。定員 4 の記録があり、結果が分かっています。
+- 欠点: 定員 6 の目標を取り下げます。住民は 8 で止まり、雇用が 2 余ります。止まる場所が変わるだけで、遊びの広がりは増えません。
+- 変更するファイルと値: `config/city-builder.balance.example` の `city.housing.capacity`（6 → 4）。
+
+#### (c) 雇用を住宅の定員に合わせて増やす仕組みを入れる
+
+- 利点: 住宅の定員を変えても、雇用が自動で追従します。設定値の数合わせが要りません。
+- 欠点: 住宅と雇用の関係を、コードに新しく持つことになります。就業者の配分（`WorkplaceReassignment.kt`）への影響は読んでいません。試験と設計書の更新が要ります。
+- 変更するファイルと値: 雇用の計算（`process/src/main/kotlin/com/tomiya/citybuilder/process/EmploymentRegistry.kt`、`DemandReport.kt`）、試験、設計書。設定値は未決定です。
+
+### 推奨
+
+**推奨は (a) です。** 確定は未決定です。候補の値 12 は、次の作業で遊びの記録を取り直してから決めます。
+
+理由:
+1. 定員 6 の記録では、雇用（10）が住民の上限です。空室 2 が残り、失業は 0 なので、住宅ではなく雇用が止めています。
+2. 雇用を住宅の合計 12 に合わせると、止まる原因は「住宅が満杯」に移ります。これは定員 4 の記録（8/8、空室 0）と同じ形で、止め方を記録で比べられます。
+3. (b) は定員 6 の目標を取り下げます。(c) は記録だけでは必要性が見えないため、後回しにします。
+
+注意:
+- 住宅が満杯で止まる形は、建設を増やす遊びの改善とは別の課題です。記録には建設の増え方が無いため、この節では判定しません。
+- Gradle は使わず、試験は再実行していません。数値は記録の JSON から読んだ値です。
