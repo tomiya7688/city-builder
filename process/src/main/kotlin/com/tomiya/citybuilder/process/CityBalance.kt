@@ -79,6 +79,7 @@ final data class CityBalance(
         notificationCapacity = notificationCapacity,
         startingFunds = startingFunds,
         population = PopulationRules(jobsPerBuilding = jobsPerBuilding, arrivalsPerPeriod = arrivalsPerPeriod),
+        housingCapacity = housingCapacity,
     )
 
     private companion object {

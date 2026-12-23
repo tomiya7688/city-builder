@@ -10,7 +10,8 @@ import com.tomiya.citybuilder.shared.WorldSnapshot
     "education": "在学の台帳（学校の枠を稼働中の定員に同期する）",
     "inventory": "在庫の台帳（製造と補充が使う）",
     "runner": "時刻を進める役（財政・経済・在学の同期を含む）",
-    "commands": "UIからの操作（撤去の在学の検査を含む）"
+    "commands": "UIからの操作（撤去の在学の検査を含む）",
+    "housingCapacity": "住宅一棟あたりの既定の住民の定員（設定 city.housing.capacity から渡される。読み取り専用）"
   },
   "処理": [
     "部品を空の都市として作り、在学と在庫を空で用意する",
@@ -33,6 +34,8 @@ final class CityWorld(
     val commands: CityCommands,
     // 非住宅の勤務先の登録（住民の勤務先を保つ）
     val employment: EmploymentRegistry,
+    // 住宅一棟あたりの既定の住民の定員（読み取り専用。設定の city.housing.capacity から渡される）
+    val housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
 ) {
     companion object {
         /*
@@ -57,7 +60,8 @@ final class CityWorld(
             "businessTaxPerBuilding": "事業所一棟あたりの事業税",
             "upkeepPerBuilding": "稼働中の建物一棟あたりの維持費（期間ごと）",
             "buildCost": "建設費",
-            "notificationCapacity": "出来事の記録の上限"
+            "notificationCapacity": "出来事の記録の上限",
+            "housingCapacity": "住宅一棟あたりの既定の住民の定員（省略時は CityBalanceReader.DEFAULT_HOUSING_CAPACITY）"
           },
           "戻り値": { "city": "組み立てた都市" },
           "エラー": { "IllegalArgumentException": "各部品の検査（期間・枠・税・建設費）のいずれかに失敗する" }
@@ -79,6 +83,7 @@ final class CityWorld(
             notificationCapacity: Int,
             startingFunds: Long = 0L,
             population: PopulationRules = PopulationRules(),
+            housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
         ): CityWorld {
             val parts = WorldParts.empty(clock, GroupRegistry(), EventQueue(), terrain, treasury = Treasury(startingFunds))
             return assemble(
@@ -86,7 +91,7 @@ final class CityWorld(
                 EmploymentRegistry(parts.lifecycle, population.jobsPerBuilding),
                 recipes, productionSlotUnits, purchaseQuantities, storeSlotUnits,
                 economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding, upkeepPerBuilding,
-                buildCost, notificationCapacity, population,
+                buildCost, notificationCapacity, population, housingCapacity,
             )
         }
 
@@ -170,7 +175,8 @@ final class CityWorld(
             "businessTaxPerBuilding": "事業所一棟あたりの事業税",
             "upkeepPerBuilding": "稼働中の建物一棟あたりの維持費（期間ごと）",
             "buildCost": "建設費",
-            "notificationCapacity": "出来事の記録の上限"
+            "notificationCapacity": "出来事の記録の上限",
+            "housingCapacity": "住宅一棟あたりの既定の住民の定員（省略時は CityBalanceReader.DEFAULT_HOUSING_CAPACITY）"
           },
           "戻り値": { "city": "組み立てた都市" },
           "エラー": { "IllegalArgumentException": "各部品の検査（期間・枠・税・建設費）のいずれかに失敗する" }
@@ -193,6 +199,7 @@ final class CityWorld(
             buildCost: Long,
             notificationCapacity: Int,
             population: PopulationRules,
+            housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
         ): CityWorld {
             val manufacturing = Manufacturing(parts.lifecycle, inventory, recipes, productionSlotUnits)
             val purchases = PurchasePlan(parts.lifecycle, inventory, storeSlotUnits, purchaseQuantities)
@@ -208,7 +215,7 @@ final class CityWorld(
                 ResidentArrivals(PopulationGrowth(parts.lifecycle, employment, parts.households), parts.lifecycle, population.jobsPerBuilding, population.arrivalsPerPeriod),
             )
             val commands = CityCommands(parts, parts.treasury, buildCost, education)
-            return CityWorld(parts, education, inventory, runner, commands, employment)
+            return CityWorld(parts, education, inventory, runner, commands, employment, housingCapacity)
         }
     }
 }
