@@ -684,7 +684,7 @@ def _build_industrial():
 
 # {
 #   "責務": "6 階建ての事務所（高層）を作る（各階の窓の格子・屋上の設備の箱）",
-#   "処理": ["基礎と外壁の箱を作る", "各階の窓の格子を、窓枠と窓台つきで 4 面に並べる", "1 階の中央に入口を置く", "屋上の設備の箱を載せる", "屋上の中央に、高さ 1.2 m の屋根の段を載せる"],
+#   "処理": ["基礎と外壁の箱を作る", "各階の窓の格子を、窓枠と窓台つきで 4 面に並べる", "正面の窓の列の間に、1 階だけ縦の柱（マリオン）を足す（中央の入口の位置は除く）", "1 階の中央に入口を置く", "屋上の設備の箱を載せる", "屋上の中央に、高さ 1.2 m の屋根の段を載せる"],
 #   "引数": null,
 #   "戻り値": {"objs": "作った物体のリスト"},
 #   "フィールド": null,
@@ -710,6 +710,22 @@ def _build_office():
     _facade_windows(objs, "off_win_back", win, "back", W, D, zs, 8, 1.6, 1.8, frame=frame, sill=sill)
     _facade_windows(objs, "off_win_left", win, "left", W, D, zs, 5, 1.6, 1.8, frame=frame, sill=sill)
     _facade_windows(objs, "off_win_right", win, "right", W, D, zs, 5, 1.6, 1.8, frame=frame, sill=sill)
+    # 正面の窓の列の間（隣り合う窓の中間）に、縦の柱（マリオン）を 1 階だけ足す。
+    # 6 階分だと 7 本 × 6 階 = 42 本で物体数の上限 500 を超えるため、1 階だけに絞る。
+    # 柱は幅 0.12 m・厚さ 0.1 m、壁から 0.05 m 外へ出し、階の高さいっぱいにする。
+    # 列の端（建物の両端）には足さない。中央（入口の扉の位置）の柱は足さない。
+    mullion_cols = 8
+    mullion_no = 0
+    for k in range(1, mullion_cols):
+        if k == mullion_cols // 2:
+            continue
+        mullion_no += 1
+        xm = -W / 2 + k * W / mullion_cols
+        objs.append(_box_object(
+            "off_mullion_{}".format(mullion_no),
+            (xm - 0.06, -D / 2 - 0.05, 0.0),
+            (xm + 0.06, -D / 2 + 0.05, FLOOR_H),
+            frame))
     # 入口のガラス扉（前面の中央、1 階）。
     objs.append(_face_box("off_door", "front", W, D, -1.5, 1.5, 0.0, 2.6, _material(kind, "door")))
     # 屋上の設備の箱（中央、屋上から 2 m）。
