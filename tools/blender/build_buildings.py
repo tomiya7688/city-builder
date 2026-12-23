@@ -655,7 +655,7 @@ def _build_office():
 #   "フィールド": null,
 #   "副作用": "bpy.data に材料と物体を追加する",
 #   "エラー": {},
-#   "補足": ["幅 24 m、奥行き 12 m、壁の高さは 3 階 = 9 m", "時計塔の上端は 12 m", "屋根の段は時計塔と重なり、幅と奥行きは屋上の 40%"]
+#   "補足": ["幅 24 m、奥行き 12 m、壁の高さは 3 階 = 9 m", "時計塔の上端は 12 m", "屋根の段は時計塔と重なり、幅と奥行きは屋上の 40%", "玄関の扉は張り出しの前面より外へ出さず、張り出しの奥行きの内側に収める"]
 # }
 def _build_school():
     kind = "school"
@@ -680,8 +680,9 @@ def _build_school():
     _facade_windows(objs, "sch_win_back", win, "back", W, D, zs, 6, 1.6, 1.6, frame=frame, sill=sill)
     _facade_windows(objs, "sch_win_left", win, "left", W, D, zs, 3, 1.6, 1.6, frame=frame, sill=sill)
     _facade_windows(objs, "sch_win_right", win, "right", W, D, zs, 3, 1.6, 1.6, frame=frame, sill=sill)
-    # 玄関の扉（張り出しの前面の中央）。
-    objs.append(_box_object("sch_door", (-1.0, -D / 2 - canopy_depth - PROTRUDE, 0.0), (1.0, -D / 2 - canopy_depth + EMBED, 2.4), _material(kind, "door")))
+    # 玄関の扉（張り出しの前面の中央）。扉の外側の面は張り出しの前面と同じ位置にし、張り出しの外へ出さない。
+    door_depth = 0.1
+    objs.append(_box_object("sch_door", (-1.0, -D / 2 - canopy_depth, 0.0), (1.0, -D / 2 - canopy_depth + door_depth, 2.4), _material(kind, "door")))
     # 屋上の時計塔（中央、屋上から 3 m）と、その前後の時計盤。
     tower_top = h + 3.0
     objs.append(_box_object("sch_tower", (-2.0, -2.0, h), (2.0, 2.0, tower_top), _material(kind, "wall")))
