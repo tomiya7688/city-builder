@@ -296,16 +296,23 @@ def _configure_render(output_path):
 
 
 # {
-#   "責務": "縁石の近くから道路を見る、近景用のカメラの位置と向きに変える", "処理": ["使用カメラの位置を (center_x, -20, 3) に動かす", "注視点を道路の中心 (center_x, 0, 0) に動かし、カメラがそちらを向くようにする"], "引数": {"center_x": "並びの中央の x 座標"}, "戻り値": null, "フィールド": null, "副作用": "使用カメラと注視点の位置を変える（既定のカメラは BUILDINGS_CLOSEUP が 1 のときだけ変わる）", "エラー": {}, "補足": ["カメラは道路の南側の縁石（y = -14）より手前に置き、縁石の上を通して道路を見る", "注視点は _camera_and_light で作った「注視点」を使う", "呼び出しは main で BUILDINGS_CLOSEUP が \"1\" の時だけ行う"]
+#   "責務": "縁石の近くから道路を見る、近景用のカメラの位置と向きに変える", "処理": ["使用カメラの位置を (15.5, -20, 2.5) に動かす（住宅と商業の間の隙間の中央）", "注視点を (15.5, 0, -2.859) に動かす（俯角 15 度）"], "引数": {"center_x": "並びの中央の x 座標"}, "戻り値": null, "フィールド": null, "副作用": "使用カメラと注視点の位置を変える（既定のカメラは BUILDINGS_CLOSEUP が 1 のときだけ変わる）", "エラー": {}, "補足": ["カメラは道路の南側の縁石（y = -14）より手前に置き、縁石の上を通して道路を見る", "注視点は _camera_and_light で作った「注視点」を使う", "呼び出しは main で BUILDINGS_CLOSEUP が \"1\" の時だけ行う"]
 # }
 def _closeup_camera(center_x):
     # 使用カメラ（_camera_and_light で置いたもの）を取り出す。
     camera = bpy.context.scene.camera
-    # 縁石の手前、道路の中心を見る位置に動かす。注視点は TRACK_TO で向きに使われる。
-    camera.location = (center_x, -20.0, 3.0)
+    # 住宅（x=0、幅 10 m、右端 x=5）と商業（x=34、幅 16 m、左端 x=26）の間の隙間の中央に置く（x=15.5）。
+    house_x = center_x - 2.0 * SPACING
+    gap_x = ((house_x + 5.0) + (house_x + SPACING - 8.0)) / 2.0
+    camera_y = -20.0
+    camera_z = 2.5
+    # 俯角 15 度で見下ろす。縁石（y=-14）が画面の下寄りに入る角度。
+    pitch = math.radians(15.0)
+    camera.location = (gap_x, camera_y, camera_z)
     target = bpy.data.objects.get("注視点")
     if target is not None:
-        target.location = (center_x, 0.0, 0.0)
+        # 注視点は y=0 の位置で、同じ俯角になる高さに置く（TRACK_TO の向きに使う）。
+        target.location = (gap_x, 0.0, camera_z - (0.0 - camera_y) * math.tan(pitch))
 
 
 def main():
