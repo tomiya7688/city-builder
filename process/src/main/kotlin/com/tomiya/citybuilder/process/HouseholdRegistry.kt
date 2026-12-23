@@ -7,7 +7,7 @@ package com.tomiya.citybuilder.process
     "members": "世帯ID → 住民の集合（非公開）",
     "householdOf": "住民ID → 世帯ID（非公開）"
   },
-  "処理": ["世帯を作る", "住民を世帯に加える", "住民を世帯から外す", "住民の所属を返す"],
+  "処理": ["世帯を作る", "住民を世帯に加える", "住民を世帯から外す", "退去した住民を外し、空の世帯を消す", "住民の所属を返す"],
   "副作用": { "members": "世帯の構成を変える", "householdOf": "所属を変える" },
   "エラー": {
     "IllegalArgumentException": "同じ世帯IDの再作成、既に別の世帯に属する住民、所属しない住民の退出"
@@ -64,6 +64,24 @@ final class HouseholdRegistry {
         require(householdOf[citizen] == household) { "その世帯の住民ではありません: ${citizen.raw}" }
         members.getValue(household).remove(citizen)
         householdOf.remove(citizen)
+    }
+
+    /*
+    {
+      "責務": { "removeCitizen": "住民を所属する世帯から外し、空になった世帯を消す" },
+      "処理": ["住民の所属を引く（無ければ何もしない）", "世帯の住民から外す", "住民がいなくなった世帯を消す"],
+      "引数": { "citizen": "住民ID" },
+      "副作用": { "members": "住民を外し、空の世帯を消す", "householdOf": "所属を消す" },
+      "補足": ["住民が退去した時に呼ぶ。所属の無い住民（世帯の登録が無い住宅の住民）は何もしない"]
+    }
+    */
+    fun removeCitizen(citizen: CitizenId) {
+        // 所属の無い住民は、世帯の登録に無いので何もしない
+        val household = householdOf.remove(citizen) ?: return
+        val set = members.getValue(household)
+        set.remove(citizen)
+        // 最後の住民が去った世帯は、世帯の数に数えないよう消す
+        if (set.isEmpty()) members.remove(household)
     }
 
     /*

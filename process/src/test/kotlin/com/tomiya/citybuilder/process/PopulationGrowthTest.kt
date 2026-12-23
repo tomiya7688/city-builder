@@ -1,6 +1,7 @@
 package com.tomiya.citybuilder.process
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 // 新しい住民は、住宅の空きと雇用の空きの少ない方までしか受け入れられないことを確認する
@@ -60,5 +61,34 @@ final class PopulationGrowthTest {
         assertEquals(BuildingState.OPERATING, lifecycle.buildingOf(BuildingId(1L))?.state)
         assertEquals(setOf(CitizenId(1L)), lifecycle.buildingOf(BuildingId(1L))?.residents)
         assertEquals(BuildingId(2L), employment.workplaceOf(CitizenId(1L)))
+    }
+
+    // 一人世帯の唯一の住民が退去すると、世帯の数が0になることを確認する
+    @Test
+    fun dismissingOnlyResidentRemovesOnePersonHousehold() {
+        val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        layout.placePlot(PlotId(2L), PlotRect(CellPos(7, 6), 2, 2))
+        val zoning = ZoningMap()
+        zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
+        zoning.setZone(PlotId(2L), ZoneUse.OFFICE)
+        val queue = EventQueue()
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 10L, 1)
+        lifecycle.start(BuildingId(2L), PlotId(2L), ZoneUse.OFFICE, 0L, 10L, 0)
+        while (true) {
+            val event = queue.popNext() ?: break
+            lifecycle.handleEvent(event)
+        }
+        val employment = EmploymentRegistry(lifecycle, jobsPerBuilding = 1)
+        val demand = DemandReport(lifecycle, jobsPerBuilding = 1)
+        val households = HouseholdRegistry()
+        val growth = PopulationGrowth(lifecycle, employment, households)
+        assertEquals(1, growth.admit(listOf(CitizenId(1L)), demand))
+        assertEquals(1, households.exportHouseholds().size)
+        growth.dismiss(BuildingId(1L), CitizenId(1L))
+        assertEquals(0, households.exportHouseholds().size)
+        assertNull(lifecycle.residenceOf(CitizenId(1L)))
     }
 }

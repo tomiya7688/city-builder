@@ -58,6 +58,22 @@ final class PopulationGrowth(
 
     /*
     {
+      "責務": { "dismiss": "住民を住宅から退去させ、世帯の登録からも外す" },
+      "処理": ["住宅から退去させる（失敗すれば何も変えない）", "世帯の登録から外し、空になった世帯を消す"],
+      "引数": { "id": "建物ID", "citizen": "住民ID" },
+      "副作用": { "buildings": "住民が外れる", "residence": "退去を記録する", "households": "住民を外し、空の世帯を消す" },
+      "エラー": { "IllegalArgumentException": "建物が無い、またはその住民が住んでいない（何も変えない）" },
+      "補足": ["住民が退去する時はこの関数を通す（世帯の登録を残さないため）"]
+    }
+    */
+    fun dismiss(id: BuildingId, citizen: CitizenId) {
+        // 住宅から退去させてから世帯を外す（退去で失敗すれば世帯も変わらない）
+        lifecycle.removeResident(id, citizen)
+        households.removeCitizen(citizen)
+    }
+
+    /*
+    {
       "責務": { "planAssignments": "受け入れる人それぞれの住宅と勤務先を、空きの順に決める（何も変えない）" },
       "処理": [
         "住宅の空きを、ID順の一覧として集める",
