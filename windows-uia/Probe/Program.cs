@@ -50,7 +50,14 @@ internal static class Program
                     Thread.Sleep(200);
                     Console.WriteLine($"focus={child.Current.Name}|{child.Current.HasKeyboardFocus}");
                 }
-                return 0;
+                // 子要素の名前が空でないかを確かめる。名前の無い要素は読み上げられないため、一つでもあれば失敗（終了コード 1）とする
+                var emptyNames = 0;
+                foreach (AutomationElement child in window.FindAll(TreeScope.Children, Condition.TrueCondition))
+                {
+                    if (string.IsNullOrEmpty(child.Current.Name)) emptyNames++;
+                }
+                Console.WriteLine($"emptyname={(emptyNames == 0 ? "OK" : "NG")}|{emptyNames}");
+                return emptyNames == 0 ? 0 : 1;
             }
             Thread.Sleep(500);
         }
