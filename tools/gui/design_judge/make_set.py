@@ -134,14 +134,40 @@ def make_calibration(out_dir=DEFAULT_OUT, baseline=BASELINE):
     return paths
 
 
-# {"責務": {"main": "既定の保存先へ校正セットを作り、作ったファイルを表示する"},
-#  "処理": ["make_calibration を既定の引数で呼ぶ", "作ったファイルの一覧を表示する"],
+# {"責務": {"write_index": "作った PNG の一覧を INDEX.md に書き、良い（good_）か悪い（bad_）かを示す"},
+#  "処理": ["ファイル名の接頭辞から良い（good_）か悪い（bad_）かを決める", "表の形の Markdown を組み立てて out_dir/INDEX.md に UTF-8 で書く"],
+#  "引数": {"out_dir": "INDEX.md を置くフォルダ（画像と同じフォルダ）", "paths": "make_calibration が返した PNG のパスのリスト"},
+#  "戻り値": {"index_path": "書いた INDEX.md のパス"},
+#  "副作用": {"out_dir": "INDEX.md を書く（同名のファイルは上書き）"}}
+def write_index(out_dir, paths):
+    lines = ["# 校正セットの一覧", "", "良い画像（good_）は欠陥なし、悪い画像（bad_）は欠陥ありの見本です。", "", "| ファイル | 判定 |", "| --- | --- |"]
+    for path in sorted(paths):
+        name = os.path.basename(path)
+        # 接頭辞で判定し、どちらにも当たらない時は「不明」とする。
+        if name.startswith("good_"):
+            verdict = "良い（欠陥なし）"
+        elif name.startswith("bad_"):
+            verdict = "悪い（欠陥あり）"
+        else:
+            verdict = "不明"
+        lines.append("| %s | %s |" % (name, verdict))
+    index_path = os.path.join(out_dir, "INDEX.md")
+    with open(index_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+    return index_path
+
+
+# {"責務": {"main": "既定の保存先へ校正セットを作り、作ったファイルを表示して INDEX.md を書く"},
+#  "処理": ["make_calibration を既定の引数で呼ぶ", "作ったファイルの一覧を表示する", "同じ保存先に INDEX.md を書く"],
 #  "引数": {"argv": "未使用（将来の引数のため）"},
 #  "戻り値": {"code": "終了コード（0 は成功）"},
-#  "副作用": {"標準出力": "作ったファイルの一覧を書く"}}
+#  "副作用": {"標準出力": "作ったファイルの一覧を書く", "保存先": "INDEX.md を書く"}}
 def main(argv=None):
-    for path in make_calibration():
+    paths = make_calibration()
+    for path in paths:
         print(path)
+    # 同じ保存先（既定の calibration）に一覧を書く。
+    write_index(DEFAULT_OUT, paths)
     return 0
 
 

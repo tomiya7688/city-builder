@@ -36,6 +36,8 @@ MARGIN_PX = 8
 TILE_FLAT_SHARE = 0.6
 # 単色の隣り合う区画の輝度差がこの値以下なら、色差が小さいとみなす。
 EDGE_LUMA_MAX = 8
+# Markdown に書く色差の組の数の上限。組の数（減点の根拠）は上限に関係なく数える。
+EDGE_PAIRS_SHOWN = 20
 # 色数の下限。これより少ない色数は単調とみなす。
 MIN_COLOURS = 6
 # 色を数えるときに、この画素数以上の色だけを数える（ごく少ない色を除く）。
@@ -185,15 +187,18 @@ def in_margin(box, width, height):
     return x0 < MARGIN_PX or y0 < MARGIN_PX or x1 > width - MARGIN_PX or y1 > height - MARGIN_PX
 
 
-# {"責務": {"similar_region_edges": "輝度差が小さい、隣り合う単色の区画の組の数を数える"},
-#  "処理": ["最頻色の割合が TILE_FLAT_SHARE 以上のタイルだけを単色の区画とする", "右と下に隣るタイルの色が違い、輝度差が EDGE_LUMA_MAX 以下の組を数える"],
+# {"責務": {"similar_region_edges": "輝度差が小さい、隣り合う単色の区画の組の一覧を返す"},
+#  "処理": ["最頻色の割合が TILE_FLAT_SHARE 以上のタイルだけを単色の区画とする", "右と下に隣るタイルの色が違い、輝度差が EDGE_LUMA_MAX 以下の組を一覧に入れる", "各組の二つの色を #rrggbb の文字列にし、輝度差を一桁の小数で添える"],
 #  "引数": {"modes": "tile_modes の結果", "tw": "一行あたりのタイル数", "th": "タイルの行数"},
-#  "戻り値": {"count": "色差が小さい隣接の組の数"}}
+#  "戻り値": {"pairs": "色差が小さい隣接の組のリスト。各要素は {a: 色, b: 色, 差: 輝度差}、件数は len で数える"}}
 def similar_region_edges(modes, tw, th):
     def luma(colour):
         return 0.299 * colour[0] + 0.587 * colour[1] + 0.114 * colour[2]
 
-    count = 0
+    def hex_colour(colour):
+        return "#{:02x}{:02x}{:02x}".format(*colour)
+
+    pairs = []
     for ty in range(th):
         for tx in range(tw):
             colour, share = modes[ty * tw + tx]
@@ -205,9 +210,10 @@ def similar_region_edges(modes, tw, th):
                 other, other_share = modes[ny * tw + nx]
                 if other_share < TILE_FLAT_SHARE or other == colour:
                     continue
-                if abs(luma(colour) - luma(other)) <= EDGE_LUMA_MAX:
-                    count += 1
-    return count
+                diff = abs(luma(colour) - luma(other))
+                if diff <= EDGE_LUMA_MAX:
+                    pairs.append({"a": hex_colour(colour), "b": hex_colour(other), "差": round(diff, 1)})
+    return pairs
 
 
 # {"責務": {"colour_count": "十分な画素数がある色の種類の数を返す"},
@@ -222,7 +228,7 @@ def colour_count(img):
 # {"責務": {"judge_image": "一枚の画像を四つの検査で採点し、点数と減点の理由を返す"},
 #  "処理": ["画像を RGB で開き、タイルの最頻色と文字の候補を求める", "文字のコントラスト、余白、区画の色差、色数の四つの減点を集める", "100 から減点の合計を引き、0〜100 に収める"],
 #  "引数": {"path": "判定する画像ファイルのパス"},
-#  "戻り値": {"result": "{score, passed, reasons, threshold} の辞書。reasons は {検査, 減点, 理由} のリスト"},
+#  "戻り値": {"result": "{score, passed, reasons, threshold} の辞書。reasons は {検査, 減点, 理由} のリスト。区画と地面の色差の理由には、色差の組の一覧を 近い組 として添える"},
 #  "エラー": {"FileNotFoundError": "画像が無い", "PIL.UnidentifiedImageError": "画像として開けない"}}
 def judge_image(path):
     img = Image.open(path).convert("RGB")
@@ -241,6 +247,7 @@ def judge_image(path):
     margin = [t for t in texts if in_margin(t["box"], width, height)]
     edges = similar_region_edges(modes, tw, th)
     colours = colour_count(img)
+    edge_count = len(edges)
 
     reasons = []
     if texts:
@@ -260,8 +267,9 @@ def judge_image(path):
     if edges:
         reasons.append({
             "検査": "区画と地面の色差",
-            "減点": min(30, edges // 4),
-            "理由": f"輝度差 {EDGE_LUMA_MAX} 以下で隣り合う単色の区画が {edges} 組",
+            "減点": min(30, edge_count // 4),
+            "理由": f"輝度差 {EDGE_LUMA_MAX} 以下で隣り合う単色の区画が {edge_count} 組",
+            "近い組": edges,
         })
     if colours < MIN_COLOURS:
         reasons.append({
@@ -276,10 +284,10 @@ def judge_image(path):
 
 
 # {"責務": {"render_markdown": "一枚の判定結果を、CI の job summary に貼れる Markdown の文字列にする"},
-#  "処理": ["見出しに画像のパスを書く", "点数・合否・閾値を一つの表にする", "減点の理由を 検査・減点・理由 の表にする（理由が無ければその旨を書く）"],
+#  "処理": ["見出しに画像のパスを書く", "点数・合否・閾値を一つの表にする", "減点の理由を 検査・減点・理由 の表にする（理由が無ければその旨を書く）", "色差の組があれば、先頭 EDGE_PAIRS_SHOWN 組を 色 A・色 B・輝度差 の表にする"],
 #  "引数": {"result": "judge_image の結果に path を足した辞書"},
 #  "戻り値": {"text": "Markdown の文字列（末尾に改行を含む）"},
-#  "補足": "表のセル内の | は \\| に置き換え、改行は空白にして、表が崩れないようにする"}
+#  "補足": "表のセル内の | は \\| に置き換え、改行は空白にして、表が崩れないようにする。組の数は全件、表は先頭 20 組まで"}
 def render_markdown(result):
     # 表のセルに入れる値を一行の文字列にする。
     def cell(value):
@@ -301,6 +309,15 @@ def render_markdown(result):
         lines += ["| 検査 | 減点 | 理由 |", "| --- | --- | --- |"]
         for r in result["reasons"]:
             lines.append(f"| {cell(r['検査'])} | {r['減点']} | {cell(r['理由'])} |")
+        # 近い組は全件の数を書き、表は先頭だけを載せる（長い表で報告が埋もれないように）。
+        for r in result["reasons"]:
+            pairs = r.get("近い組")
+            if not pairs:
+                continue
+            shown = pairs[:EDGE_PAIRS_SHOWN]
+            lines += ["", f"近い組（先頭 {len(shown)} 組、全 {len(pairs)} 組）:", "", "| 色 A | 色 B | 輝度差 |", "| --- | --- | --- |"]
+            for p in shown:
+                lines.append(f"| `{cell(p['a'])}` | `{cell(p['b'])}` | {p['差']:.1f} |")
     else:
         lines.append("減点の理由はありません。")
     return "\n".join(lines) + "\n"
@@ -311,7 +328,7 @@ def render_markdown(result):
 #  "引数": {"argv": "コマンドライン引数（--format と画像パスのリスト）。None なら sys.argv を使う"},
 #  "戻り値": {"code": "終了コード（0 合格、1 不合格、2 使い方の誤り）"},
 #  "副作用": {"標準出力": "json では画像ごとの判定結果を一行の JSON で、markdown では画像ごとの表を書く"},
-#  "補足": "json の出力は従来どおりで、--format を付けない時の出力は変わらない"}
+#  "補足": "点数・合否・終了コードは変わらない。json には 区画と地面の色差の理由に 近い組 が増える（キーの追加のみ）"}
 def main(argv=None):
     parser = argparse.ArgumentParser(description="GUI の画像を計算だけで採点する")
     parser.add_argument("--format", choices=["json", "markdown"], default="json", help="出力の形式（既定は json）")

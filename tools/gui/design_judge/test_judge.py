@@ -11,6 +11,8 @@ import sys
 import tempfile
 import unittest
 
+from PIL import Image
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import judge  # noqa: E402
@@ -144,6 +146,22 @@ class ScoringTest(unittest.TestCase):
     def test_contrast_formula(self):
         self.assertAlmostEqual(judge.contrast_ratio((255, 255, 255), (0, 0, 0)), 21.0, places=6)
         self.assertAlmostEqual(judge.contrast_ratio((40, 40, 40), (40, 40, 40)), 1.0, places=6)
+
+    # {"責務": {"test_close_pair_listed": "単色で隣り合う、輝度差の小さい二色の組が一覧に入ることを確かめる"},
+    #  "処理": ["左右で色の違う（輝度差 1 程度の）単色の画像を作る", "タイルの最頻色から similar_region_edges を呼ぶ", "組が一件で、二色の #rrggbb と輝度差が入ることを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "エラー": {"AssertionError": "組の数、二色の値、輝度差のいずれかが期待と違う"}}
+    def test_close_pair_listed(self):
+        img = Image.new("RGB", (48, 24), (100, 100, 100))
+        img.paste((104, 100, 100), (24, 0, 48, 24))
+        modes, tw = judge.tile_modes(img)
+        th = len(modes) // tw
+        pairs = judge.similar_region_edges(modes, tw, th)
+        self.assertEqual(len(pairs), 1, pairs)
+        self.assertEqual(pairs[0]["a"], "#646464")
+        self.assertEqual(pairs[0]["b"], "#686464")
+        self.assertAlmostEqual(pairs[0]["差"], 1.2, places=1)
 
     # {"責務": {"test_cli_exit_codes": "終了コードが合格で 0、不合格で 1、使い方の誤りで 2 になることを確かめる"},
     #  "処理": ["良い画像を CLI に渡し、0 を確かめる", "悪い画像を渡し、1 を確かめる", "引数無しで 2 を確かめる"],
