@@ -588,7 +588,7 @@ def _build_residential():
 
 # {
 #   "責務": "1 階の店舗を作る（大きな窓・看板の帯・平屋根）",
-#   "処理": ["基礎と外壁の箱を作る", "前面に看板の帯を載せる", "大きな窓（ショーウィンドウ）を窓枠と窓台つきで並べ、中央に入口の扉を置く", "壁の上端にコーニスの薄い箱を載せる", "平屋根の板を載せる"],
+#   "処理": ["基礎と外壁の箱を作る", "前面に看板の帯を載せる", "大きな窓（ショーウィンドウ）を窓枠と窓台つきで並べ、中央に入口の扉を置く", "壁の上端にコーニスの薄い箱を載せる", "平屋根の板を載せる", "屋根の外周に沿う縁の薄い箱を載せる"],
 #   "引数": null,
 #   "戻り値": {"objs": "作った物体のリスト"},
 #   "フィールド": null,
@@ -621,12 +621,16 @@ def _build_commercial():
     objs.append(_face_box("com_door", "front", W, D, -0.6, 0.6, 0.0, 2.2, _material(kind, "door")))
     # 平屋根の板（壁より少し大きく、薄く載せる）。
     objs.append(_box_object("com_roof", (-W / 2 - 0.2, -D / 2 - 0.2, h), (W / 2 + 0.2, D / 2 + 0.2, h + 0.15), _material(kind, "roof")))
+    # 屋根の縁の帯（屋根の外形より 0.1 m 外へ出す薄い箱。屋根の下端の上 0.1 m から厚さ 0.1 m）。
+    roof_out, edge_out, edge_lift, edge_t = 0.2, 0.1, 0.1, 0.1
+    objs.append(_box_object("com_roof_edge", (-W / 2 - roof_out - edge_out, -D / 2 - roof_out - edge_out, h + edge_lift),
+                            (W / 2 + roof_out + edge_out, D / 2 + roof_out + edge_out, h + edge_lift + edge_t), _material(kind, "roof")))
     return objs
 
 
 # {
 #   "責務": "工場を作る（のこぎり屋根・高い窓の帯・煙突 1 本）",
-#   "処理": ["基礎と外壁の箱を作る", "高い位置に窓の帯を、窓枠と窓台つきで並べる", "のこぎり屋根の断面を押し出して 4 つ並べる", "煙突を後ろ側の角に立てる", "前面に大きな搬入の扉を置く"],
+#   "処理": ["基礎と外壁の箱を作る", "高い位置に窓の帯を、窓枠と窓台つきで並べる", "のこぎり屋根の断面を押し出して 4 つ並べる", "煙突を後ろ側の角に立てる", "前面に大きな搬入の扉を置く", "のこぎり屋根の外周に沿う縁の薄い箱を載せる"],
 #   "引数": null,
 #   "戻り値": {"objs": "作った物体のリスト"},
 #   "フィールド": null,
@@ -664,6 +668,10 @@ def _build_industrial():
         objs.append(_extrude_object("ind_saw_{}".format(k), profile, "xz", -D / 2, D / 2, roof))
     # 煙突 1 本（後ろ側の右の角に、屋根から上へ立てる）。
     objs.append(_box_object("ind_chimney", (W / 2 - 3.0, D / 2 - 3.0, 5.0), (W / 2 - 1.6, D / 2 - 1.4, 10.0), _material(kind, "chimney")))
+    # 屋根の縁の帯（のこぎり屋根の外形より 0.1 m 外へ出す薄い箱。屋根の下端の上 0.1 m から厚さ 0.1 m）。
+    edge_out, edge_lift, edge_t = 0.1, 0.1, 0.1
+    objs.append(_box_object("ind_roof_edge", (-W / 2 - edge_out, -D / 2 - edge_out, h + edge_lift),
+                            (W / 2 + edge_out, D / 2 + edge_out, h + edge_lift + edge_t), roof))
     return objs
 
 
