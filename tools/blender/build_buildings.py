@@ -533,7 +533,7 @@ def _window_hoods(out, name, mat, face, W, D, zs, cols, win_w, win_h, start, ski
 
 # {
 #   "責務": "2 階建ての住宅を作る（外壁・窓の格子・窓の庇・切妻の屋根・玄関の扉）",
-#   "処理": ["基礎と外壁の箱を作る", "前後と左右の窓の格子を、窓枠と窓台つきで並べる", "窓の上端に庇を 1 個ずつ置く（窓台は既存のものを使う）", "玄関の扉を前面の中央に置く", "前面の 1 階分の高さに、バルコニーの薄い板を前へ出す", "壁の上端にコーニスの薄い箱を載せる", "切妻の屋根を押し出して載せる"],
+#   "処理": ["基礎と外壁の箱を作る", "前後と左右の窓の格子を、窓枠と窓台つきで並べる", "窓の上端に庇を 1 個ずつ置く（窓台は既存のものを使う）", "玄関の扉を前面の中央に置く", "前面の 1 階分の高さに、バルコニーの薄い板を前へ出す", "壁の上端にコーニスの薄い箱を載せる", "切妻の屋根を押し出して載せる", "切妻の屋根の下端の外形に沿って、縁の薄い箱を 4 個（前後・左右）輪のように載せる"],
 #   "引数": null,
 #   "戻り値": {"objs": "作った物体のリスト"},
 #   "フィールド": null,
@@ -583,6 +583,18 @@ def _build_residential():
     ridge = h + 2.0
     profile = [(-D / 2 - overhang, h), (D / 2 + overhang, h), (0.0, ridge)]
     objs.append(_extrude_object("res_roof", profile, "yz", -W / 2 - overhang, W / 2 + overhang, _material(kind, "roof")))
+    # 屋根の縁（商業と同じ厚さ 0.1 m・外形より 0.1 m 外・下端の上 0.1 m から）。
+    # 切妻は斜面なので、商業のように全面の板を載せると屋根に食い込む。そこで下端の外形に沿う輪にする。
+    roof_out, edge_out, edge_lift, edge_t = overhang, 0.1, 0.1, 0.1
+    edge_lo, edge_hi = h + edge_lift, h + edge_lift + edge_t
+    ex, ey = W / 2 + roof_out, D / 2 + roof_out
+    edge_mat = _material(kind, "roof")
+    # 前後の縁（X 方向に屋根の外形を覆う）。
+    objs.append(_box_object("res_roof_edge_front", (-ex - edge_out, -ey - edge_out, edge_lo), (ex + edge_out, -ey, edge_hi), edge_mat))
+    objs.append(_box_object("res_roof_edge_back", (-ex - edge_out, ey, edge_lo), (ex + edge_out, ey + edge_out, edge_hi), edge_mat))
+    # 左右の縁（前後の縁の間を埋める）。
+    objs.append(_box_object("res_roof_edge_left", (-ex - edge_out, -ey, edge_lo), (-ex, ey, edge_hi), edge_mat))
+    objs.append(_box_object("res_roof_edge_right", (ex, -ey, edge_lo), (ex + edge_out, ey, edge_hi), edge_mat))
     return objs
 
 
