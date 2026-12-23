@@ -9,6 +9,7 @@ import argparse
 import functools
 import json
 import sys
+from collections import Counter
 
 from PIL import Image, ImageFilter
 
@@ -148,6 +149,24 @@ def text_components(ink, width, height):
     return components
 
 
+# {"責務": {"inner_ink_mask": "文字として外された大きな塊の内側で、塊の地の色と十分に違う画素（文字の候補）を 255 で示すマスクを作る"},
+#  "処理": ["各塊で最も多い色を、塊の地の色とみなす", "塊の画素のうち、地の色と違い、比が INK_CONTRAST 以上のものに 255 を立てる", "地の色と同じ画素（カードの縁など）は候補にしない"],
+#  "引数": {"big": "文字として外された塊の画素番号のリストの一覧", "px": "画像のピクセルアクセス", "width": "画像の幅", "height": "画像の高さ"},
+#  "戻り値": {"ink": "画像と同じ大きさの bytearray（255 が内側の文字の候補）"},
+#  "補足": "カードの上の文字は、カードの縁と一つの塊につながって外されるため、この関数で拾い直す。背景は塊の地の色で、タイルの最頻色は使わない"}
+def inner_ink_mask(big, px, width, height):
+    ink = bytearray(width * height)
+    for members in big:
+        # 塊の中で最も多い色を、地の色とみなす。
+        ground = Counter(px[i % width, i // width] for i in members).most_common(1)[0][0]
+        for i in members:
+            y, x = divmod(i, width)
+            colour = px[x, y]
+            if colour != ground and contrast_ratio(colour, ground) >= INK_CONTRAST:
+                ink[i] = 255
+    return ink
+
+
 # {"責務": {"describe_text": "塊が文字らしければ、その箱と文字と背景のコントラストを返す"},
 #  "処理": ["塊の画素の範囲（箱）と、最も背景と離れた画素の色を求める", "大きさ・充填率・色味が文字の範囲なら記録する", "装飾の矩形（充填率が高い塊）や色付きの塊は文字にしない"],
 #  "引数": {"members": "一つの塊の画素番号のリスト", "px": "画像のピクセルアクセス", "modes": "tile_modes の結果", "tw": "一行あたりのタイル数", "width": "画像の幅"},
@@ -226,7 +245,7 @@ def colour_count(img):
 
 
 # {"責務": {"judge_image": "一枚の画像を四つの検査で採点し、点数と減点の理由を返す"},
-#  "処理": ["画像を RGB で開き、タイルの最頻色と文字の候補を求める", "文字のコントラスト、余白、区画の色差、色数の四つの減点を集める", "100 から減点の合計を引き、0〜100 に収める"],
+#  "処理": ["画像を RGB で開き、タイルの最頻色と文字の候補を求める", "文字と判定されなかった大きな塊の内側を、塊の地の色との対比で拾い直す", "文字のコントラスト、余白、区画の色差、色数の四つの減点を集める", "100 から減点の合計を引き、0〜100 に収める"],
 #  "引数": {"path": "判定する画像ファイルのパス"},
 #  "戻り値": {"result": "{score, passed, reasons, threshold} の辞書。reasons は {検査, 減点, 理由} のリスト。区画と地面の色差の理由には、色差の組の一覧を 近い組 として添える"},
 #  "エラー": {"FileNotFoundError": "画像が無い", "PIL.UnidentifiedImageError": "画像として開けない"}}
@@ -238,10 +257,20 @@ def judge_image(path):
     ink = ink_mask(img, modes, tw)
     px = img.load()
     texts = []
+    # 文字と判定されなかった大きな塊は、内側の文字を拾い直すために残す。
+    big = []
     for members in text_components(ink, width, height):
         text = describe_text(members, px, modes, tw, width)
         if text is not None:
             texts.append(text)
+        else:
+            big.append(members)
+    # カードの上の文字を、塊の地の色との対比で候補にし直す。
+    if big:
+        for members in text_components(inner_ink_mask(big, px, width, height), width, height):
+            text = describe_text(members, px, modes, tw, width)
+            if text is not None:
+                texts.append(text)
 
     low = [t for t in texts if t["contrast"] < WCAG_MIN_CONTRAST]
     margin = [t for t in texts if in_margin(t["box"], width, height)]

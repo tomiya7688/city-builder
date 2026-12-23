@@ -109,6 +109,16 @@ class SubtleDefectTest(unittest.TestCase):
         score = score_of_image(img, self.folder, "card_flat")
         self.assertLess(score, self.good_score, f"欠陥 {score} / 正常 {self.good_score}")
 
+    # {"責務": {"test_shifted_card_colour_scores_lower": "カードの色を文字との対比が 4.5 未満になる灰色に変えた時、カードの上の二行とも減点されることを確かめる"},
+    #  "処理": ["カードの色を (110, 110, 110) にして、文字との対比を 3.6 にする", "点数を求める", "二行とも低コントラストとして減点されるため、正常より 4 点以上低いことを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "エラー": {"AssertionError": "カードの上の文字が一行でも拾われず、減点が足りなかった"}}
+    def test_shifted_card_colour_scores_lower(self):
+        img = make_screen(card=(110, 110, 110))
+        score = score_of_image(img, self.folder, "card_shifted")
+        self.assertLessEqual(score, self.good_score - 4, f"欠陥 {score} / 正常 {self.good_score}")
+
 
 if __name__ == "__main__":
     unittest.main()
