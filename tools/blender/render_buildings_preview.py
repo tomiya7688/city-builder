@@ -51,31 +51,78 @@ def _place_all():
 
 
 # {
-#   "責務": "地面の材料を作る（ノイズで色にむらを付けた Principled BSDF）",
-#   "処理": ["新しい材料を作り、表面の粗さを設定する", "ノイズの模様をカラーランプに通し、ベースカラーへつなぐ"],
-#   "引数": {"name": "材料の名前", "dark_color": "むらの暗い側の色（RGBA）", "light_color": "むらの明るい側の色（RGBA）", "roughness": "表面の粗さ（0 から 1）", "noise_scale": "ノイズの細かさ（大きいほど細かい模様）"},
+#   "責務": "地面の材料を作る（ノイズで色にむらを付けた Principled BSDF。任意で大きな斑と表面の凹凸を足す）",
+#   "処理": ["新しい材料を作り、表面の粗さを設定する", "細かいノイズの模様（と任意で大きな斑の模様）を足し合わせ、カラーランプに通してベースカラーへつなぐ", "任意で細かいノイズを Bump に通し、法線へつなぐ（粒感・目地の凹凸）"],
+#   "引数": {"name": "材料の名前", "dark_color": "むらの暗い側の色（RGBA）", "light_color": "むらの明るい側の色（RGBA）", "roughness": "表面の粗さ（0 から 1）", "noise_scale": "ノイズの細かさ（大きいほど細かい模様）", "patch_scale": "大きな斑の細かさ（None なら斑を足さない）", "detail_scale": "表面の凹凸ノイズの細かさ（None なら凹凸を付けない）", "bump_strength": "凹凸の強さ（0 なら凹凸を付けない）"},
 #   "戻り値": "作った材料",
 #   "フィールド": null,
 #   "副作用": "bpy.data に材料を 1 つ追加する",
 #   "エラー": "なし",
-#   "補足": ["ノイズは乱数を使わないので、同じ引数なら毎回同じ模様になる"]
+#   "補足": ["ノイズは乱数を使わないので、同じ引数なら毎回同じ模様になる", "ノードの名前は City_ で始めて、後から探しやすくする"]
 # }
-def _make_surface_material(name, dark_color, light_color, roughness, noise_scale):
+def _make_surface_material(name, dark_color, light_color, roughness, noise_scale, patch_scale=None, detail_scale=None, bump_strength=0.0):
     # 材料を作り、ノードを使う設定にする。
     material = bpy.data.materials.new(name=name)
     material.use_nodes = True
     tree = material.node_tree
     bsdf = tree.nodes["Principled BSDF"]
     bsdf.inputs["Roughness"].default_value = roughness
-    # ノイズの模様を作り、暗い色と明るい色の間に割り当ててベースカラーへつなぐ。
+    # 細かい色むらのノイズを作る。
     noise = tree.nodes.new(type="ShaderNodeTexNoise")
+    noise.name = "City_Base_Noise"
     noise.inputs["Scale"].default_value = noise_scale
+    fac_output = noise.outputs["Fac"]
+    # 大きな斑を指定された時だけ、細かいむらと半分ずつ足し合わせる。
+    if patch_scale is not None:
+        patch = tree.nodes.new(type="ShaderNodeTexNoise")
+        patch.name = "City_Patch_Noise"
+        patch.inputs["Scale"].default_value = patch_scale
+        fine_half = _make_half_math(tree, "City_Fine_Half", noise.outputs["Fac"])
+        patch_half = _make_half_math(tree, "City_Patch_Half", patch.outputs["Fac"])
+        add = tree.nodes.new(type="ShaderNodeMath")
+        add.name = "City_Mix_Add"
+        add.operation = "ADD"
+        tree.links.new(fine_half.outputs[0], add.inputs[0])
+        tree.links.new(patch_half.outputs[0], add.inputs[1])
+        fac_output = add.outputs[0]
+    # 暗い色と明るい色の間に割り当て、ベースカラーへつなぐ。
     ramp = tree.nodes.new(type="ShaderNodeValToRGB")
+    ramp.name = "City_Base_Ramp"
     ramp.color_ramp.elements[0].color = dark_color
     ramp.color_ramp.elements[1].color = light_color
-    tree.links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+    tree.links.new(fac_output, ramp.inputs["Fac"])
     tree.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+    # 凹凸が指定された時だけ、細かいノイズを Bump に通して法線へつなぐ。
+    if detail_scale is not None and bump_strength > 0.0:
+        detail = tree.nodes.new(type="ShaderNodeTexNoise")
+        detail.name = "City_Detail_Noise"
+        detail.inputs["Scale"].default_value = detail_scale
+        bump = tree.nodes.new(type="ShaderNodeBump")
+        bump.name = "City_Bump"
+        bump.inputs["Strength"].default_value = bump_strength
+        tree.links.new(detail.outputs["Fac"], bump.inputs["Height"])
+        tree.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     return material
+
+
+# {
+#   "責務": "ノイズの Fac を 0.5 倍にする小さな計算ノードを作る（むらの足し合わせに使う）",
+#   "処理": ["Math ノードを掛け算に設定する", "入力 0 に元の Fac をつなぎ、入力 1 に 0.5 を入れる"],
+#   "引数": {"tree": "材料のノードツリー", "node_name": "ノードの名前", "source": "つなぐ元の出力ソケット"},
+#   "戻り値": "作った Math ノード",
+#   "フィールド": null,
+#   "副作用": "ノードツリーに Math ノードを 1 つ追加し、元の出力へつなぐ",
+#   "エラー": "なし",
+#   "補足": ["2 つの Fac を半分ずつ足すと、0 から 1 の範囲に収まる"]
+# }
+def _make_half_math(tree, node_name, source):
+    # 掛け算のノードを作り、係数 0.5 を入れて元の Fac をつなぐ。
+    node = tree.nodes.new(type="ShaderNodeMath")
+    node.name = node_name
+    node.operation = "MULTIPLY"
+    node.inputs[1].default_value = 0.5
+    tree.links.new(source, node.inputs[0])
+    return node
 
 
 # {
@@ -122,9 +169,11 @@ def _place_ground():
     road_half_width = 14.0
     sidewalk_width = 4.0
     # 材料は芝生・道路・歩道の 3 種類。
-    grass_material = _make_surface_material("芝生", (0.20, 0.27, 0.10, 1.0), (0.36, 0.40, 0.16, 1.0), 0.9, 6.0)
-    road_material = _make_surface_material("道路", (0.07, 0.07, 0.08, 1.0), (0.11, 0.11, 0.12, 1.0), 0.85, 40.0)
-    sidewalk_material = _make_surface_material("歩道", (0.50, 0.49, 0.45, 1.0), (0.60, 0.59, 0.55, 1.0), 0.9, 20.0)
+    # 芝生は大きな斑と細かいむらで濃淡を付け、道路は細かい粒感の凹凸を付ける。
+    # 歩道は道路より明るい色にして、境目が見えるようにする。
+    grass_material = _make_surface_material("芝生", (0.16, 0.24, 0.08, 1.0), (0.38, 0.44, 0.16, 1.0), 0.9, 24.0, patch_scale=3.0, detail_scale=120.0, bump_strength=0.05)
+    road_material = _make_surface_material("道路", (0.06, 0.06, 0.07, 1.0), (0.12, 0.12, 0.13, 1.0), 0.85, 40.0, detail_scale=300.0, bump_strength=0.2)
+    sidewalk_material = _make_surface_material("歩道", (0.66, 0.65, 0.61, 1.0), (0.78, 0.77, 0.73, 1.0), 0.9, 20.0, detail_scale=120.0, bump_strength=0.05)
     # 一番下の芝生、その上の道路、さらに上の歩道の順に置く。
     _make_strip("ground_grass", (center_x, 0.0), grass_size, grass_size, 0.0, grass_material)
     _make_strip("ground_road", (center_x, 0.0), strip_length, road_half_width * 2.0, 0.02, road_material)
