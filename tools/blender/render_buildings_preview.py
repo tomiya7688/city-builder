@@ -17,14 +17,19 @@ import os
 import sys
 
 import bpy
+import mathutils
 
 # 同じフォルダの build_buildings を読めるように、このファイルの場所を検索の先頭に足す。
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_buildings  # noqa: E402
+# 街路樹の模型（BUILDINGS_TREES が 1 の時だけ使う）。
+import build_trees  # noqa: E402
 
 # 並べる建物の種類と、横の間隔（メートル）。
 KINDS = ["residential", "commercial", "industrial", "office", "school"]
 SPACING = 34.0
+# 街路樹の木の間隔（メートル）。BUILDINGS_TREES が 1 の時だけ使う。
+STREET_TREE_SPACING = 8.0
 # 画像の大きさ（ピクセル）。
 WIDTH = int(os.environ.get("BUILDINGS_W", "1280"))
 HEIGHT = int(os.environ.get("BUILDINGS_H", "720"))
@@ -36,18 +41,45 @@ def _place_all():
       "責務": "5 種類の建物を横に並べる",
       "処理": "種類ごとに build を呼び、x 方向にずらす",
       "引数": null,
-      "戻り値": "なし",
+      "戻り値": "並べた建物の物体の一覧（街路樹の範囲を求めるのに使う）",
       "フィールド": null,
       "副作用": "場面に建物を追加する",
       "エラー": "build が例外を出せばそのまま伝える",
       "補足": "並びは KINDS の順"
     }
     """
+    # 並べた建物の物体を、順に集めておく。
+    placed = []
     # 種類ごとに建物を作り、横にずらして並べる。
     for index, kind in enumerate(KINDS):
         objects = build_buildings.build(kind)
         for obj in objects:
             obj.location.x += index * SPACING
+        placed.extend(objects)
+    return placed
+
+
+# {
+#   "責務": "建物の物体の並びから、左右の端の x 座標（メートル）を求める",
+#   "処理": ["各物体の境界の 8 隅を、ワールド座標に直す", "全部の隅の x の最小と最大を取り、左端と右端とする"],
+#   "引数": {"objects": "並べた建物の物体の一覧（_place_all の戻り値）"},
+#   "戻り値": {"x_start": "左端の x 座標（メートル）", "x_end": "右端の x 座標（メートル）"},
+#   "フィールド": null,
+#   "副作用": "なし（物体は変えない）",
+#   "エラー": "物体が一つも無い時は ValueError を出す",
+#   "補足": ["回転していない箱の並びを前提にしても、隅を全部見るので端の見落としを防ぐ", "街路樹はこの範囲に沿って並べる"]
+# }
+def _building_x_range(objects):
+    # 物体が無ければ範囲を決められないので、ここで止める。
+    if not objects:
+        raise ValueError("建物の物体が無いため、街路樹の範囲を決められません")
+    xs = []
+    for obj in objects:
+        # 境界の 8 隅をワールド座標に直し、x だけを集める。
+        for corner in obj.bound_box:
+            world = obj.matrix_world @ mathutils.Vector(corner)
+            xs.append(world.x)
+    return min(xs), max(xs)
 
 
 # {
@@ -336,7 +368,11 @@ def main():
     # 空の場面から始める。
     bpy.ops.wm.read_factory_settings(use_empty=True)
     _place_ground()
-    _place_all()
+    buildings = _place_all()
+    # 街路樹は BUILDINGS_TREES が "1" の時だけ、道路の縁に建物の並びの左右の端まで置く（既定は変えない）。
+    if os.environ.get("BUILDINGS_TREES") == "1":
+        x_start, x_end = _building_x_range(buildings)
+        build_trees.place_street_trees(x_start, x_end, STREET_TREE_SPACING)
     center_x = SPACING * (len(KINDS) - 1) / 2.0
     _camera_and_light(center_x)
     # 近景の確認用。BUILDINGS_CLOSEUP が 1 の時だけ、縁石の近くのカメラに変える（既定は変えない）。
