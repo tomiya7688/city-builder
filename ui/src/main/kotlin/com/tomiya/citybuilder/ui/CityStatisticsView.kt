@@ -5,6 +5,7 @@ import com.tomiya.citybuilder.process.BuildingState
 import com.tomiya.citybuilder.process.BuildingLifecycle
 import com.tomiya.citybuilder.process.CommercialDemand
 import com.tomiya.citybuilder.process.DemandReport
+import com.tomiya.citybuilder.process.EmploymentRegistry
 import com.tomiya.citybuilder.process.GoodCategory
 import com.tomiya.citybuilder.process.ResidentialDemand
 import com.tomiya.citybuilder.process.HouseholdRegistry
@@ -20,9 +21,10 @@ import com.tomiya.citybuilder.process.ZoneUse
     "demand": "住宅の空きと雇用の指標（参照のみ）",
     "treasury": "資金（参照のみ）",
     "residential": "住宅の需要（参照のみ。無ければ需要の行は出さない）",
-    "commercial": "商業の需要（参照のみ。無ければ商業の需要の行は出さない）"
+    "commercial": "商業の需要（参照のみ。無ければ商業の需要の行は出さない）",
+    "employment": "勤務先の登録（参照のみ。無ければ就業数と雇用の空きの行は出さない）"
   },
-  "処理": ["用途ごとに状態別の建物数を集計する", "住民・世帯・住宅の空き・雇用・資金を集計する", "集計の結果を行の文字列に整える"],
+  "処理": ["用途ごとに状態別の建物数を集計する", "住民・世帯・住宅の空き・雇用・資金を集計する", "就業数と雇用の空きを勤務先の登録から取る", "集計の結果を行の文字列に整える"],
   "副作用": {},
   "補足": ["統計は表示のための計算であり、都市の状態を変えない", "数はProcessの状態から毎回数える", "集計と整形は別の関数に分けている"]
 }
@@ -34,6 +36,7 @@ final class CityStatisticsView(
     private val treasury: Treasury,
     private val residential: ResidentialDemand? = null,
     private val commercial: CommercialDemand? = null,
+    private val employment: EmploymentRegistry? = null,
 ) {
 
     /*
@@ -48,8 +51,9 @@ final class CityStatisticsView(
         val useLines = ZoneUse.entries.map { formatUse(countUse(it, buildings)) }
         val demandLines = residential?.let { listOf(formatResidentialDemand(it)) } ?: emptyList()
         val commercialLines = commercial?.let { model -> GoodCategory.entries.map { formatCommercialDemand(model, it) } } ?: emptyList()
+        val employmentLines = employment?.let { formatEmployment(it) } ?: emptyList()
         // 見出しで「建物」と「人口と経済」を区切り、数字の行を読みやすくする
-        val lines = listOf("建物") + useLines + listOf("人口と経済") + formatTotals(countTotals(buildings)) + demandLines + commercialLines
+        val lines = listOf("建物") + useLines + listOf("人口と経済") + formatTotals(countTotals(buildings)) + employmentLines + demandLines + commercialLines
         // 上限行数を超えた分は、最後の行で「…ほか N 行」にまとめる
         return limitLines(lines).joinToString("\n")
     }
@@ -154,6 +158,22 @@ final class CityStatisticsView(
         "住宅の空き: ${totals.housingVacancy} 戸",
         "雇用: ${totals.jobs} 人分",
         "資金: ${totals.treasury}",
+    )
+
+    /*
+    {
+      "責務": { "formatEmployment": "就業数と雇用の空きを、行の文字列の一覧にする（整形のみ）" },
+      "処理": ["勤務先の登録から就業数（勤務先が決まっている住民の数）を数える", "雇用の空きを勤務先の登録から取る", "二つをそれぞれ一行にする"],
+      "引数": { "employment": "勤務先の登録（参照のみ）" },
+      "戻り値": { "lines": "就業数と雇用の空きの行" },
+      "副作用": "なし",
+      "エラー": {},
+      "補足": ["値は EmploymentRegistry の既存の問い合わせだけを使い、新しい計算は持たない"]
+    }
+    */
+    private fun formatEmployment(employment: EmploymentRegistry): List<String> = listOf(
+        "就業数: ${employment.exportWorkplaces().size} 人",
+        "雇用の空き: ${employment.vacantJobs()} 人分",
     )
 
     /*
