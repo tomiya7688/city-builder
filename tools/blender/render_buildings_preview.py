@@ -371,6 +371,8 @@ def main():
     buildings = _place_all()
     # 街路樹は BUILDINGS_TREES が "1" の時だけ、道路の縁に建物の並びの左右の端まで置く（既定は変えない）。
     if os.environ.get("BUILDINGS_TREES") == "1":
+        # 建物を動かした直後は行列（matrix_world）が古いので、範囲を求める前にビューレイヤーを更新する。
+        bpy.context.view_layer.update()
         x_start, x_end = _building_x_range(buildings)
         build_trees.place_street_trees(x_start, x_end, STREET_TREE_SPACING)
     center_x = SPACING * (len(KINDS) - 1) / 2.0
