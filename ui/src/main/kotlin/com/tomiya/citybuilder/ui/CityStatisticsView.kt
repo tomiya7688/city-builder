@@ -69,7 +69,7 @@ final class CityStatisticsView(
       "補足": ["上限行数は MAX_LINES（既定 20 行）", "省略の行も上限行数の一行に数える"]
     }
     */
-    private fun limitLines(lines: List<String>): List<String> {
+    internal fun limitLines(lines: List<String>): List<String> {
         if (lines.size <= MAX_LINES) return lines
         // 最後の一行は省略の文に使うため、残す行は上限より一つ少なくする
         val shown = lines.take(MAX_LINES - 1)

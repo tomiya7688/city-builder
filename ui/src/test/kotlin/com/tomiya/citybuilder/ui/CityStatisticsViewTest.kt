@@ -227,6 +227,26 @@ final class CityStatisticsViewTest {
 
     /*
     {
+      "責務": { "omitsOverflowLinesWithCount": "上限行数を超える行の一覧を渡した時、上限行数ちょうどに収まり、最後の行が省いた数の「…ほか 4 行」になることを確かめる（試験のみ）" },
+      "処理": ["上限行数より三行多い行の一覧を作る", "limitLines に渡し、結果の行数が上限行数（20 行）であることを確かめる", "最後の行が「…ほか 4 行」であることを確かめる"],
+      "副作用": "なし",
+      "エラー": {},
+      "補足": ["省いた数は、渡した行数 23 から残した行数 19 を引いた 4 行（上限より三行多い分 + 最後の省略の一行）"]
+    }
+    */
+    @Test
+    fun omitsOverflowLinesWithCount() {
+        val lifecycle = BuildingLifecycle(EventQueue(), CityLayout(TerrainGrid(20, 20, emptySet())), ZoningMap(), SimulationClock(), 1_000L)
+        val demand = com.tomiya.citybuilder.process.DemandReport(lifecycle, jobsPerBuilding = 5)
+        val view = CityStatisticsView(lifecycle, HouseholdRegistry(), demand, com.tomiya.citybuilder.process.Treasury(0L))
+        val input = (1..CityStatisticsView.MAX_LINES + 3).map { "行$it" }
+        val limited = view.limitLines(input)
+        assertEquals(CityStatisticsView.MAX_LINES, limited.size)
+        assertEquals("…ほか 4 行", limited.last())
+    }
+
+    /*
+    {
       "責務": { "omitsDemandLinesWhenNotGiven": "需要の計算を渡さない時、住宅と商業の需要の行を出さないことを確かめる（試験のみ）" },
       "処理": ["需要の計算を渡さずに統計を描く", "最後の行が資金の行であり、需要の行が無いことを確かめる"],
       "副作用": "なし",
