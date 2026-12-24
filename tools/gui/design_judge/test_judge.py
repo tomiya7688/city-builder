@@ -264,5 +264,21 @@ class TinyTextTest(unittest.TestCase):
             self.assertLess(y1 - y0, judge.TEXT_MIN_HEIGHT)
 
 
+class SameColourPlotTest(unittest.TestCase):
+    """区画が地面と同色の画面（bad_08）は、画素だけでは判定器が見分けられないことを確かめる。"""
+
+    # {"責務": {"test_same_colour_plot_equals_ground_only_screen": "bad_08 の画像が、区画の無い地面だけの画面と画素で一致することを確かめる"},
+    #  "処理": ["bad_08 の画像を作る", "同じ地の色で区画を描かない画面を作る", "二つの画像の差分が無いことを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "エラー": {"AssertionError": "二つの画像に差があった（区画の見分けが画素で可能になった、または作り方が変わった）"},
+    #  "補足": "画素が一致するなら、どの検査も両者を区別できない。減点を増やすには、区画の位置の情報（基準の画面など）を判定器に渡す必要がある"}
+    def test_same_colour_plot_equals_ground_only_screen(self):
+        from PIL import ImageChops
+        plot = tc.make_bad_same_colour_plot().convert("RGB")
+        ground_only = tc.make_layout(bg=(120, 160, 90)).convert("RGB")
+        self.assertIsNone(ImageChops.difference(plot, ground_only).getbbox())
+
+
 if __name__ == "__main__":
     unittest.main()
