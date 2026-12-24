@@ -1,7 +1,7 @@
 """計算だけで GUI の見た目を 0〜100 点に採点する判定器。
 
-学習済みモデルも鍵も使わず、画素の値から次の五つを検査する。
-文字のコントラスト、画面端からの余白、ボタンの大きさ、区画と地面の色差、色数の少なさ。
+学習済みモデルも鍵も使わず、画素の値から次の六つを検査する。
+文字のコントラスト、文字の大きさ、画面端からの余白、ボタンの大きさ、区画と地面の色差、色数の少なさ。
 点数は 100 から各検査の減点を引いた値で、閾値未満は不合格（終了コード 1）。
 """
 
@@ -32,9 +32,16 @@ TEXT_MIN_INK = 12
 TEXT_MAX_FILL = 0.6
 TEXT_MAX_CHROMA = 50
 # 文字の候補の高さと幅の範囲（px）。
+# 高さの下限 6 px の根拠: 校正の良い画像の文字は最小 8 px（320x200）・10 px（1280x800）、校正の悪い bad_05 は 3 px なので、その間を取る。
 TEXT_MIN_HEIGHT = 6
 TEXT_MAX_HEIGHT = 40
 TEXT_MAX_WIDTH = 400
+# 高さが TEXT_MIN_HEIGHT 未満の文字（読めない大きさ）1 件あたりの減点（上限 40 点）。bad_05 の 2 件で 20 点減点し、80 点になる。
+TINY_TEXT_POINTS = 10
+# 読めない大きさの文字の候補の最小の幅（px）。点や 1〜2 文字の欠片を除く。
+TINY_TEXT_MIN_WIDTH = 6
+# 読めない大きさの文字の充填率の上限。縮んだ文字は 0.8〜0.9 になり（bad_05）、実線の区画は 1.0 に近いので、その間を取る。
+TINY_TEXT_MAX_FILL = 0.95
 # 画面端からこの距離（px）未満に要素があると余白不足。
 MARGIN_PX = 8
 # 余白不足の文字 1 件あたりの減点（上限 40 点）。画面からはみ出す文字は見た目の欠陥として重く扱う。
@@ -179,6 +186,24 @@ def dilated_blobs(ink, width, height):
                         stack.append(j)
         blobs.append(members)
     return blobs
+
+
+# {"責務": {"tiny_text_boxes": "高さが TEXT_MIN_HEIGHT 未満で、文字の大きさ（幅・画素数・充填率）の条件を満たす塊の箱の一覧を返す"},
+#  "処理": ["ink の塊ごとに、箱の高さと幅を求める", "高さが TEXT_MIN_HEIGHT 未満、幅が TINY_TEXT_MIN_WIDTH 以上、画素数が TEXT_MIN_INK 以上、充填率が TINY_TEXT_MAX_FILL 以下の塊だけを残す"],
+#  "引数": {"ink": "ink_mask の結果", "width": "画像の幅", "height": "画像の高さ"},
+#  "戻り値": {"boxes": "読めない大きさの文字の箱 (x0, y0, x1, y1) のリスト"},
+#  "補足": "縮んだ文字は塗りつぶしに近くなるため、describe_text の充填率の上限を使わない。実線の区画は充填率が 1 に近いので TINY_TEXT_MAX_FILL で除く"}
+def tiny_text_boxes(ink, width, height):
+    boxes = []
+    for members in text_components(ink, width, height):
+        xs = [i % width for i in members]
+        ys = [i // width for i in members]
+        x0, x1, y0, y1 = min(xs), max(xs) + 1, min(ys), max(ys) + 1
+        box_w, box_h = x1 - x0, y1 - y0
+        fill = len(members) / (box_w * box_h)
+        if box_h < TEXT_MIN_HEIGHT and box_w >= TINY_TEXT_MIN_WIDTH and len(members) >= TEXT_MIN_INK and fill <= TINY_TEXT_MAX_FILL:
+            boxes.append((x0, y0, x1, y1))
+    return boxes
 
 
 # {"責務": {"boxes_overlap": "二つの箱が一部でも重なるかを返す"},
@@ -342,8 +367,8 @@ def colour_count(img):
     return sum(1 for pixels, _ in colours if pixels >= MIN_COLOUR_PIXELS)
 
 
-# {"責務": {"judge_image": "一枚の画像を四つの検査で採点し、点数と減点の理由を返す"},
-#  "処理": ["画像を RGB で開き、タイルの最頻色と文字の候補を求める", "文字と判定されなかった大きな塊の内側を、タイルの背景との対比で拾い直す", "文字のコントラスト、余白、ボタンの大きさ、区画の色差、色数の五つの減点を集める", "100 から減点の合計を引き、0〜100 に収める"],
+# {"責務": {"judge_image": "一枚の画像を六つの検査で採点し、点数と減点の理由を返す"},
+#  "処理": ["画像を RGB で開き、タイルの最頻色と文字の候補を求める", "文字と判定されなかった大きな塊の内側を、タイルの背景との対比で拾い直す", "文字のコントラスト、文字の大きさ、余白、ボタンの大きさ、区画の色差、色数の六つの減点を集める", "100 から減点の合計を引き、0〜100 に収める"],
 #  "引数": {"path": "判定する画像ファイルのパス"},
 #  "戻り値": {"result": "{score, passed, reasons, threshold} の辞書。reasons は {検査, 減点, 理由} のリスト。区画と地面の色差の理由には、色差の組の一覧を 近い組 として添える"},
 #  "エラー": {"FileNotFoundError": "画像が無い", "PIL.UnidentifiedImageError": "画像として開けない"}}
@@ -386,6 +411,14 @@ def judge_image(path):
                 "減点": min(40, sum(6 if t["contrast"] < SEVERE_CONTRAST else 2 for t in low)),
                 "理由": f"WCAG {WCAG_MIN_CONTRAST} 未満の文字が {len(low)} 件（最小 {worst:.2f}）",
             })
+    # 高さが TEXT_MIN_HEIGHT 未満の文字（読めない大きさ）を数える。describe_text では高さの下限で外れるため、ここで別に数える。
+    tiny = tiny_text_boxes(ink, width, height)
+    if tiny:
+        reasons.append({
+            "検査": "文字の大きさ",
+            "減点": min(40, TINY_TEXT_POINTS * len(tiny)),
+            "理由": f"高さ {TEXT_MIN_HEIGHT} px 未満の文字が {len(tiny)} 件",
+        })
     if margin:
         reasons.append({
             "検査": "画面端の余白",

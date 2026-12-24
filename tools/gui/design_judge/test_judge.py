@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import judge  # noqa: E402
 import make_set  # noqa: E402
+import test_calibration as tc  # noqa: E402
 
 CALIBRATION = os.path.join(HERE, "calibration")
 GOOD = sorted(glob.glob(os.path.join(CALIBRATION, "good_*.png")))
@@ -196,6 +197,71 @@ class ScoringTest(unittest.TestCase):
         self.assertIn("| 文字のコントラスト |", bad.stdout)
         self.assertEqual(default.returncode, 0, default.stderr)
         self.assertTrue(json.loads(default.stdout)["passed"])
+
+
+class TinyTextTest(unittest.TestCase):
+    """読めない大きさの文字（高さが TEXT_MIN_HEIGHT 未満）の検査を確かめる。"""
+
+    # {"責務": {"test_bad_05_tiny_text_is_penalised": "本文を縮めた画像（bad_05）が「文字の大きさ」で減点され、不合格になることを確かめる"},
+    #  "処理": ["縮めた文字の画像を一時ファイルに保存する", "judge_image で判定する", "文字の大きさの減点が 20 点、点数が閾値未満になることを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "副作用": {"一時ファイル": "一時フォルダに PNG を一つ書く（TemporaryDirectory で消える）"},
+    #  "エラー": {"AssertionError": "減点の検査が無い、減点の値が違う、または点数が閾値以上になった"}}
+    def test_bad_05_tiny_text_is_penalised(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "bad_05.png")
+            tc.make_bad_tiny_text().save(path)
+            result = judge.judge_image(path)
+        tiny = [r for r in result["reasons"] if r["検査"] == "文字の大きさ"]
+        self.assertEqual(len(tiny), 1, result["reasons"])
+        self.assertEqual(tiny[0]["減点"], 2 * judge.TINY_TEXT_POINTS)
+        self.assertLess(result["score"], judge.PASS_THRESHOLD)
+
+    # {"責務": {"test_good_images_have_no_tiny_text": "良い画像（校正セットと 320x200 の既定の画面）に「文字の大きさ」の減点が無いことを確かめる"},
+    #  "処理": ["校正セットの良い画像の判定結果で、文字の大きさの検査が無いことを確かめる", "良い画像の既定の画面を一時ファイルに保存して判定し、同じく無いことを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "副作用": {"一時ファイル": "一時フォルダに PNG を書く（TemporaryDirectory で消える）"},
+    #  "エラー": {"AssertionError": "良い画像に文字の大きさの減点が付いた"}}
+    def test_good_images_have_no_tiny_text(self):
+        for path in GOOD:
+            with self.subTest(image=os.path.basename(path)):
+                kinds = [r["検査"] for r in score_of(path)["reasons"]]
+                self.assertNotIn("文字の大きさ", kinds)
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, kwargs in tc.GOOD_CASES.items():
+                path = os.path.join(tmp, name + ".png")
+                tc.make_layout(**kwargs).save(path)
+                with self.subTest(image=name):
+                    kinds = [r["検査"] for r in judge.judge_image(path)["reasons"]]
+                    self.assertNotIn("文字の大きさ", kinds)
+
+    # {"責務": {"test_solid_bar_is_not_text": "高さが低い実線の帯（充填率が 1 に近い）は、読めない文字として数えないことを確かめる"},
+    #  "処理": ["白地に高さ 2 px の黒い帯を描く", "主の候補のマスクを作り、tiny_text_boxes を呼ぶ", "箱が無いことを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "エラー": {"AssertionError": "実線の帯が文字として数えられた"}}
+    def test_solid_bar_is_not_text(self):
+        img = Image.new("RGB", (100, 60), (255, 255, 255))
+        img.paste((0, 0, 0), (10, 20, 60, 22))
+        modes, tw = judge.tile_modes(img)
+        ink = judge.ink_mask(img, modes, tw)
+        self.assertEqual(judge.tiny_text_boxes(ink, 100, 60), [])
+
+    # {"責務": {"test_tiny_text_boxes_found": "縮めた文字の二行が、それぞれ一つの箱として見つかることを確かめる"},
+    #  "処理": ["bad_05 の画像を作る", "主の候補のマスクを作り、tiny_text_boxes を呼ぶ", "箱が二つで、高さが TEXT_MIN_HEIGHT 未満であることを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "エラー": {"AssertionError": "箱の数や高さが期待と違う"}}
+    def test_tiny_text_boxes_found(self):
+        img = tc.make_bad_tiny_text().convert("RGB")
+        modes, tw = judge.tile_modes(img)
+        ink = judge.ink_mask(img, modes, tw)
+        boxes = judge.tiny_text_boxes(ink, img.width, img.height)
+        self.assertEqual(len(boxes), 2, boxes)
+        for x0, y0, x1, y1 in boxes:
+            self.assertLess(y1 - y0, judge.TEXT_MIN_HEIGHT)
 
 
 if __name__ == "__main__":
