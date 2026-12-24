@@ -533,7 +533,7 @@ def _window_hoods(out, name, mat, face, W, D, zs, cols, win_w, win_h, start, ski
 
 # {
 #   "責務": "2 階建ての住宅を作る（外壁・窓の格子・窓の庇・切妻の屋根・玄関の扉）",
-#   "処理": ["基礎と外壁の箱を作る", "前後と左右の窓の格子を、窓枠と窓台つきで並べる", "窓の上端に庇を 1 個ずつ置く（窓台は既存のものを使う）", "玄関の扉を前面の中央に置く", "前面の 1 階分の高さに、バルコニーの薄い板を前へ出す", "壁の上端にコーニスの薄い箱を載せる", "切妻の屋根を押し出して載せる", "切妻の屋根の下端の外形に沿って、縁の薄い箱を 4 個（前後・左右）輪のように載せる"],
+#   "処理": ["基礎と外壁の箱を作る", "前後と左右の窓の格子を、窓枠と窓台つきで並べる", "窓の上端に庇を 1 個ずつ置く（窓台は既存のものを使う）", "玄関の扉を前面の中央に置く", "前面の 1 階分の高さに、バルコニーの薄い板を前へ出す", "前面の中央の窓の列の下に、階ごとのベランダの手すりの薄い箱を置く", "壁の上端にコーニスの薄い箱を載せる", "切妻の屋根を押し出して載せる", "切妻の屋根の下端の外形に沿って、縁の薄い箱を 4 個（前後・左右）輪のように載せる"],
 #   "引数": null,
 #   "戻り値": {"objs": "作った物体のリスト"},
 #   "フィールド": null,
@@ -578,6 +578,13 @@ def _build_residential():
     # 幅は前面の幅から左右 0.2 m ずつ引き、奥行きは 1.6 m、厚さは 0.1 m。
     balcony_inset, balcony_out, balcony_t = 0.2, 1.6, 0.1
     objs.append(_box_object("res_balcony", (-W / 2 + balcony_inset, -D / 2 - balcony_out, FLOOR_H), (W / 2 - balcony_inset, -D / 2 + EMBED, FLOOR_H + balcony_t), _material(kind, "trim")))
+    # 前面の中央の窓の列の下に、階ごとのベランダの手すり（薄い箱）を置く。
+    # 幅 2.4 m・高さ 0.9 m・厚さ 0.08 m。床の高さの 0.1 m 上から立ち上げ、壁から 0.4 m 外に置く。
+    rail_w, rail_h, rail_t, rail_out, rail_lift = 2.4, 0.9, 0.08, 0.4, 0.1
+    rail_y0 = -D / 2 - rail_out
+    for f in range(floors):
+        rail_z0 = f * FLOOR_H + rail_lift
+        objs.append(_box_object("res_balcony_{}".format(f + 1), (-rail_w / 2, rail_y0, rail_z0), (rail_w / 2, rail_y0 + rail_t, rail_z0 + rail_h), _material(kind, "trim")))
     # 切妻の屋根。奥行き方向の断面を押し出して、棟を X 方向に通す。
     overhang = 0.4
     ridge = h + 2.0
