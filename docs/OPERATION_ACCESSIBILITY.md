@@ -187,6 +187,14 @@
 - 未確認: Wine と Windows での UIA の木、3D の画面の目視です。
 
 
+### 建物の模型と街路樹（tools/blender）
+
+| 項目 | 状態 | 根拠（ファイル名・関数名） |
+| --- | --- | --- |
+| 住宅のベランダの手すり | 実装済み | `tools/blender/build_buildings.py` の `_build_residential`。階ごとに薄い箱の手すり 1 個（`res_balcony_<階>`、幅 2.4 m・高さ 0.9 m）を、前面の中央の窓の列の下に置きます。床の板（`res_balcony`）は別に 1 個です。住宅は 88 個（利用者の計数。この確認では再計測していません） |
+| 切妻の屋根の縁 | 実装済み | `tools/blender/build_buildings.py` の `_build_residential`。屋根の下端の外形に沿って、`res_roof_edge_front`・`_back`・`_left`・`_right` の 4 個を載せます |
+| 街路樹 | 実装済み（`BUILDINGS_TREES=1` の時だけ） | `tools/blender/build_trees.py`（`place_street_trees`）、`render_buildings_preview.py`（範囲は `_building_x_range` で求める。求める前に `bpy.context.view_layer.update()` で行列を更新）、`measure_trees.py`。本数は修正後 40 本（利用者の計測の結果。この確認では再計測していません） |
+
 ## 決めたこと（GUI の見た目と表示）
 
 - 見た目は 2.5D（等角投影）にする。盤面の格子は既存のセル座標をそのまま使い、建物は高さのある直方体として描く。高さは用途と状態で変える。描画は ShapeRenderer で行い、文字の画面と座標を共有する。
