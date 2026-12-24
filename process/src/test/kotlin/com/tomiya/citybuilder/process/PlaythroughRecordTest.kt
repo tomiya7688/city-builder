@@ -80,14 +80,15 @@ final class PlaythroughRecordTest {
 
     /*
     {
-      "責務": { "PeriodRecord": "一期間の終わりの都市の状態（書き出す六つの項目）を表す" },
+      "責務": { "PeriodRecord": "一期間の終わりの都市の状態（書き出す七つの項目）を表す" },
       "フィールド": {
         "treasury": "資金（残高）",
         "residents": "住民の数",
         "households": "住宅の建物数（稼働中または空室の住宅）",
         "vacancies": "住宅の空室（定員の合計から住民を引いた数、0 未満にしない）",
         "unemployed": "就業者がいない住民の数",
-        "jobs": "事業所の雇用の合計"
+        "jobs": "事業所の雇用の合計",
+        "admitted": "その期に受け入れた住民の人数（記録が無い期は 0）"
       },
       "副作用": {},
       "補足": ["書き出す順は JSON のキーの順と同じ"]
@@ -100,6 +101,7 @@ final class PlaythroughRecordTest {
         val vacancies: Int,
         val unemployed: Int,
         val jobs: Int,
+        val admitted: Int,
     )
 
     /*
@@ -122,30 +124,35 @@ final class PlaythroughRecordTest {
         val records = mutableListOf<PeriodRecord>()
         repeat(periods) {
             city.runner.advanceTo(city.parts.clock.tick + periodMs)
-            records += recordPeriod(city, jobsPerBuilding)
+            // 進めた直後に締まった期の番号（時刻から決まる。期の番号は 0 から）
+            val settledPeriod = city.parts.clock.tick / periodMs - 1
+            val admitted = city.runner.admittedByPeriod()[settledPeriod] ?: 0
+            records += recordPeriod(city, jobsPerBuilding, admitted)
         }
         return records
     }
 
     /*
     {
-      "責務": { "recordPeriod": "今の都市の状態を、書き出す六つの項目として読む（問い合わせだけを行う）" },
+      "責務": { "recordPeriod": "今の都市の状態を、書き出す七つの項目として読む（問い合わせだけを行う）" },
       "処理": [
         "住宅の建物を集め、住民の数と稼働中または空室の住宅の数を数える",
         "DemandReport で空室と雇用の合計を求める（空室は 0 未満にしない）",
         "住宅の住民のうち、勤務先（EmploymentRegistry.workplaceOf）が無い人を失業として数える",
-        "資金を Treasury.balance で読む"
+        "資金を Treasury.balance で読む",
+        "受け入れた人数を引数のまま記録に入れる"
       ],
       "引数": {
         "city": "読む都市",
-        "jobsPerBuilding": "非住宅の一棟あたりの雇用数（DemandReport に渡す）"
+        "jobsPerBuilding": "非住宅の一棟あたりの雇用数（DemandReport に渡す）",
+        "admitted": "その期に受け入れた住民の人数（WorldStepRunner.admittedByPeriod から読んだ値）"
       },
       "戻り値": { "record": "一期間の終わりの状態" },
       "副作用": { "なし": "問い合わせだけを行う" },
       "補足": ["失業は取れる（住民ごとに勤務先の有無を見る）ため 0 にはしない"]
     }
     */
-    private fun recordPeriod(city: CityWorld, jobsPerBuilding: Int): PeriodRecord {
+    private fun recordPeriod(city: CityWorld, jobsPerBuilding: Int, admitted: Int): PeriodRecord {
         val residential = city.parts.lifecycle.exportBuildings().filter { it.use == ZoneUse.RESIDENTIAL }
         val residents = residential.sumOf { it.residents.size }
         val households = residential.count { it.state == BuildingState.OPERATING || it.state == BuildingState.VACANT }
@@ -158,6 +165,7 @@ final class PlaythroughRecordTest {
             vacancies = demand.housingVacancy().coerceAtLeast(0),
             unemployed = unemployed,
             jobs = demand.jobs(),
+            admitted = admitted,
         )
     }
 
@@ -165,7 +173,7 @@ final class PlaythroughRecordTest {
     {
       "責務": { "toJson": "期の記録を、sample_playthrough.json と同じ形の JSON の文字列にする" },
       "処理": [
-        "periods の配列に、期ごとに六つのキーを、この順で書く",
+        "periods の配列に、期ごとに七つのキーを、この順で書く（admitted は末尾）",
         "全体を { \"periods\": [...] } で包む"
       ],
       "引数": { "records": "期の終わりごとの記録" },
@@ -176,7 +184,7 @@ final class PlaythroughRecordTest {
     private fun toJson(records: List<PeriodRecord>): String {
         val body = records.joinToString(",\n") { r ->
             "    {\"treasury\": ${r.treasury}, \"residents\": ${r.residents}, \"households\": ${r.households}, " +
-                "\"vacancies\": ${r.vacancies}, \"unemployed\": ${r.unemployed}, \"jobs\": ${r.jobs}}"
+                "\"vacancies\": ${r.vacancies}, \"unemployed\": ${r.unemployed}, \"jobs\": ${r.jobs}, \"admitted\": ${r.admitted}}"
         }
         return "{\n  \"periods\": [\n$body\n  ]\n}\n"
     }

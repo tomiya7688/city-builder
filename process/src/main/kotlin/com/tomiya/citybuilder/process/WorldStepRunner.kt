@@ -45,6 +45,9 @@ final class WorldStepRunner(
     // 締め済みの経済の期間の数（時刻から決まるので保存しなくてよい）
     private var settledEconomyPeriods: Long = parts.clock.tick / (economy?.periodMs ?: 1L)
 
+    // 期の番号（締めた順）から、その期に受け入れた住民の人数への記録（問い合わせ専用の読み取りに使う）
+    private val admittedPerPeriod: MutableMap<Long, Int> = mutableMapOf()
+
     /*
     {
       "責務": { "advanceTo": "目標の時刻まで、予定された出来事を処理して時計を進める" },
@@ -96,9 +99,13 @@ final class WorldStepRunner(
     /*
     {
       "責務": { "settleFiscalUntil": "時刻までに終わった財政の期間を、期間の数だけ締める" },
-      "処理": ["時刻が含む期間の番号を求める", "締め済みより先の期間を一つずつ締める"],
+      "処理": [
+        "時刻が含む期間の番号を求める",
+        "締め済みより先の期間を一つずつ締める",
+        "締めた期間ごとに受け入れた人数を記録する"
+      ],
       "引数": { "atMs": "時刻" },
-      "副作用": { "treasury": "期間ごとに税収と維持費を反映する" }
+      "副作用": { "treasury": "期間ごとに税収と維持費を反映する", "admittedPerPeriod": "期ごとの受け入れた人数を記録する" }
     }
     */
     private fun settleFiscalUntil(atMs: Long) {
@@ -107,11 +114,25 @@ final class WorldStepRunner(
         // 締めていない期間をまとめて一度に締める（その間に建物の状態は変わらない）
         if (due > settledPeriods) {
             fiscalRunner.apply(due - settledPeriods)
-            // 締めた期間ごとに、来る住民を受け入れる
-            for (period in settledPeriods until due) arrivals?.admitForPeriod(period)
+            // 締めた期間ごとに、来る住民を受け入れ、受け入れた人数を記録する
+            for (period in settledPeriods until due) {
+                val admitted = arrivals?.admitForPeriod(period) ?: continue
+                admittedPerPeriod[period] = admitted
+            }
             settledPeriods = due
         }
     }
+
+    /*
+    {
+      "責務": { "admittedByPeriod": "締めた期ごとに、受け入れた住民の人数を読む（問い合わせだけを行う）" },
+      "処理": ["記録の写しを返す"],
+      "戻り値": { "admitted": "期の番号から、その期に受け入れた人数への写し（期の番号は時刻から決まる、0 から）" },
+      "副作用": { "なし": "問い合わせだけを行う（記録を変えない）" },
+      "補足": ["住宅や雇用が無くて来なかった期も、0 として記録される（arrivals が無い時は空）"]
+    }
+    */
+    fun admittedByPeriod(): Map<Long, Int> = admittedPerPeriod.toMap()
 
     /*
     {
