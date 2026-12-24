@@ -62,7 +62,7 @@ class ParallelGateTest(unittest.TestCase):
         """{"処理": "8 未満（3）で --reason-parallel を付けないと終了コード 2 になることを確かめる"}"""
         result = run_check("--parallel", "3")
         self.assertEqual(result.returncode, 2, msg=result.stdout + result.stderr)
-        self.assertIn("並列が 8 未満", result.stdout)
+        self.assertIn("並列が 8〜12 の外", result.stdout)
 
     def test_parallel_8_does_not_fail_parallel_gate(self):
         """{"処理": "8 件なら並列の検査で止まらず、終了コードが 2 にならないことを確かめる。行数の不足で 1 になるのは許す"}"""
