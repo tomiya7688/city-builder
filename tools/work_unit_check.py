@@ -29,6 +29,29 @@ def changed_lines(base: str) -> tuple[int, int, int]:
     return added, deleted, files
 
 
+def required_parallel(plan_path: str):
+    """計画の JSON から、起動が必要な並列の数を返す。
+
+    引数:
+        plan_path: tools/work_unit_start.py が書いた計画の JSON のパス。
+    戻り値:
+        必要な並列の数（依存の無い候補が 8 件以上なら 8、未満なら候補の数）。読めなければ None。
+    副作用:
+        ファイルを読むだけ。
+    エラー:
+        ファイルが無い・JSON でない・形が違う時は None を返す（呼び出し側で止める）。
+    """
+    import json
+
+    try:
+        with open(plan_path, encoding="utf-8") as fh:
+            plan = json.load(fh)
+        independent = plan["independent"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return min(8, len(independent))
+
+
 def main() -> int:
     """引数を読み、作業量を表示して目安に届いたかを返す。"""
     parser = argparse.ArgumentParser()
@@ -39,6 +62,7 @@ def main() -> int:
     parser.add_argument("--min-haiku-share", type=float, default=0.9, help="haiku の下限の割合")
     parser.add_argument("--parallel", type=int, default=None, help="この「次」で並列に起動したサブエージェントの数（目安 8〜12）")
     parser.add_argument("--reason-parallel", default="", help="並列の数が 8 未満または 12 を超える時の理由（その時に必須）")
+    parser.add_argument("--plan", default="", help="tools/work_unit_start.py で書いた計画の JSON（依存の無い候補の数と照らす）")
     args = parser.parse_args()
 
     # 並列の数を先に検査する。未指定、または 8〜12 の外で理由が無ければ止める。
@@ -51,6 +75,18 @@ def main() -> int:
     print(f"並列に起動した数: {args.parallel}（目安 8〜12 件）")
     if not (8 <= args.parallel <= 12):
         print(f"並列の理由: {args.reason_parallel}")
+
+    # 計画があれば、依存の無い候補の数（最大 8）まで並列に起動したかを確かめる。
+    if args.plan:
+        needed = required_parallel(args.plan)
+        if needed is None:
+            print("計画の JSON を読めません。tools/work_unit_start.py で書き直してください")
+            return 2
+        # 計画に載せた候補は、理由があっても並列に起動しきる（下回るなら止める）
+        if args.parallel < needed:
+            print(f"計画の依存の無い候補は {needed} 件以上ですが、並列の数は {args.parallel} です。"
+                  "計画の候補を並列に起動してください")
+            return 2
 
     # 使用割合を先に検査する。下回れば作業量に関係なく止める。
     import agent_model_usage
