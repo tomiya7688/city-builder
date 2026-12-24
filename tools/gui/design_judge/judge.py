@@ -1,7 +1,7 @@
 """計算だけで GUI の見た目を 0〜100 点に採点する判定器。
 
-学習済みモデルも鍵も使わず、画素の値から次の四つを検査する。
-文字のコントラスト、画面端からの余白、区画と地面の色差、色数の少なさ。
+学習済みモデルも鍵も使わず、画素の値から次の五つを検査する。
+文字のコントラスト、画面端からの余白、ボタンの大きさ、区画と地面の色差、色数の少なさ。
 点数は 100 から各検査の減点を引いた値で、閾値未満は不合格（終了コード 1）。
 """
 
@@ -21,22 +21,42 @@ PASS_THRESHOLD = 90
 TILE = 24
 # 背景との差がこの比（WCAG のコントラスト比）未満の画素は、文字の候補にしない。
 INK_CONTRAST = 1.1
+# カードの内側を拾い直すときの比。カードの色に近い低コントラストの文字（比 1.099）を拾うため、外側より低くする。
+INNER_INK_CONTRAST = 1.05
 # 文字と背景の必要な比（WCAG 2.x の本文の基準）。
 WCAG_MIN_CONTRAST = 4.5
+# この比未満の文字は、ほぼ見えないとみなして重く減点する（1 件 6 点。それ以外は 2 点）。
+SEVERE_CONTRAST = 1.5
 # 文字の候補の最小の画素数、充填率の上限、色味（最大と最小の差）の上限。
 TEXT_MIN_INK = 12
 TEXT_MAX_FILL = 0.6
-TEXT_MAX_CHROMA = 25
+TEXT_MAX_CHROMA = 50
 # 文字の候補の高さと幅の範囲（px）。
 TEXT_MIN_HEIGHT = 6
 TEXT_MAX_HEIGHT = 40
 TEXT_MAX_WIDTH = 400
 # 画面端からこの距離（px）未満に要素があると余白不足。
 MARGIN_PX = 8
+# 余白不足の文字 1 件あたりの減点（上限 40 点）。画面からはみ出す文字は見た目の欠陥として重く扱う。
+MARGIN_POINTS = 15
+# 文字を囲む塊（ボタン）の最小辺（px）。これ未満の塊は小さすぎるとみなす。
+BUTTON_MIN_SIDE = 16
+# ボタンとみなす最小辺の下限（px）。これ未満は文字のグリフの一部として除く。
+BUTTON_FLOOR_SIDE = 6
+# 小さいボタン 1 件あたりの減点（上限 40 点）。
+BUTTON_POINTS = 20
+# ボタンの中のラベルの文字とみなす、塊の色との最小のコントラスト比。
+BUTTON_LABEL_CONTRAST = 3.0
+# ボタンの地の色と背景の最小のコントラスト比。文字の縁の灰色（比 1.5 程度）を除くため。
+BUTTON_FILL_CONTRAST = 3.0
+# ボタンの外側の輪の中で、背景の色が占める最小の割合。文字の並びの輪は色が混ざるため除く。
+BUTTON_RING_SHARE = 0.7
 # タイルの最頻色がこの割合以上なら、単色の区画とみなす。
 TILE_FLAT_SHARE = 0.6
 # 単色の隣り合う区画の輝度差がこの値以下なら、色差が小さいとみなす。
 EDGE_LUMA_MAX = 8
+# 色差の小さい組 1 組あたりの減点（上限 30 点）。校正の悪い画像（組 8〜11）が閾値未満になる値。
+EDGE_POINTS = 2
 # Markdown に書く色差の組の数の上限。組の数（減点の根拠）は上限に関係なく数える。
 EDGE_PAIRS_SHOWN = 20
 # 色数の下限。これより少ない色数は単調とみなす。
@@ -123,9 +143,23 @@ def ink_mask(img, modes, tw):
 #  "戻り値": {"components": "各塊の画素番号（一次元の番号）のリスト"},
 #  "補足": "膨張で隣の文字とつながるのを防ぐため、膨らませる幅は 2 px に抑える"}
 def text_components(ink, width, height):
+    components = []
+    for members in dilated_blobs(ink, width, height):
+        ink_members = [i for i in members if ink[i]]
+        if ink_members:
+            components.append(ink_members)
+    return components
+
+
+# {"責務": {"dilated_blobs": "膨らませた候補の塊ごとに、塊の中の全ての画素（候補でない画素を含む）を返す"},
+#  "処理": ["ink を 5x5 で膨らませる", "膨らませたマスクを 8 近傍で塊に分ける", "各塊の画素番号を全て返す"],
+#  "引数": {"ink": "ink_mask の結果", "width": "画像の幅", "height": "画像の高さ"},
+#  "戻り値": {"blobs": "各塊の画素番号（一次元の番号）のリスト。文字の候補でない画素も含む"},
+#  "補足": "カードの内側の文字は、カード全体が一つの塊になるため、候補でない画素も含めて返す必要がある"}
+def dilated_blobs(ink, width, height):
     dilated = Image.frombytes("L", (width, height), bytes(ink)).filter(ImageFilter.MaxFilter(5)).tobytes()
     seen = bytearray(width * height)
-    components = []
+    blobs = []
     for start in range(width * height):
         if not dilated[start] or seen[start]:
             continue
@@ -143,27 +177,39 @@ def text_components(ink, width, height):
                     if dilated[j] and not seen[j]:
                         seen[j] = 1
                         stack.append(j)
-        ink_members = [i for i in members if ink[i]]
-        if ink_members:
-            components.append(ink_members)
-    return components
+        blobs.append(members)
+    return blobs
+
+
+# {"責務": {"boxes_overlap": "二つの箱が一部でも重なるかを返す"},
+#  "処理": ["x の範囲が重なるかを調べる", "y の範囲が重なるかを調べる", "両方が重なれば真を返す"],
+#  "引数": {"a": "(x0, y0, x1, y1) の箱（x1, y1 は含まない）", "b": "(x0, y0, x1, y1) の箱（x1, y1 は含まない）"},
+#  "戻り値": {"overlap": "重なれば True"}}
+def boxes_overlap(a, b):
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
 # {"責務": {"inner_ink_mask": "文字として外された大きな塊の内側で、塊の地の色と十分に違う画素（文字の候補）を 255 で示すマスクを作る"},
-#  "処理": ["各塊で最も多い色を、塊の地の色とみなす", "塊の画素のうち、地の色と違い、比が INK_CONTRAST 以上のものに 255 を立てる", "地の色と同じ画素（カードの縁など）は候補にしない"],
-#  "引数": {"big": "文字として外された塊の画素番号のリストの一覧", "px": "画像のピクセルアクセス", "width": "画像の幅", "height": "画像の高さ"},
+#  "処理": ["各塊の外接矩形を求める", "矩形の画素ごとに、所属するタイルの最頻色を地の色とみなす", "地の色と違い、比が INNER_INK_CONTRAST 以上の画素に 255 を立てる"],
+#  "引数": {"big": "文字として外された塊の画素番号のリストの一覧", "px": "画像のピクセルアクセス", "modes": "tile_modes の結果", "tw": "一行あたりのタイル数", "width": "画像の幅", "height": "画像の高さ"},
 #  "戻り値": {"ink": "画像と同じ大きさの bytearray（255 が内側の文字の候補）"},
-#  "補足": "カードの上の文字は、カードの縁と一つの塊につながって外されるため、この関数で拾い直す。背景は塊の地の色で、タイルの最頻色は使わない"}
-def inner_ink_mask(big, px, width, height):
+#  "補足": "カードの上の文字は、カードの縁と一つの塊につながって外されるため、矩形の中を見て拾い直す。低コントラストの文字は主の候補（INK_CONTRAST）に届かないため、比は INNER_INK_CONTRAST を使う"}
+def inner_ink_mask(big, px, modes, tw, width, height):
     ink = bytearray(width * height)
     for members in big:
-        # 塊の中で最も多い色を、地の色とみなす。
-        ground = Counter(px[i % width, i // width] for i in members).most_common(1)[0][0]
-        for i in members:
-            y, x = divmod(i, width)
-            colour = px[x, y]
-            if colour != ground and contrast_ratio(colour, ground) >= INK_CONTRAST:
-                ink[i] = 255
+        # 塊の外接矩形を求め、その中の画素を調べる。
+        xs = [i % width for i in members]
+        ys = [i // width for i in members]
+        for y in range(min(ys), max(ys) + 1):
+            for x in range(min(xs), max(xs) + 1):
+                # 画素のタイルの最頻色を地の色とみなす（カードの地は地の色と同じなので候補にならない）。
+                # 縁のタイルは二つの色が混ざるため、単色の区画（TILE_FLAT_SHARE 以上）だけを見る。
+                bg, share = modes[(y // TILE) * tw + x // TILE]
+                if share < TILE_FLAT_SHARE:
+                    continue
+                colour = px[x, y]
+                if colour != bg and contrast_ratio(colour, bg) >= INNER_INK_CONTRAST:
+                    ink[y * width + x] = 255
     return ink
 
 
@@ -195,6 +241,58 @@ def describe_text(members, px, modes, tw, width):
     if len(members) < TEXT_MIN_INK or fill > TEXT_MAX_FILL or chroma > TEXT_MAX_CHROMA:
         return None
     return {"box": (min_x, min_y, max_x + 1, max_y + 1), "contrast": best_contrast, "fill": fill}
+
+
+# {"責務": {"small_button_boxes": "同じ色の単色の塊のうち、最小辺が BUTTON_MIN_SIDE 未満で、中に地と違う色の文字の画素を持つ箱の一覧を返す"},
+#  "処理": ["主の候補（ink）の画素を、同じ色の 4 近傍でまとめる", "箱の最小辺が BUTTON_FLOOR_SIDE 以上 BUTTON_MIN_SIDE 未満の塊だけを対象にする", "箱の外側の輪の最も多い色を背景とみなし、輪の BUTTON_RING_SHARE 以上がその色で、塊の色と BUTTON_FILL_CONTRAST 以上離れていれば進む", "箱の外周の 80% 以上が塊の色でなければ除く（単色の角丸の塊でない）", "箱の中に塊の色と BUTTON_LABEL_CONTRAST 以上の差の画素があれば、小さいボタンとして一覧に入れる"],
+#  "引数": {"px": "画像のピクセルアクセス", "ink": "ink_mask の結果", "width": "画像の幅", "height": "画像の高さ"},
+#  "戻り値": {"boxes": "小さいボタンの箱 (x0, y0, x1, y1) のリスト"},
+#  "補足": "ボタンは単色の角丸の塊で、中に文字（ラベル）を持つ。文字を囲む塊だけを対象にし、文字のない色の見本（単色の四角）は減点しない"}
+def small_button_boxes(px, ink, width, height):
+    seen = bytearray(width * height)
+    boxes = []
+    for start in range(width * height):
+        if not ink[start] or seen[start]:
+            continue
+        colour = px[start % width, start // width]
+        seen[start] = 1
+        stack = [start]
+        members = []
+        # 深さ優先で、同じ色の候補の画素を集める。
+        while stack:
+            i = stack.pop()
+            members.append(i)
+            y, x = divmod(i, width)
+            for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+                if 0 <= ny < height and 0 <= nx < width:
+                    j = ny * width + nx
+                    if ink[j] and not seen[j] and px[nx, ny] == colour:
+                        seen[j] = 1
+                        stack.append(j)
+        xs = [i % width for i in members]
+        ys = [i // width for i in members]
+        x0, x1, y0, y1 = min(xs), max(xs) + 1, min(ys), max(ys) + 1
+        # 最小辺が BUTTON_FLOOR_SIDE 未満の塊は、文字の一部（グリフ）とみなして除く。
+        if min(x1 - x0, y1 - y0) >= BUTTON_MIN_SIDE or min(x1 - x0, y1 - y0) < BUTTON_FLOOR_SIDE:
+            continue
+        # 箱の外側 2 px の輪の最も多い色を背景とみなし、ボタンの地が背景からはっきり離れるかを調べる。
+        # 文字の縁のアンチエイリアス（背景との差が小さい灰色）はここで除く。
+        ring = [px[x, y] for y in range(max(0, y0 - 2), min(height, y1 + 2))
+                for x in range(max(0, x0 - 2), min(width, x1 + 2))
+                if not (x0 <= x < x1 and y0 <= y < y1)]
+        bg, bg_count = Counter(ring).most_common(1)[0]
+        if contrast_ratio(colour, bg) < BUTTON_FILL_CONTRAST or bg_count < BUTTON_RING_SHARE * len(ring):
+            continue
+        # 箱の外周の大部分が同じ色でなければ、単色の角丸の塊ではない（文字の並びは外周が揃わない）。
+        border = [(x, y) for x in range(x0, x1) for y in (y0, y1 - 1)]
+        border += [(x, y) for y in range(y0 + 1, y1 - 1) for x in (x0, x1 - 1)]
+        if sum(px[x, y] == colour for x, y in border) < 0.8 * len(border):
+            continue
+        # 箱の中に、塊の色と十分に違う画素（ラベルの文字）があるかを調べる。
+        if any(contrast_ratio(px[x, y], colour) >= BUTTON_LABEL_CONTRAST
+               for y in range(y0, y1) for x in range(x0, x1)):
+            boxes.append((x0, y0, x1, y1))
+    return boxes
 
 
 # {"責務": {"in_margin": "要素の箱が画面端から余白不足の距離にあるかを返す"},
@@ -245,7 +343,7 @@ def colour_count(img):
 
 
 # {"責務": {"judge_image": "一枚の画像を四つの検査で採点し、点数と減点の理由を返す"},
-#  "処理": ["画像を RGB で開き、タイルの最頻色と文字の候補を求める", "文字と判定されなかった大きな塊の内側を、塊の地の色との対比で拾い直す", "文字のコントラスト、余白、区画の色差、色数の四つの減点を集める", "100 から減点の合計を引き、0〜100 に収める"],
+#  "処理": ["画像を RGB で開き、タイルの最頻色と文字の候補を求める", "文字と判定されなかった大きな塊の内側を、タイルの背景との対比で拾い直す", "文字のコントラスト、余白、ボタンの大きさ、区画の色差、色数の五つの減点を集める", "100 から減点の合計を引き、0〜100 に収める"],
 #  "引数": {"path": "判定する画像ファイルのパス"},
 #  "戻り値": {"result": "{score, passed, reasons, threshold} の辞書。reasons は {検査, 減点, 理由} のリスト。区画と地面の色差の理由には、色差の組の一覧を 近い組 として添える"},
 #  "エラー": {"FileNotFoundError": "画像が無い", "PIL.UnidentifiedImageError": "画像として開けない"}}
@@ -267,9 +365,10 @@ def judge_image(path):
             big.append(members)
     # カードの上の文字を、塊の地の色との対比で候補にし直す。
     if big:
-        for members in text_components(inner_ink_mask(big, px, width, height), width, height):
+        for members in text_components(inner_ink_mask(big, px, modes, tw, width, height), width, height):
             text = describe_text(members, px, modes, tw, width)
-            if text is not None:
+            # 主の検査ですでに文字と判定した箱と重なる候補は、同じ文字の重複（色の見本の縁など）なので数えない。
+            if text is not None and not any(boxes_overlap(text["box"], t["box"]) for t in texts):
                 texts.append(text)
 
     low = [t for t in texts if t["contrast"] < WCAG_MIN_CONTRAST]
@@ -284,19 +383,26 @@ def judge_image(path):
             worst = min(t["contrast"] for t in low)
             reasons.append({
                 "検査": "文字のコントラスト",
-                "減点": min(40, 2 * len(low)),
+                "減点": min(40, sum(6 if t["contrast"] < SEVERE_CONTRAST else 2 for t in low)),
                 "理由": f"WCAG {WCAG_MIN_CONTRAST} 未満の文字が {len(low)} 件（最小 {worst:.2f}）",
             })
     if margin:
         reasons.append({
             "検査": "画面端の余白",
-            "減点": min(40, 5 * len(margin)),
+            "減点": min(40, MARGIN_POINTS * len(margin)),
             "理由": f"画面端から {MARGIN_PX} px 未満の文字が {len(margin)} 件",
+        })
+    small = small_button_boxes(px, ink, width, height)
+    if small:
+        reasons.append({
+            "検査": "ボタンの大きさ",
+            "減点": min(40, BUTTON_POINTS * len(small)),
+            "理由": f"最小辺が {BUTTON_MIN_SIDE} px 未満のボタンが {len(small)} 件",
         })
     if edges:
         reasons.append({
             "検査": "区画と地面の色差",
-            "減点": min(30, edge_count // 4),
+            "減点": min(30, EDGE_POINTS * edge_count),
             "理由": f"輝度差 {EDGE_LUMA_MAX} 以下で隣り合う単色の区画が {edge_count} 組",
             "近い組": edges,
         })
