@@ -42,6 +42,64 @@ def load_residents(path):
     return residents
 
 
+def load_admitted(path):
+    """
+    {
+      "責務": "遊びの記録 JSON から、期ごとの入居数（admitted）の一覧を読む",
+      "処理": "ファイルを開いて JSON を読み、periods の各期から admitted を取り出す",
+      "引数": {"path": "記録 JSON のパス（str）"},
+      "戻り値": "期の順に並んだ入居数のリスト（欄が無い期は None）",
+      "フィールド": null,
+      "副作用": "ファイルを読む（書き込みはしない）",
+      "エラー": "ファイルが無ければ FileNotFoundError、形が違えば ValueError",
+      "補足": "admitted が無い古い記録は None を入れ、表示側で「-」にする"
+    }
+    """
+    # 記録ファイルを読む。load_residents と同じ形の検査を行う。
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    # periods の形を確かめる。
+    if not isinstance(data, dict) or not isinstance(data.get("periods"), list):
+        raise ValueError("記録に periods（期の配列）がありません: " + path)
+    admitted = []
+    # 各期の admitted を順に取り出す。欄が無ければ None にする。
+    for period in data["periods"]:
+        if not isinstance(period, dict):
+            admitted.append(None)
+        else:
+            admitted.append(period.get("admitted"))
+    return admitted
+
+
+def admitted_text(admitted, start, end):
+    """
+    {
+      "責務": "止まりの期間ごとの入居数を、1 列の文字列にする",
+      "処理": "第 start 期から第 end 期までの入居数を取り出し、欠けた期は「-」にして / で並べる",
+      "引数": {
+        "admitted": "期の順の入居数（list、欠けた期は None）。None なら全期を「-」にする",
+        "start": "開始期（int、1 始まり）",
+        "end": "終了期（int、1 始まり、start 以上）"
+      },
+      "戻り値": "期ごとの入居数を / で区切った文字列（str）",
+      "フィールド": null,
+      "副作用": "なし",
+      "エラー": "なし",
+      "補足": "admitted が無い古い記録（None）や欠けた期は「-」で表す"
+    }
+    """
+    # 入居数の一覧が無い時は、全期を「-」で埋める。
+    if admitted is None:
+        cells = ["-"] * (end - start + 1)
+    else:
+        cells = []
+        # 止まりの期間に当たる各期の値を、欠けていれば「-」にして集める。
+        for index in range(start - 1, end):
+            value = admitted[index] if index < len(admitted) else None
+            cells.append("-" if value is None else str(value))
+    return "/".join(cells)
+
+
 def find_stalls(residents, n):
     """
     {
@@ -73,31 +131,32 @@ def find_stalls(residents, n):
     return stalls
 
 
-def format_stalls(stalls, n):
+def format_stalls(stalls, n, admitted=None):
     """
     {
       "責務": "止まりの一覧を人が読む文字列にする",
-      "処理": "止まりが無ければその旨、有れば期間ごとに 1 行ずつ作る",
+      "処理": "止まりが無ければその旨、有れば期間ごとに 1 行ずつ作り、期ごとの入居数を一列に足す",
       "引数": {
         "stalls": "(開始期, 終了期, 値) の一覧（list）",
-        "n": "使った連続期数（int）"
+        "n": "使った連続期数（int）",
+        "admitted": "期の順の入居数（list、省略時は None で全期「-」）"
       },
       "戻り値": "表示用の複数行の文字列（str）",
       "フィールド": null,
       "副作用": "なし",
       "エラー": "なし",
-      "補足": "期は 1 始まりで表示する"
+      "補足": "期は 1 始まりで表示する。admitted が無い記録は「入居 -」と表示する"
     }
     """
     # 止まりが無い時は、その旨だけを返す。
     if not stalls:
         return "止まりは検出されませんでした（連続 %d 期の基準）" % n
     lines = []
-    # 止まりを期間ごとに 1 行にする。
+    # 止まりを期間ごとに 1 行にし、期ごとの入居数を末尾の一列に並べる。
     for start, end, value in stalls:
         lines.append(
-            "止まり: 第%d期〜第%d期（%d期連続） 住民 %s人"
-            % (start, end, end - start + 1, value)
+            "止まり: 第%d期〜第%d期（%d期連続） 住民 %s人 入居 %s"
+            % (start, end, end - start + 1, value, admitted_text(admitted, start, end))
         )
     return "\n".join(lines)
 
@@ -141,6 +200,7 @@ def main(argv=None):
     # 記録を読み、止まりを検出する。入力の誤りは分かりやすく報告する。
     try:
         residents = load_residents(args.path)
+        admitted = load_admitted(args.path)
         stalls = find_stalls(residents, args.periods)
     except FileNotFoundError:
         print("エラー: 記録ファイルが見つかりません: %s" % args.path, file=sys.stderr)
@@ -148,7 +208,7 @@ def main(argv=None):
     except (ValueError, json.JSONDecodeError) as error:
         print("エラー: %s" % error, file=sys.stderr)
         return 1
-    print(format_stalls(stalls, args.periods))
+    print(format_stalls(stalls, args.periods, admitted))
     return 0
 
 

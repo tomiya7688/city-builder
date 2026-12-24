@@ -317,5 +317,192 @@ class MainTest(unittest.TestCase):
         self.assertIn("第1期", err.getvalue())
 
 
+class AdmittedColumnTest(unittest.TestCase):
+    """
+    {
+      "責務": "期ごとの入居数の一列（admitted）の表示を確かめる",
+      "処理": "admitted がある記録・無い記録・一部欠けた記録の表示を、手で作った期待値と比べる",
+      "引数": null,
+      "戻り値": null,
+      "フィールド": null,
+      "副作用": "一時ファイルを作り、終了時に削除する",
+      "エラー": "表示が期待値と違えば失敗する",
+      "補足": "期待値は住民数の列 [2,4,4,4,4,4,8] の第2期〜第6期（値 4、5期連続）から手で求めた"
+    }
+    """
+
+    RESIDENTS = [2, 4, 4, 4, 4, 4, 8]
+
+    def setUp(self):
+        """
+        {
+          "責務": "試験ごとに一時ファイルの後始末を準備する",
+          "処理": "削除すべきファイルの一覧を空で作る",
+          "引数": null,
+          "戻り値": null,
+          "フィールド": "self.paths: 作った一時ファイルのパス一覧",
+          "副作用": "なし",
+          "エラー": "なし",
+          "補足": "tearDown で一覧を消す"
+        }
+        """
+        self.paths = []
+
+    def tearDown(self):
+        """
+        {
+          "責務": "試験で作った一時ファイルを消す",
+          "処理": "self.paths の各ファイルを削除する",
+          "引数": null,
+          "戻り値": null,
+          "フィールド": null,
+          "副作用": "一時ファイルを削除する",
+          "エラー": "削除に失敗しても試験の結果には影響させない",
+          "補足": "存在しないファイルは無視する"
+        }
+        """
+        for path in self.paths:
+            if os.path.exists(path):
+                os.remove(path)
+
+    def _record_with_admitted(self, admitted):
+        """
+        {
+          "責務": "住民数と入居数を持つ一時の記録ファイルを作る",
+          "処理": "期ごとに residents と、admitted の値があればそれを入れて書き出す",
+          "引数": {"admitted": "期ごとの入居数（list、None の期は admitted の欄を入れない）"},
+          "戻り値": "一時ファイルのパス（str）",
+          "フィールド": null,
+          "副作用": "一時ファイルを作る",
+          "エラー": "書き込みに失敗すると OSError",
+          "補足": "欄が無い古い記録の再現にも使う"
+        }
+        """
+        periods = []
+        for resident, value in zip(self.RESIDENTS, admitted):
+            period = {"residents": resident}
+            if value is not None:
+                period["admitted"] = value
+            periods.append(period)
+        path = _write_record(periods)
+        self.paths.append(path)
+        return path
+
+    def _run_main(self, path):
+        """
+        {
+          "責務": "main を実行し、標準出力と終了コードを受け取る",
+          "処理": "標準出力を StringIO で受けて main を呼ぶ",
+          "引数": {"path": "記録ファイルのパス（str）"},
+          "戻り値": "(終了コード, 標準出力の文字列) の組",
+          "フィールド": null,
+          "副作用": "なし",
+          "エラー": "なし",
+          "補足": "表示の末尾の改行は取り除いて返す"
+        }
+        """
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = stall_check.main([path])
+        return code, out.getvalue().strip()
+
+    def test_admitted_shown_per_period_in_stall(self):
+        """
+        {
+          "責務": "admitted がある記録で、止まりの各期の入居数が一列に出ることを確かめる",
+          "処理": "第2期〜第6期の入居数 0,2,3,0,0 を持つ記録で main を呼ぶ",
+          "引数": null,
+          "戻り値": null,
+          "フィールド": null,
+          "副作用": "なし",
+          "エラー": "表示が違えば失敗する",
+          "補足": "期待値は第2期〜第6期の入居数を並べた 0/2/3/0/0"
+        }
+        """
+        path = self._record_with_admitted([1, 0, 2, 3, 0, 0, 5])
+        code, text = self._run_main(path)
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            text,
+            "止まり: 第2期〜第6期（5期連続） 住民 4人 入居 0/2/3/0/0",
+        )
+
+    def test_old_record_without_admitted_shows_dashes(self):
+        """
+        {
+          "責務": "admitted の欄が無い古い記録では、各期を「-」で表すことを確かめる",
+          "処理": "admitted の無い記録で main を呼ぶ",
+          "引数": null,
+          "戻り値": null,
+          "フィールド": null,
+          "副作用": "なし",
+          "エラー": "表示が違えば失敗する",
+          "補足": "止まりは 5 期なので「-」は 5 個"
+        }
+        """
+        path = self._record_with_admitted([None] * 7)
+        code, text = self._run_main(path)
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            text,
+            "止まり: 第2期〜第6期（5期連続） 住民 4人 入居 -/-/-/-/-",
+        )
+
+    def test_partly_missing_admitted_shows_dash_only_for_missing_periods(self):
+        """
+        {
+          "責務": "一部の期だけ欄が欠けている記録で、欠けた期だけ「-」になることを確かめる",
+          "処理": "第3期の入居数だけを持つ記録で main を呼ぶ",
+          "引数": null,
+          "戻り値": null,
+          "フィールド": null,
+          "副作用": "なし",
+          "エラー": "表示が違えば失敗する",
+          "補足": "第2期〜第6期の並びは -,1,-,-,- になる（第3期だけ 1）"
+        }
+        """
+        path = self._record_with_admitted([7, None, 1, None, None, None, 5])
+        code, text = self._run_main(path)
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            text,
+            "止まり: 第2期〜第6期（5期連続） 住民 4人 入居 -/1/-/-/-",
+        )
+
+    def test_format_stalls_with_admitted_list_directly(self):
+        """
+        {
+          "責務": "format_stalls に入居数の一覧を渡したときの文字列を確かめる",
+          "処理": "止まり (2,6,4) と入居数の一覧を渡し、期待の文字列と比べる",
+          "引数": null,
+          "戻り値": null,
+          "フィールド": null,
+          "副作用": "なし",
+          "エラー": "文字列が違えば失敗する",
+          "補足": "入居数の一覧の第2期〜第6期は 0,2,3,0,0"
+        }
+        """
+        text = stall_check.format_stalls([(2, 6, 4)], 5, [1, 0, 2, 3, 0, 0, 5])
+        self.assertEqual(
+            text,
+            "止まり: 第2期〜第6期（5期連続） 住民 4人 入居 0/2/3/0/0",
+        )
+
+    def test_admitted_text_pads_short_list_with_dash(self):
+        """
+        {
+          "責務": "入居数の一覧が止まりの期間より短い時、足りない期を「-」にすることを確かめる",
+          "処理": "長さ 1 の一覧で第1期〜第3期の入居数を作り、期待値と比べる",
+          "引数": null,
+          "戻り値": null,
+          "フィールド": null,
+          "副作用": "なし",
+          "エラー": "文字列が違えば失敗する",
+          "補足": "第1期は 1、第2期・第3期は欠けているので「-」"
+        }
+        """
+        self.assertEqual(stall_check.admitted_text([1], 1, 3), "1/-/-")
+
+
 if __name__ == "__main__":
     unittest.main()

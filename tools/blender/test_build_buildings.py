@@ -138,6 +138,45 @@ def _check_error():
 
 
 # {
+#   "責務": "住宅の屋根の縁とベランダの手すりの名前と数が仕様どおりかを確かめる",
+#   "処理": [
+#     "住宅を作り直す",
+#     "屋根の縁が前後左右の 4 個だけであることを確かめる",
+#     "ベランダの手すりが階ごとに 1 個ずつ、階数と同じ数だけあり、名前が res_balcony_1 から順に並ぶことを確かめる",
+#     "階の床の線 res_balcony が 1 個だけあることを確かめる"
+#   ],
+#   "引数": "なし",
+#   "戻り値": "なし（失敗すると AssertionError で終了する）",
+#   "副作用": "場面の物体を作り直す",
+#   "エラー": "名前や数が違うと AssertionError を送出する",
+#   "補足": "住宅は 2 階建て（FLOORS の residential = 2）なので、手すりは 2 個、屋根の縁は 4 個になる"
+# }
+def _check_residential_parts():
+    _clear_scene()
+    objs = build_buildings.build("residential")
+    names = [obj.name for obj in objs]
+    # 屋根の縁は前後左右の 4 個だけ。
+    roof_edges = sorted(n for n in names if n.startswith("res_roof_edge_"))
+    expected_roof_edges = sorted([
+        "res_roof_edge_back",
+        "res_roof_edge_front",
+        "res_roof_edge_left",
+        "res_roof_edge_right",
+    ])
+    assert roof_edges == expected_roof_edges, "屋根の縁の名前が違う: {}".format(roof_edges)
+    # ベランダの手すりは階ごとに 1 個。2 階建てなので res_balcony_1 と res_balcony_2。
+    floors = build_buildings.FLOORS["residential"]
+    rails = sorted(n for n in names if n.startswith("res_balcony_"))
+    expected_rails = sorted("res_balcony_{}".format(f + 1) for f in range(floors))
+    assert rails == expected_rails, "ベランダの手すりの名前・数が違う: {}".format(rails)
+    assert len(rails) == 2, "2 階建てなのに手すりが {} 個".format(len(rails))
+    # 階の床の線 res_balcony は 1 個だけ（手すりとは別の名前）。
+    slabs = [n for n in names if n == "res_balcony"]
+    assert len(slabs) == 1, "階の床の線 res_balcony が {} 個".format(len(slabs))
+    print("  residential 部品: 屋根の縁 {} 個、ベランダ手すり {} 個".format(len(roof_edges), len(rails)))
+
+
+# {
 #   "責務": "5 種類の検査と、高さの大小関係の検査を順に行う",
 #   "処理": [
 #     "未知の種類のエラーを確かめる",
@@ -156,6 +195,7 @@ def main():
     heights = {}
     for kind in ("residential", "commercial", "industrial", "office", "school"):
         heights[kind] = _check_kind(kind)
+    _check_residential_parts()
     # 階数の大小が高さの大小に表れていること。
     assert heights["office"] > heights["school"], "事務所が学校より低い"
     assert heights["school"] > heights["industrial"], "学校が工業より低い"

@@ -158,6 +158,28 @@ def write_index(out_dir, paths):
     return index_path
 
 
+# {"責務": {"format_set_table": "校正セットの画像の一覧（名前・サイズ・想定の合否）を Markdown の表の文字列にする"},
+#  "処理": ["paths を名前順に並べる", "各 PNG を開いて幅と高さを取る", "接頭辞（good_ / bad_）から想定の合否を決める", "見出し行と一行ずつの表の行を組み立てる"],
+#  "引数": {"paths": "校正セットの PNG のパスのリスト（空のリストも可）"},
+#  "戻り値": {"table": "見出し行と区切り行と画像ごとの行からなる Markdown の表（末尾は改行）"},
+#  "副作用": {"なし": "ファイルは書かず、文字列だけを返す"},
+#  "補足": "画像が読めない時は、その例外をそのまま上へ送る"}
+def format_set_table(paths):
+    lines = ["| ファイル | サイズ | 想定の合否 |", "| --- | --- | --- |"]
+    for path in sorted(paths, key=os.path.basename):
+        name = os.path.basename(path)
+        width, height = Image.open(path).size
+        # 接頭辞で想定の合否を決め、どちらにも当たらない時は「不明」とする。
+        if name.startswith("good_"):
+            verdict = "合格（欠陥なし）"
+        elif name.startswith("bad_"):
+            verdict = "不合格（欠陥あり）"
+        else:
+            verdict = "不明"
+        lines.append("| %s | %dx%d | %s |" % (name, width, height, verdict))
+    return "\n".join(lines) + "\n"
+
+
 # {"責務": {"main": "既定の保存先へ校正セットを作り、作ったファイルを表示して INDEX.md を書く。--index-only の時は PNG を作らず INDEX.md だけを書く"},
 #  "処理": ["--index-only が無ければ make_calibration を既定の引数で呼ぶ", "--index-only の時は既存の PNG の一覧を保存先から集める", "作ったファイルの一覧を表示する", "同じ保存先に INDEX.md を書く"],
 #  "引数": {"argv": "コマンドライン引数のリスト（None の時は sys.argv を使う）"},
