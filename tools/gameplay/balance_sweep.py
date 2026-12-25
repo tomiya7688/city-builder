@@ -39,7 +39,7 @@ DEFAULT_CAPACITY = "4,6"
 DEFAULT_PERIODS = 30
 
 # 遊びの実行に使う Gradle のタスクと試験の指定。
-GRADLE_ARGS = [":process:test", "--tests", "*PlaythroughRecordTest*", "-q"]
+GRADLE_ARGS = [":process:cleanTest", ":process:test", "--tests", "*PlaythroughRecordTest*", "-q"]
 
 # 表の列名。
 TABLE_COLUMNS = ["組", "定員", "雇用", "期の数", "止まりの期", "主な原因", "最後の住民", "design_score"]

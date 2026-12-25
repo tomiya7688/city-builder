@@ -270,7 +270,7 @@ class RunGradleTest(unittest.TestCase):
         with mock.patch.object(balance_sweep.subprocess, "run", fake):
             balance_sweep.run_gradle("/x/balance.properties", "/x/playthrough.json")
         args, kwargs = fake.call_args
-        self.assertEqual(args[0], ["./gradlew", ":process:test", "--tests", "*PlaythroughRecordTest*", "-q"])
+        self.assertEqual(args[0], ["./gradlew", ":process:cleanTest", ":process:test", "--tests", "*PlaythroughRecordTest*", "-q"])
         self.assertEqual(kwargs["cwd"], balance_sweep.REPO_ROOT)
         self.assertEqual(kwargs["env"]["CITY_BALANCE_FILE"], "/x/balance.properties")
         self.assertEqual(kwargs["env"]["CITY_PLAYTHROUGH_OUT"], "/x/playthrough.json")
