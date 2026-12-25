@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """「次」の報告に貼る表を、既存の検査の結果から作る。
 
-基準のコミット・計画の JSON・サブエージェントの記録フォルダ・並列の数を受け取り、
+基準のコミット・計画の JSON・サブエージェントの記録フォルダを受け取り、
 次の項目を Markdown の表にして標準出力に書く。
-- 並列に起動した数（--parallel）と、依存の無い候補の数（計画の JSON の independent）
+- 並列に起動した数（記録から数える。--parallel は任意の照合用）と、依存の無い候補の数（計画の JSON の independent）
 - haiku の割合（tools/agent_model_usage.py と同じ数え方）
 - 変更行数（追加・削除・合計。tools/work_unit_check.py と同じ数え方）
 - 目安（既定 5000 行）に届いたか、と理由（--reason）
 
 既存のスクリプトは変えず、その関数を読むだけにする。
-使い方: python3 tools/work_unit_report.py --base <コミット> --plan <計画の JSON> --tasks-dir <記録のフォルダ> --parallel N [--target 5000] [--reason "理由"]
+使い方: python3 tools/work_unit_report.py --base <コミット> --plan <計画の JSON> --tasks-dir <記録のフォルダ> [--parallel N] [--target 5000] [--reason "理由"]
 """
 import argparse
 import json
@@ -51,7 +51,7 @@ def build_rows(base: str, plan_path: str, tasks_dir: str, parallel: int,
         base: 比べる基準のコミット。
         plan_path: 計画の JSON のパス。
         tasks_dir: サブエージェントの記録フォルダ。
-        parallel: 並列に起動した数。
+        parallel: 記録から数えた並列に起動した数（呼び出し側で求めたもの）。
         target: 目安の行数（追加＋削除）。
         reason: 目安に届かない時の理由（空でもよい）。
     戻り値:
@@ -104,11 +104,33 @@ def render_table(rows: list) -> str:
     return "\n".join(lines)
 
 
+def measure_parallel(tasks_dir: str, plan_path: str, given: int | None) -> int:
+    """記録から並列に起動した数を求め、任意で渡された申告と照らす。
+
+    引数:
+        tasks_dir: サブエージェントの記録のフォルダ。
+        plan_path: 計画の JSON のパス（計画の更新時刻より後の記録だけを数える）。
+        given: 利用者が --parallel で渡した数。None なら照合しない。
+    戻り値:
+        記録から数えた並列に起動した数。
+    副作用:
+        記録フォルダと計画の JSON の更新時刻を読むだけ。
+    エラー:
+        計画が読めない時（measured_parallel が None）と、申告と記録の数が違う時は ValueError。
+    """
+    measured = work_unit_check.measured_parallel(tasks_dir, plan_path)
+    if measured is None:
+        raise ValueError(f"計画が要ります（計画の JSON を読めません: {plan_path}）")
+    if given is not None and given != measured:
+        raise ValueError(f"--parallel {given} は記録の数 {measured} と違います")
+    return measured
+
+
 def main() -> int:
     """引数を読み、報告の表を標準出力に書く。
 
     戻り値:
-        0（表を書いた）、2（計画の JSON が読めない・並列の数が不正）。
+        0（表を書いた）、2（計画が読めない・--parallel が記録と違う・目安の数が不正）。
     副作用:
         標準出力に表を書く。
     """
@@ -116,17 +138,19 @@ def main() -> int:
     parser.add_argument("--base", required=True, help="比べる基準のコミット")
     parser.add_argument("--plan", required=True, help="tools/work_unit_start.py で書いた計画の JSON")
     parser.add_argument("--tasks-dir", required=True, help="サブエージェントの記録のフォルダ")
-    parser.add_argument("--parallel", type=int, required=True, help="並列に起動したサブエージェントの数")
+    parser.add_argument("--parallel", type=int, default=None,
+                        help="並列の数の照合用（任意。記録の数と違えば終了コード 2）")
     parser.add_argument("--target", type=int, default=5000, help="目安の行数（追加＋削除）")
     parser.add_argument("--reason", default="", help="目安に届かない時の理由")
     args = parser.parse_args()
 
-    if args.parallel < 0:
+    if args.parallel is not None and args.parallel < 0:
         print("並列の数は 0 以上で指定してください", file=sys.stderr)
         return 2
     try:
+        parallel = measure_parallel(args.tasks_dir, args.plan, args.parallel)
         rows = build_rows(args.base, args.plan, args.tasks_dir,
-                          args.parallel, args.target, args.reason)
+                          parallel, args.target, args.reason)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2

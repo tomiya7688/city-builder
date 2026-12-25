@@ -5,9 +5,9 @@
 - 合計行数がちょうど目安に届いた時は「届いた（超過 0 行）」になり、理由は表に出ない。
 - 理由が空白だけの時は、理由の欄が付かず「届かない」だけになる。
 - 目安を --target で変えた時に、不足・超過の行数が新しい目安で計算される。
-- 並列の数が 0 と 12 を超える値（13）でも、そのまま表に出る。
+- 記録の .output の件数が 0・13 の時も、そのまま表に出る（上限で丸めない）。
 - 理由の中の「|」が複数あっても、全角に置き換わり表の列数は 3 のまま。
-- 記録に requestedModel が無いファイルは数えず、記録 0 件・100.0% になる。
+- 記録に requestedModel が無いファイルは haiku の割合に数えないが、並列の数には入る。
 - haiku が 3 件中 1 件の時の割合（33.3%）。
 - 依存の無い候補が 0 件の時は「0 件」と出る。
 - 計画の independent が数で無い時は終了コード 2 になる。
@@ -19,6 +19,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -28,9 +29,12 @@ sys.path.insert(0, str(TOOLS_DIR))
 
 import work_unit_report  # noqa: E402
 
+# 計画の JSON の更新時刻を、記録より一時間前にそろえるための差（秒）
+PLAN_AGE_SECONDS = 3600
+
 
 def write_plan(folder: str, plan: object) -> str:
-    """計画の JSON を一時フォルダに書き、そのパスを返す。
+    """計画の JSON を一時フォルダに書き、更新時刻を一時間前にそろえて、そのパスを返す。
 
     引数:
         folder: 書き出し先のフォルダ。
@@ -38,16 +42,18 @@ def write_plan(folder: str, plan: object) -> str:
     戻り値:
         書いた JSON のパス。
     副作用:
-        ファイルを一つ書く。
+        ファイルを一つ書き、その更新時刻を変える。
     """
     path = os.path.join(folder, "plan.json")
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(plan, fh)
+    past = time.time() - PLAN_AGE_SECONDS
+    os.utime(path, (past, past))
     return path
 
 
 def write_output(folder: str, name: str, body: str) -> None:
-    """サブエージェントの記録（.output）を一つ、そのままの中身で書く。
+    """サブエージェントの記録（.output）を一つ、そのままの中身で書く（今の時刻の記録になる）。
 
     引数:
         folder: 記録のフォルダ。
@@ -60,6 +66,21 @@ def write_output(folder: str, name: str, body: str) -> None:
     """
     with open(os.path.join(folder, name + ".output"), "w", encoding="utf-8") as fh:
         fh.write(body)
+
+
+def write_launches(folder: str, count: int) -> None:
+    """haiku の記録（.output）を count 件書き、並列に起動した数を作る。
+
+    引数:
+        folder: 記録のフォルダ。
+        count: 作る件数。
+    戻り値:
+        なし。
+    副作用:
+        ファイルを count 件書く。
+    """
+    for i in range(count):
+        write_output(folder, f"h{i}", '{"requestedModel": "claude-haiku-5-5"}')
 
 
 def run_report(*args: str) -> tuple[int, str]:
@@ -96,10 +117,11 @@ class WorkUnitReportEdgeTest(unittest.TestCase):
 
     def test_exact_target_is_reached_with_zero_excess(self):
         """追加 2500 と削除 2500 で合計がちょうど 5000 なら、「届いた（超過 0 行）」になる。理由は付けても表に出ない。"""
+        write_launches(self.tasks, 8)
         with mock.patch.object(work_unit_report.work_unit_check, "changed_lines",
                                return_value=(2500, 2500, 6)):
             code, out = run_report("--base", "abc123", "--plan", self.plan,
-                                   "--tasks-dir", self.tasks, "--parallel", "8",
+                                   "--tasks-dir", self.tasks,
                                    "--reason", "使われない理由")
         self.assertEqual(code, 0)
         self.assertIn("| 合計行数（追加＋削除） | 5000 行（目安 5000 行） |", out)
@@ -108,38 +130,39 @@ class WorkUnitReportEdgeTest(unittest.TestCase):
 
     def test_one_line_short_of_target_reports_shortfall_of_one(self):
         """合計 4999 行なら、「届かない（不足 1 行）」と理由が表に入る。"""
+        write_launches(self.tasks, 8)
         with mock.patch.object(work_unit_report.work_unit_check, "changed_lines",
                                return_value=(4000, 999, 5)):
             code, out = run_report("--base", "abc123", "--plan", self.plan,
-                                   "--tasks-dir", self.tasks, "--parallel", "8",
+                                   "--tasks-dir", self.tasks,
                                    "--reason", "残りは別の判断")
         self.assertEqual(code, 0)
         self.assertIn("| 目安に届いたか | 届かない（不足 1 行）。理由: 残りは別の判断 |", out)
 
     def test_whitespace_only_reason_is_treated_as_no_reason(self):
         """理由が空白だけなら、理由の欄は付かず「届かない（不足 …）」だけになる。"""
+        write_launches(self.tasks, 1)
         with mock.patch.object(work_unit_report.work_unit_check, "changed_lines",
                                return_value=(100, 0, 1)):
             code, out = run_report("--base", "abc123", "--plan", self.plan,
-                                   "--tasks-dir", self.tasks, "--parallel", "8",
-                                   "--reason", "   ")
+                                   "--tasks-dir", self.tasks, "--reason", "   ")
         self.assertEqual(code, 0)
         self.assertIn("| 目安に届いたか | 届かない（不足 4900 行） |", out)
         self.assertNotIn("理由:", out)
 
     def test_custom_target_changes_shortfall_and_excess(self):
         """--target 100 で合計 150 行なら、「届いた（超過 50 行）」で目安は 100 行と表に出る。"""
+        write_launches(self.tasks, 1)
         with mock.patch.object(work_unit_report.work_unit_check, "changed_lines",
                                return_value=(120, 30, 2)):
             code, out = run_report("--base", "abc123", "--plan", self.plan,
-                                   "--tasks-dir", self.tasks, "--parallel", "8",
-                                   "--target", "100")
+                                   "--tasks-dir", self.tasks, "--target", "100")
         self.assertEqual(code, 0)
         self.assertIn("| 合計行数（追加＋削除） | 150 行（目安 100 行） |", out)
         self.assertIn("| 目安に届いたか | 届いた（超過 50 行） |", out)
 
-    def test_parallel_zero_is_accepted_and_shown(self):
-        """並列の数が 0 でも終了コード 0 で、「0 件（目安 8〜12 件）」と表に出る。"""
+    def test_zero_records_is_accepted_and_shown_as_zero(self):
+        """記録が 0 件でも終了コード 0 で、「0 件（目安 8〜12 件）」と表に出る。"""
         with mock.patch.object(work_unit_report.work_unit_check, "changed_lines",
                                return_value=(0, 0, 0)):
             code, out = run_report("--base", "abc123", "--plan", self.plan,
@@ -147,48 +170,51 @@ class WorkUnitReportEdgeTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("| 並列に起動した数 | 0 件（目安 8〜12 件） |", out)
 
-    def test_parallel_above_twelve_is_shown_as_given(self):
-        """並列の数が 13 の時、上限で丸めず「13 件（目安 8〜12 件）」と表に出る（超過を隠さない）。"""
+    def test_thirteen_records_are_shown_as_given(self):
+        """記録が 13 件の時、上限で丸めず「13 件（目安 8〜12 件）」と表に出る（超過を隠さない）。"""
+        write_launches(self.tasks, 13)
         with mock.patch.object(work_unit_report.work_unit_check, "changed_lines",
                                return_value=(0, 0, 0)):
             code, out = run_report("--base", "abc123", "--plan", self.plan,
-                                   "--tasks-dir", self.tasks, "--parallel", "13")
+                                   "--tasks-dir", self.tasks)
         self.assertEqual(code, 0)
         self.assertIn("| 並列に起動した数 | 13 件（目安 8〜12 件） |", out)
 
     def test_multiple_pipes_in_reason_are_all_escaped(self):
         """理由に「|」が三つあっても、全部全角になり、目安の行の列数は 3 のままになる。"""
+        write_launches(self.tasks, 1)
         with mock.patch.object(work_unit_report.work_unit_check, "changed_lines",
                                return_value=(0, 0, 0)):
             _, out = run_report("--base", "abc123", "--plan", self.plan,
-                                "--tasks-dir", self.tasks, "--parallel", "8",
-                                "--reason", "A|B|C|D")
+                                "--tasks-dir", self.tasks, "--reason", "A|B|C|D")
         self.assertIn("理由: A｜B｜C｜D", out)
         verdict_lines = [line for line in out.splitlines() if line.startswith("| 目安に届いたか")]
         self.assertEqual(len(verdict_lines), 1)
         self.assertEqual(verdict_lines[0].count("|"), 3)
 
-    def test_record_without_requested_model_is_not_counted(self):
-        """requestedModel が無い記録は数えず、記録 0 件・割合 100.0% になる。"""
+    def test_record_without_requested_model_counts_as_launch_but_not_as_haiku(self):
+        """requestedModel が無い記録は並列の数には入るが、haiku の割合には数えず記録 0 件・100.0% になる。"""
         write_output(self.tasks, "empty", '{"something": "else"}\n')
         with mock.patch.object(work_unit_report.work_unit_check, "changed_lines",
                                return_value=(0, 0, 0)):
             code, out = run_report("--base", "abc123", "--plan", self.plan,
-                                   "--tasks-dir", self.tasks, "--parallel", "8")
+                                   "--tasks-dir", self.tasks)
         self.assertEqual(code, 0)
+        self.assertIn("| 並列に起動した数 | 1 件（目安 8〜12 件） |", out)
         self.assertIn("| haiku の割合 | 100.0%（記録 0 件） |", out)
 
     def test_one_haiku_in_three_records_is_33_point_3_percent(self):
-        """haiku 1 件・sonnet 2 件なら、割合は 33.3%（記録 3 件）と表に出る。"""
+        """haiku 1 件・sonnet 2 件なら、割合は 33.3%（記録 3 件）、並列は 3 件と表に出る。"""
         write_output(self.tasks, "h0", '{"requestedModel": "claude-haiku-5-5"}')
         write_output(self.tasks, "s0", '{"requestedModel": "claude-sonnet-5-6"}')
         write_output(self.tasks, "s1", '{"requestedModel": "claude-sonnet-5-6"}')
         with mock.patch.object(work_unit_report.work_unit_check, "changed_lines",
                                return_value=(0, 0, 0)):
             code, out = run_report("--base", "abc123", "--plan", self.plan,
-                                   "--tasks-dir", self.tasks, "--parallel", "8")
+                                   "--tasks-dir", self.tasks)
         self.assertEqual(code, 0)
         self.assertIn("| haiku の割合 | 33.3%（記録 3 件） |", out)
+        self.assertIn("| 並列に起動した数 | 3 件（目安 8〜12 件） |", out)
 
     def test_empty_independent_list_shows_zero_candidates(self):
         """依存の無い候補が空の計画なら、「依存の無い候補の数」は「0 件」と出る。"""
@@ -206,7 +232,7 @@ class WorkUnitReportEdgeTest(unittest.TestCase):
         with mock.patch.object(work_unit_report.work_unit_check, "changed_lines",
                                return_value=(0, 0, 0)):
             code, out = run_report("--base", "abc123", "--plan", plan,
-                                   "--tasks-dir", self.tasks, "--parallel", "8")
+                                   "--tasks-dir", self.tasks)
         self.assertEqual(code, 2)
         self.assertEqual(out, "")
 

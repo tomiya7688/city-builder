@@ -26,6 +26,13 @@ sys.path.insert(0, str(TOOLS_DIR))
 
 import work_unit_start  # noqa: E402
 
+# 作業の種類のキー（七つ、順序付き）。候補はこの七つに順に割り当てる。
+CATS = list(work_unit_start.CATEGORY_KEYS)
+# 七つすべてに理由を付ける --empty の引数（候補の数の検査だけを試すために使う）
+EMPTY_ALL = []
+for _key in CATS:
+    EMPTY_ALL += ["--empty", f"{_key}=試験のため"]
+
 
 def names_of(items):
     """候補の一覧から name だけを取り出す。
@@ -65,17 +72,18 @@ def run_cli(raw_text, *extra):
         return proc.returncode, proc.stdout, plan
 
 
-def cand(name, files=None, depends_on=None):
+def cand(name, files=None, depends_on=None, category="implementation"):
     """候補の辞書を作る。None の項目は、そのキーを省いた辞書にする。
 
     引数:
         name: 作業名。
         files: 変えるファイルの一覧。None なら files キーを省く。
         depends_on: 依存する作業名の一覧。None なら depends_on キーを省く。
+        category: 作業の種類のキー。既定は implementation。
     戻り値:
         候補の辞書。
     """
-    item = {"name": name}
+    item = {"name": name, "category": category}
     if files is not None:
         item["files"] = list(files)
     if depends_on is not None:
@@ -91,15 +99,22 @@ class EmptyAndShapeTest(unittest.TestCase):
         self.assertEqual(work_unit_start.validate_candidates([]), [])
 
     def test_empty_list_without_reason_is_refused_by_cli(self):
-        """空の配列で理由が無ければ、終了コード 2 で計画は作られない。"""
+        """空の配列では作業の種類が一つも無いので、終了コード 2 で計画は作られない（カテゴリの検査で止まる）。"""
         code, out, plan = run_cli("[]")
+        self.assertEqual(code, 2)
+        self.assertIsNone(plan)
+        self.assertIn("実装", out)
+
+    def test_empty_list_without_all_categories_or_reason_is_refused(self):
+        """カテゴリを全部 --empty で埋めても、理由が無く依存の無い候補が 0 件なら、終了コード 2。"""
+        code, out, plan = run_cli("[]", *EMPTY_ALL)
         self.assertEqual(code, 2)
         self.assertIsNone(plan)
         self.assertIn("依存の無い候補が 0 件", out)
 
     def test_empty_list_with_reason_writes_empty_plan(self):
-        """空の配列でも理由があれば、independent が空の計画が書かれる。"""
-        code, _, plan = run_cli("[]", "--reason", "候補が無い")
+        """空の配列でも、七つのカテゴリを理由で埋め、理由があれば independent が空の計画が書かれる。"""
+        code, _, plan = run_cli("[]", "--reason", "候補が無い", *EMPTY_ALL)
         self.assertEqual(code, 0)
         self.assertEqual(plan["independent"], [])
         self.assertEqual(plan["reason"], "候補が無い")
@@ -190,7 +205,7 @@ class SharedFileTest(unittest.TestCase):
 
     def test_eight_candidates_on_one_file_refused_by_cli(self):
         """八件とも同じファイルなら独立は一件だけになり、理由が無ければ終了コード 2。"""
-        items = [cand(f"c{i}", files=["same.kt"], depends_on=[]) for i in range(8)]
+        items = [cand(f"c{i}", files=["same.kt"], depends_on=[], category=CATS[i % 7]) for i in range(8)]
         code, out, plan = run_cli(json.dumps(items, ensure_ascii=False))
         self.assertEqual(code, 2)
         self.assertIsNone(plan)
@@ -225,9 +240,9 @@ class CliGateTest(unittest.TestCase):
 
     def test_dependent_candidates_do_not_count_toward_eight(self):
         """候補が 8 件あっても、依存のある二件を除くと 6 件なら、理由が無ければ終了コード 2。"""
-        items = [cand(f"c{i}", files=[f"f{i}.kt"], depends_on=[]) for i in range(6)]
-        items += [cand("d1", files=["g1.kt"], depends_on=["c0"]),
-                  cand("d2", files=["g2.kt"], depends_on=["c1"])]
+        items = [cand(f"c{i}", files=[f"f{i}.kt"], depends_on=[], category=CATS[i]) for i in range(6)]
+        items += [cand("d1", files=["g1.kt"], depends_on=["c0"], category=CATS[6]),
+                  cand("d2", files=["g2.kt"], depends_on=["c1"], category=CATS[0])]
         code, out, plan = run_cli(json.dumps(items, ensure_ascii=False))
         self.assertEqual(code, 2)
         self.assertIsNone(plan)
@@ -235,15 +250,15 @@ class CliGateTest(unittest.TestCase):
 
     def test_plan_lists_only_independent_names_when_over_eight(self):
         """候補が九件（うち一件は依存あり）なら、計画の independent は八件だけになる。"""
-        items = [cand(f"c{i}", files=[f"f{i}.kt"], depends_on=[]) for i in range(8)]
-        items += [cand("d", files=["g.kt"], depends_on=["c0"])]
+        items = [cand(f"c{i}", files=[f"f{i}.kt"], depends_on=[], category=CATS[i % 7]) for i in range(8)]
+        items += [cand("d", files=["g.kt"], depends_on=["c0"], category="learning")]
         code, _, plan = run_cli(json.dumps(items, ensure_ascii=False))
         self.assertEqual(code, 0)
         self.assertEqual(plan["independent"], [f"c{i}" for i in range(8)])
 
     def test_whitespace_only_reason_counts_as_no_reason(self):
         """理由が空白だけなら、理由が無いのと同じに扱い、七件では終了コード 2 になる。"""
-        items = [cand(f"c{i}", files=[f"f{i}.kt"], depends_on=[]) for i in range(7)]
+        items = [cand(f"c{i}", files=[f"f{i}.kt"], depends_on=[], category=CATS[i]) for i in range(7)]
         code, out, plan = run_cli(json.dumps(items, ensure_ascii=False), "--reason", "   ")
         self.assertEqual(code, 2)
         self.assertIsNone(plan)

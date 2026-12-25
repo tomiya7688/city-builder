@@ -35,6 +35,27 @@ def haiku_share(counts: Counter) -> float:
     return haiku / total
 
 
+def count_launches(tasks_dir: str, since: float) -> int:
+    """tasks_dir の *.output のうち、更新時刻（st_mtime）が since 以降のものの件数を返す。
+
+    引数:
+        tasks_dir: サブエージェントの記録（*.output）のフォルダのパス。
+        since: 基準の時刻（エポック秒）。この時刻以降に更新された記録だけを数える。
+    戻り値:
+        件数（整数）。フォルダが無ければ 0。
+    副作用:
+        ファイルの更新時刻を読むだけ（書き込みはしない）。
+    エラー:
+        フォルダが無い時は 0 を返す（例外にしない）。
+    """
+    if not os.path.isdir(tasks_dir):
+        return 0
+    return sum(
+        1 for path in glob.glob(os.path.join(tasks_dir, "*.output"))
+        if os.path.getmtime(path) >= since
+    )
+
+
 def main() -> int:
     """引数を読み、割合を表示して、目安を下回ったら 1 を返す。"""
     parser = argparse.ArgumentParser()
