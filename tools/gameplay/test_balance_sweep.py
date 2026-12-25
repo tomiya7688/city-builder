@@ -224,7 +224,7 @@ class MainTest(unittest.TestCase):
         self.assertEqual(cells[1], "4")
         self.assertEqual(cells[2], "10")
         self.assertEqual(cells[3], "7")            # 期の数
-        self.assertEqual(cells[4], "5")            # 止まりの期（3〜7 期）
+        self.assertEqual(cells[4], "5")            # 止まりの期数（3〜7 期）
         self.assertEqual(cells[5], "住宅の空き")    # 主な原因
         self.assertEqual(cells[6], "3")            # 最後の住民
         self.assertEqual(cells[7], "%.1f" % total)  # design_score

@@ -42,7 +42,7 @@ DEFAULT_PERIODS = 30
 GRADLE_ARGS = [":process:cleanTest", ":process:test", "--tests", "*PlaythroughRecordTest*", "-q"]
 
 # 表の列名。
-TABLE_COLUMNS = ["組", "定員", "雇用", "期の数", "止まりの期", "主な原因", "最後の住民", "design_score"]
+TABLE_COLUMNS = ["組", "定員", "雇用", "期の数", "止まりの期数", "主な原因", "最後の住民", "design_score"]
 
 # 値が無い時の表示。
 MISSING = "未記録"
@@ -260,7 +260,7 @@ def summarize(periods, combo, index, example_text):
         "定員": str(combo["capacity"]),
         "雇用": str(jobs),
         "期の数": str(len(periods)),
-        "止まりの期": str(stalled),
+        "止まりの期数": str(stalled),
         "主な原因": cause,
         "最後の住民": MISSING if last_residents is None else str(last_residents),
         "design_score": score,
