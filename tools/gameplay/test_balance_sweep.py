@@ -480,6 +480,102 @@ class FundsMainTest(unittest.TestCase):
         self.assertEqual(code, 1)
 
 
+class FailureContinueTest(unittest.TestCase):
+    """一組の遊びの実行が失敗しても掃引を続け、失敗行と終了コードを出す試験（偽の実行関数を使う）。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.scratch = self._tmp.name
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _run_main(self, argv, runner):
+        """
+        {
+          "責務": "main を実行し、終了コードと標準出力・標準エラーを返す",
+          "処理": "標準出力と標準エラーを捕まえて main を呼ぶ（--scratch は試験用のフォルダ）",
+          "引数": {"argv": "引数のリスト", "runner": "偽の実行関数"},
+          "戻り値": "(終了コード, 標準出力の文字列, 標準エラーの文字列) のタプル",
+          "フィールド": null,
+          "副作用": "なし",
+          "エラー": "なし",
+          "補足": "試験の中だけで使う"
+        }
+        """
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = balance_sweep.main(argv + ["--scratch", self.scratch], runner=runner)
+        return code, out.getvalue(), err.getvalue()
+
+    def _failing_on_capacity(self, calls, bad_capacity):
+        """
+        {
+          "責務": "指定の定員の組だけ RuntimeError を出す偽の実行関数を作る",
+          "処理": "定員が bad_capacity の組では RuntimeError を出し、他の組は _fake_runner_factory と同じ記録を書く",
+          "引数": {
+            "calls": "呼び出しの記録を追加する一覧（list）",
+            "bad_capacity": "失敗させる定員の文字列（str）"
+          },
+          "戻り値": "runner(balance_path, out_path, extra_env=None) の関数",
+          "フィールド": null,
+          "副作用": "calls に追加し、成功する組では out_path にファイルを書く",
+          "エラー": "bad_capacity の組では RuntimeError を出す（遊びの実行の失敗の模擬）",
+          "補足": "失敗の組も calls には記録し、後の組が走ったことを確かめられるようにする"
+        }
+        """
+        ok = _fake_runner_factory(calls)
+
+        def runner(balance_path, out_path, extra_env=None):
+            ok(balance_path, out_path, extra_env)
+            if calls[-1]["capacity"] == bad_capacity:
+                raise RuntimeError("試験の失敗（定員 %s）" % bad_capacity)
+        return runner
+
+    def test_remaining_combos_run_after_one_fails(self):
+        """一組だけ失敗しても、後の組まで実行されること（3 組とも呼ばれる）。"""
+        calls = []
+        code, _, _ = self._run_main(["--capacity", "4,6,8"], self._failing_on_capacity(calls, "6"))
+        self.assertEqual([c["capacity"] for c in calls], ["4", "6", "8"])
+        self.assertEqual(code, 1)
+
+    def test_failed_combo_row_shows_dashes(self):
+        """失敗した組は「実行失敗」の行になり、期の数・止まり・原因・住民・点数が「-」であること。"""
+        calls = []
+        _, out, _ = self._run_main(["--capacity", "4,6,8"], self._failing_on_capacity(calls, "6"))
+        table = [line for line in out.splitlines() if line.startswith("|")]
+        # 見出し 1 + 区切り 1 + 組 3 = 5 行。
+        self.assertEqual(len(table), 2 + 3)
+        cells = [c.strip() for c in table[3].strip("|").split("|")]
+        self.assertEqual(cells[0], "2 実行失敗")
+        self.assertEqual(cells[1], "6")
+        self.assertEqual(cells[2], "設定の値(%s)" % balance_sweep.read_setting(_example_text(), balance_sweep.JOBS_KEY))
+        self.assertEqual(cells[3:], ["-"] * 5)
+        # 前後の組は成功の行のまま（失敗の行にならない）。
+        self.assertNotIn("実行失敗", table[2])
+        self.assertNotIn("実行失敗", table[4])
+
+    def test_failure_exit_code_and_count_on_stderr(self):
+        """一つでも失敗があれば終了コード 1 になり、標準エラーに件数と原因が出ること。"""
+        calls = []
+        code, _, err = self._run_main(["--capacity", "4,6"], self._failing_on_capacity(calls, "4"))
+        self.assertEqual(code, 1)
+        self.assertIn("実行失敗の組: 1 件", err)
+        self.assertIn("試験の失敗（定員 4）", err)
+
+    def test_all_success_keeps_output_and_exit_zero(self):
+        """全組が成功した時は終了コード 0、標準エラーは空、表に「実行失敗」が無いこと。"""
+        calls = []
+        code, out, err = self._run_main(["--capacity", "4,6"], _fake_runner_factory(calls))
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        self.assertNotIn("実行失敗", out)
+        # 表の最初の組の行（見出し・区切りの次）に「-」の値が無いこと。
+        self.assertNotIn("-", [c.strip() for c in out.splitlines()[3].strip("|").split("|")])
+        self.assertEqual(out.splitlines()[0], "期の数の表示値: 30")
+
+
 class RunGradleTest(unittest.TestCase):
     """実際の Gradle 呼び出し（一箇所だけ）の試験。subprocess.run を偽物に置き換える。"""
 

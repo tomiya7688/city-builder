@@ -320,6 +320,104 @@ def run_gradle(balance_path, out_path, extra_env=None):
         raise RuntimeError("遊びの実行に失敗しました（終了コード %d）:\n%s" % (result.returncode, tail))
 
 
+def combo_index_text(combo, index):
+    """
+    {
+      "責務": "表の「組」の列に出す、組の番号と開始資金の文字列を作る",
+      "処理": "組の番号を文字列にし、資金を指定した組だけ後ろに ' 資金=値' を付ける",
+      "引数": {
+        "combo": "組の辞書（funds を含む）",
+        "index": "組の番号（1 始まり）"
+      },
+      "戻り値": "表示用の文字列（str）",
+      "フィールド": null,
+      "副作用": "なし",
+      "エラー": "なし",
+      "補足": "資金の列は足さず、組の表示の中に入れる"
+    }
+    """
+    # 組の番号を基にし、資金を指定した組だけ後ろに足す。
+    text = str(index)
+    if combo.get("funds") is not None:
+        text += " 資金=%d" % combo["funds"]
+    return text
+
+
+def combo_jobs_text(combo, example_text):
+    """
+    {
+      "責務": "表の「雇用」の列に出す、組の雇用の文字列を作る",
+      "処理": "組の雇用が None なら、設定ファイルの雇用の値を '設定の値(値)' の形にして返す。そうでなければ組の値を返す",
+      "引数": {
+        "combo": "組の辞書（jobs を含む）",
+        "example_text": "元の設定の全文（str）"
+      },
+      "戻り値": "表示用の文字列（str）",
+      "フィールド": null,
+      "副作用": "なし",
+      "エラー": "なし",
+      "補足": "設定に雇用の行が無ければ、read_setting が None を返し、その値をそのまま表示する"
+    }
+    """
+    # 組の雇用が無ければ、設定ファイルの値を書く。
+    if combo["jobs"] is not None:
+        return str(combo["jobs"])
+    return "設定の値(%s)" % read_setting(example_text, JOBS_KEY)
+
+
+def add_opening_cells(row, combo):
+    """
+    {
+      "責務": "建物の数を指定した組だけ、表の行に住宅と商業の値を足す",
+      "処理": "組の住宅が None でなければ、row に '住宅' と '商業' の値を文字列で入れる",
+      "引数": {
+        "row": "表の行（列名から文字列への辞書）。直接書き換える",
+        "combo": "組の辞書（residential, commercial）"
+      },
+      "戻り値": "行の辞書（引数と同じ物）",
+      "フィールド": null,
+      "副作用": "row を書き換える",
+      "エラー": "なし",
+      "補足": "建物の数の指定が無い組は、何も足さない"
+    }
+    """
+    # 建物の数を指定した組だけ、住宅と商業の列を足す。
+    if combo.get("residential") is not None:
+        row["住宅"] = str(combo["residential"])
+        row["商業"] = str(combo["commercial"])
+    return row
+
+
+def failed_row(combo, index, example_text):
+    """
+    {
+      "責務": "遊びの実行に失敗した組を、表の「実行失敗」の行にする",
+      "処理": "組の列は '番号 実行失敗' にし、定員と雇用は組の値、期の数・止まり・原因・最後の住民・design_score は '-' にする。建物の数の指定があれば住宅と商業も入れる",
+      "引数": {
+        "combo": "組の辞書（capacity, jobs, funds, residential, commercial）",
+        "index": "組の番号（1 始まり）",
+        "example_text": "元の設定の全文（雇用の表示に使う）"
+      },
+      "戻り値": "表の列名から表示用の文字列への辞書（dict）",
+      "フィールド": null,
+      "副作用": "なし",
+      "エラー": "なし（記録が無いので値は作らない）",
+      "補足": "失敗の原因（終了コードと標準エラーの末尾）は表に出さず、main が標準エラーに出す"
+    }
+    """
+    row = {
+        "組": combo_index_text(combo, index) + " 実行失敗",
+        "定員": str(combo["capacity"]),
+        "雇用": combo_jobs_text(combo, example_text),
+        "期の数": "-",
+        "止まりの期数": "-",
+        "主な原因": "-",
+        "最後の住民": "-",
+        "design_score": "-",
+    }
+    return add_opening_cells(row, combo)
+
+
 def summarize(periods, combo, index, example_text):
     """
     {
@@ -351,27 +449,17 @@ def summarize(periods, combo, index, example_text):
         score = "%.1f" % total
     except ValueError:
         score = UNSCORED
-    # 雇用の表示。None の組は設定ファイルの値を書く。
-    jobs = combo["jobs"] if combo["jobs"] is not None else "設定の値(%s)" % read_setting(example_text, JOBS_KEY)
-    # 開始資金を指定した組だけ、組の表示の後ろに資金の値を書く（資金の列は足さない）。
-    index_text = str(index)
-    if combo.get("funds") is not None:
-        index_text += " 資金=%d" % combo["funds"]
     row = {
-        "組": index_text,
+        "組": combo_index_text(combo, index),
         "定員": str(combo["capacity"]),
-        "雇用": str(jobs),
+        "雇用": combo_jobs_text(combo, example_text),
         "期の数": str(len(periods)),
         "止まりの期数": str(stalled),
         "主な原因": cause,
         "最後の住民": MISSING if last_residents is None else str(last_residents),
         "design_score": score,
     }
-    # 建物の数を指定した組だけ、住宅と商業の列を足す。
-    if combo.get("residential") is not None:
-        row["住宅"] = str(combo["residential"])
-        row["商業"] = str(combo["commercial"])
-    return row
+    return add_opening_cells(row, combo)
 
 
 def run_combo(combo, index, example_text, scratch, runner):
@@ -486,16 +574,16 @@ def main(argv=None, runner=None):
     """
     {
       "責務": "掃引を実行し、結果の表を標準出力に出す入口",
-      "処理": "引数を解析して組を作り、--dry-run なら組を表示して終わる。そうでなければ組ごとに run_combo を呼び、表を表示する",
+      "処理": "引数を解析して組を作り、--dry-run なら組を表示して終わる。そうでなければ組ごとに run_combo を呼び、遊びの実行が失敗した組は標準エラーに原因を出して「実行失敗」の行にし、残りの組を続ける。最後に表を表示し、失敗があれば件数を標準エラーに出す",
       "引数": {
         "argv": "引数のリスト（省略時は sys.argv）",
         "runner": "遊びを実行する関数。省略時は run_gradle（試験では偽物を渡す）"
       },
-      "戻り値": "終了コード（int）。正常は 0、入力の誤りや実行の失敗は 1",
+      "戻り値": "終了コード（int）。全組が成功すれば 0、入力の誤り・記録の読み取りの失敗・実行に失敗した組が一つでもあれば 1",
       "フィールド": null,
-      "副作用": "--dry-run 以外では一時フォルダに設定と記録を書き、遊びを実行する。標準出力に表を出す",
-      "エラー": "引数・設定・記録の誤りや実行の失敗は説明を標準エラーに出して 1 を返す",
-      "補足": "--dry-run の時は runner を呼ばず、ファイルも書かない"
+      "副作用": "--dry-run 以外では一時フォルダに設定と記録を書き、遊びを実行する。標準出力に表を出す。失敗があれば標準エラーに原因と件数を出す",
+      "エラー": "入力・設定・記録の読み取りの誤りは説明を標準エラーに出して 1 を返す（掃引は止める）。遊びの実行の失敗（RuntimeError）は組ごとに記録し、掃引を続けて最後に 1 を返す",
+      "補足": "--dry-run の時は runner を呼ばず、ファイルも書かない。全組が成功した時の出力は失敗の前と同じ"
     }
     """
     args = build_parser().parse_args(argv)
@@ -524,16 +612,27 @@ def main(argv=None, runner=None):
             print("%d: 定員=%d 雇用=%s%s%s → %s" % (index, combo["capacity"], jobs, opening_text, funds_text, os.path.join(args.scratch, "combo_%02d" % index)))
         return 0
 
-    # 組ごとに遊びを回し、行を集める。
+    # 組ごとに遊びを回し、行を集める。一組の実行の失敗は記録して、残りの組を続ける。
     rows = []
+    failures = 0
     try:
         for index, combo in enumerate(combos, start=1):
-            rows.append(run_combo(combo, index, example_text, args.scratch, run))
-    except (ValueError, RuntimeError, OSError, json.JSONDecodeError) as error:
+            try:
+                rows.append(run_combo(combo, index, example_text, args.scratch, run))
+            except RuntimeError as error:
+                # 実行の失敗は原因を標準エラーに出し、表には「実行失敗」の行を入れる。
+                failures += 1
+                print("エラー: 組 %d の遊びの実行に失敗しました: %s" % (index, error), file=sys.stderr)
+                rows.append(failed_row(combo, index, example_text))
+    except (ValueError, OSError, json.JSONDecodeError) as error:
         print("エラー: %s" % error, file=sys.stderr)
         return 1
     print("期の数の表示値: %d" % args.periods)
     print(format_table(rows, table_columns(opening)))
+    # 一つでも実行に失敗した組があれば、件数を出して 1 で終わる。
+    if failures:
+        print("実行失敗の組: %d 件" % failures, file=sys.stderr)
+        return 1
     return 0
 
 
