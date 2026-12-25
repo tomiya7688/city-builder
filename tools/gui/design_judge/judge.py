@@ -70,6 +70,11 @@ EDGE_PAIRS_SHOWN = 20
 MIN_COLOURS = 6
 # 色を数えるときに、この画素数以上の色だけを数える（ごく少ない色を除く）。
 MIN_COLOUR_PIXELS = 64
+# 区画（layout の plots）の中で、地面の色の画素が占める割合がこの値以上なら、区画が地面と同色とみなす。
+# 区画は単色で描かれるため、実際に同色の区画は 1.0 になる。0.8 は縁の数画素の揺れを許すための値。
+PLOT_GROUND_SHARE = 0.8
+# 地面と同色の区画 1 件あたりの減点（上限 40 点）。区画の輪郭が見えないため、読めない文字と同じ程度に重く扱う。
+PLOT_SAME_POINTS = 20
 
 
 # {"責務": {"relative_luminance": "sRGB の色の WCAG 相対輝度を返す"},
@@ -367,12 +372,45 @@ def colour_count(img):
     return sum(1 for pixels, _ in colours if pixels >= MIN_COLOUR_PIXELS)
 
 
-# {"責務": {"judge_image": "一枚の画像を六つの検査で採点し、点数と減点の理由を返す"},
-#  "処理": ["画像を RGB で開き、タイルの最頻色と文字の候補を求める", "文字と判定されなかった大きな塊の内側を、タイルの背景との対比で拾い直す", "文字のコントラスト、文字の大きさ、余白、ボタンの大きさ、区画の色差、色数の六つの減点を集める", "100 から減点の合計を引き、0〜100 に収める"],
-#  "引数": {"path": "判定する画像ファイルのパス"},
+# {"責務": {"same_colour_plots": "layout の区画のうち、中の大部分が地面と同じ色の区画を返す"},
+#  "処理": ["区画の矩形を画像の範囲に切り詰め、空の矩形を除く", "区画の外の画素の最頻色を地面の色とみなす", "各区画の中で地面の色の画素の割合を数え、PLOT_GROUND_SHARE 以上の区画を一覧に入れる"],
+#  "引数": {"img": "RGB の PIL 画像", "plots": "layout の plots のリスト（各要素は x, y, w, h の画素座標）"},
+#  "戻り値": {"same": "地面と同色の区画のリスト。各要素は {box: (x0, y0, x1, y1), share: 地面の色の割合}"},
+#  "補足": "区画の外の画素が無い（区画が画面全体を覆う）時は、地面の色が決まらないため空のリストを返す"}
+def same_colour_plots(img, plots):
+    width, height = img.size
+    px = img.load()
+    boxes = []
+    for plot in plots:
+        # 区画の矩形を画像の内側に収め、空になるものは除く。
+        x0, y0 = max(0, plot["x"]), max(0, plot["y"])
+        x1, y1 = min(width, plot["x"] + plot["w"]), min(height, plot["y"] + plot["h"])
+        if x1 > x0 and y1 > y0:
+            boxes.append((x0, y0, x1, y1))
+
+    def inside_plot(x, y):
+        return any(x0 <= x < x1 and y0 <= y < y1 for x0, y0, x1, y1 in boxes)
+
+    # 区画の外の画素の最頻色を地面の色とみなす。
+    outside = Counter(px[x, y] for y in range(height) for x in range(width) if not inside_plot(x, y))
+    if not outside:
+        return []
+    ground = outside.most_common(1)[0][0]
+    same = []
+    for x0, y0, x1, y1 in boxes:
+        total = (x1 - x0) * (y1 - y0)
+        count = sum(1 for y in range(y0, y1) for x in range(x0, x1) if px[x, y] == ground)
+        if count / total >= PLOT_GROUND_SHARE:
+            same.append({"box": (x0, y0, x1, y1), "share": count / total})
+    return same
+
+
+# {"責務": {"judge_image": "一枚の画像を採点し、点数と減点の理由を返す。layout があれば区画と地面の同色の検査も加える"},
+#  "処理": ["画像を RGB で開き、タイルの最頻色と文字の候補を求める", "文字と判定されなかった大きな塊の内側を、タイルの背景との対比で拾い直す", "文字のコントラスト、文字の大きさ、余白、ボタンの大きさ、区画の色差、色数の六つの減点を集める", "layout が None でなければ、区画と地面の同色の減点を追加する", "100 から減点の合計を引き、0〜100 に収める"],
+#  "引数": {"path": "判定する画像ファイルのパス", "layout": "区画の一覧 {\"plots\": [{\"x\", \"y\", \"w\", \"h\"}]}（画素座標）。None なら区画の検査を行わず、点数は従来と同じ"},
 #  "戻り値": {"result": "{score, passed, reasons, threshold} の辞書。reasons は {検査, 減点, 理由} のリスト。区画と地面の色差の理由には、色差の組の一覧を 近い組 として添える"},
 #  "エラー": {"FileNotFoundError": "画像が無い", "PIL.UnidentifiedImageError": "画像として開けない"}}
-def judge_image(path):
+def judge_image(path, layout=None):
     img = Image.open(path).convert("RGB")
     width, height = img.size
     modes, tw = tile_modes(img)
@@ -445,6 +483,15 @@ def judge_image(path):
             "減点": 50,
             "理由": f"十分な画素数の色が {colours} 色（下限 {MIN_COLOURS} 色）",
         })
+    # layout が無ければ区画の検査は行わず、従来の点数のままにする。
+    if layout is not None:
+        same = same_colour_plots(img, layout.get("plots", []))
+        if same:
+            reasons.append({
+                "検査": "区画と地面の同色",
+                "減点": min(40, PLOT_SAME_POINTS * len(same)),
+                "理由": f"地面と同じ色の区画が {len(same)} 件",
+            })
 
     total = sum(r["減点"] for r in reasons)
     score = max(0, min(100, 100 - total))

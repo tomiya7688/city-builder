@@ -280,5 +280,70 @@ class SameColourPlotTest(unittest.TestCase):
         self.assertIsNone(ImageChops.difference(plot, ground_only).getbbox())
 
 
+# 校正画面の本文カードの矩形（make_layout が描く位置。画素座標 x, y, w, h）。
+CARD_LAYOUT = {"plots": [{"x": 20, "y": 55, "w": 281, "h": 71}]}
+# bad_08 の区画の矩形（test_calibration の make_bad_same_colour_plot が塗る範囲と同じ）。
+BAD_08_LAYOUT = {"plots": [{"x": 150, "y": 128, "w": 151, "h": 23}]}
+
+
+class LayoutPlotTest(unittest.TestCase):
+    """layout を渡した時の区画と地面の同色の検査と、layout が無い時の点数の不変を確かめる。"""
+
+    # {"責務": {"test_no_layout_scores_unchanged": "layout を渡さない時の点数が、変更前の記録と同じで、layout=None と省略が同じ結果になることを確かめる"},
+    #  "処理": ["校正の代表画像（bad_08, bad_06, bad_contrast_01）を省略形と layout=None で判定する", "両者の結果が同じことを確かめる", "変更前に記録した点数（100, 94, 30）と一致することを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "エラー": {"AssertionError": "layout 無しの点数や理由が変更前と違う"}}
+    def test_no_layout_scores_unchanged(self):
+        # 変更前に記録した点数（bad_08 は 100、bad_06 は 94、bad_contrast_01 は 30、bad_plot_01 は 70）。
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "bad_08.png")
+            tc.make_bad_same_colour_plot().save(path)
+            self.assertEqual(judge.judge_image(path), judge.judge_image(path, layout=None))
+            self.assertEqual(judge.judge_image(path)["score"], 100)
+        with tempfile.TemporaryDirectory() as tmp:
+            buried = os.path.join(tmp, "bad_06.png")
+            tc.make_bad_buried_button().save(buried)
+            for path, score in [(buried, 94), (os.path.join(CALIBRATION, "bad_contrast_01.png"), 30), (os.path.join(CALIBRATION, "bad_plot_01.png"), 70)]:
+                with self.subTest(image=os.path.basename(path)):
+                    self.assertEqual(judge.judge_image(path)["score"], score)
+                    self.assertEqual(judge.judge_image(path), judge.judge_image(path, layout=None))
+
+    # {"責務": {"test_bad_08_penalised_with_layout": "bad_08 の区画を layout で渡すと「区画と地面の同色」で減点され、不合格になることを確かめる"},
+    #  "処理": ["bad_08 の画像を一時ファイルに保存する", "BAD_08_LAYOUT を渡して判定する", "同色の検査が 20 点、点数が閾値未満になることを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "副作用": {"一時ファイル": "一時フォルダに PNG を一つ書く（TemporaryDirectory で消える）"},
+    #  "エラー": {"AssertionError": "減点が無い、減点の値が違う、または点数が閾値以上になった"}}
+    def test_bad_08_penalised_with_layout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "bad_08.png")
+            tc.make_bad_same_colour_plot().save(path)
+            result = judge.judge_image(path, layout=BAD_08_LAYOUT)
+        same = [r for r in result["reasons"] if r["検査"] == "区画と地面の同色"]
+        self.assertEqual(len(same), 1, result["reasons"])
+        self.assertEqual(same[0]["減点"], judge.PLOT_SAME_POINTS)
+        self.assertEqual(result["score"], 100 - judge.PLOT_SAME_POINTS)
+        self.assertFalse(result["passed"])
+
+    # {"責務": {"test_good_images_not_penalised_with_layout": "良い 10 枚（生成の校正画像）に、本文カードの矩形を layout で渡しても同色の減点が付かないことを確かめる"},
+    #  "処理": ["GOOD_CASES と EXTRA_CASES の良い画像を一時ファイルに保存する", "CARD_LAYOUT を渡して判定する", "「区画と地面の同色」の理由が無いことを確かめる"],
+    #  "引数": {},
+    #  "戻り値": [],
+    #  "副作用": {"一時ファイル": "一時フォルダに PNG を 10 枚書く（TemporaryDirectory で消える）"},
+    #  "エラー": {"AssertionError": "良い画像に区画と地面の同色の減点が付いた"}}
+    def test_good_images_not_penalised_with_layout(self):
+        goods = {name: (lambda kw=kw: tc.make_layout(**kw)) for name, kw in tc.GOOD_CASES.items()}
+        goods.update({name: fn for name, (ok, fn) in tc.EXTRA_CASES.items() if ok})
+        self.assertEqual(len(goods), 10)
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, make in sorted(goods.items()):
+                path = os.path.join(tmp, name + ".png")
+                make().save(path)
+                with self.subTest(image=name):
+                    kinds = [r["検査"] for r in judge.judge_image(path, layout=CARD_LAYOUT)["reasons"]]
+                    self.assertNotIn("区画と地面の同色", kinds)
+
+
 if __name__ == "__main__":
     unittest.main()
