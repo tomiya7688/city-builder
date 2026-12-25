@@ -44,19 +44,55 @@ final class PlaythroughRecordTest {
       "責務": { "buildOpening": "道路を引き、住宅二棟と商業一棟を建てる（LongRunEconomyTest と同じ開始手順）。住宅の定員は都市の既定の定員に合わせる" },
       "処理": [
         "道路を一本引く",
-        "住宅の区画を二つ置いて用途を決め、建設を始める（定員は city.housingCapacity）",
-        "商業の区画を一つ置いて用途を決め、建設を始める（定員は従来どおり 4）"
+        "環境変数 CITY_OPENING_RESIDENTIAL（既定 2）と CITY_OPENING_COMMERCIAL（既定 1）の数だけ、住宅と商業を建てる（未設定・空・数でない時は既定の数）",
+        "住宅の区画を置いて用途を決め、建設を始める（定員は city.housingCapacity）。二つ目までは区画の番号 1, 2、それ以降は 10 から",
+        "商業の区画を置いて用途を決め、建設を始める（定員は従来どおり 4）。一つ目は区画の番号 3、それ以降は 30 から",
+        "敷地の横の位置は 3, 6, 9 ... の順（住宅を先に、次に商業）。道路の端 x 20 を超える敷地は置かず、試験を失敗させる"
       ],
       "引数": { "city": "操作の対象の都市" },
-      "副作用": { "city": "道路・区画・用途・建設の操作で都市の状態を変える" }
+      "副作用": { "city": "道路・区画・用途・建設の操作で都市の状態を変える" },
+      "エラー": { "AssertionError": "道路が引けない、または建物の数が多すぎて敷地が x 20 を超える（理由を含める）" }
     }
     */
     private fun buildOpening(city: CityWorld) {
         assertTrue(city.commands.placeRoad(CellPos(0, 5), CellPos(20, 5)).ok, "道路を引けません")
-        placeAndBuild(city, plot = 1L, rectX = 3, use = ZoneUse.RESIDENTIAL, building = 1L, capacity = city.housingCapacity)
-        placeAndBuild(city, plot = 2L, rectX = 6, use = ZoneUse.RESIDENTIAL, building = 2L, capacity = city.housingCapacity)
-        placeAndBuild(city, plot = 3L, rectX = 9, use = ZoneUse.COMMERCIAL, building = 3L, capacity = 4)
+        val residential = openingCount("CITY_OPENING_RESIDENTIAL", 2)
+        val commercial = openingCount("CITY_OPENING_COMMERCIAL", 1)
+        val slots = residential + commercial
+        // 最後の敷地（幅 2）が道路の端 x 20 を超えないこと。超える時は一つも置かずに失敗させる
+        assertTrue(slots == 0 || 3 + 3 * (slots - 1) + 2 <= 20, "開始手順の建物が多すぎます（住宅 $residential・商業 $commercial）。敷地が道路の x 20 を超えます")
+        var index = 0
+        for (i in 0 until residential) {
+            val id = if (i < 2) i + 1L else 10L + (i - 2)
+            placeAndBuild(city, plot = id, rectX = 3 + 3 * index, use = ZoneUse.RESIDENTIAL, building = id, capacity = city.housingCapacity)
+            index++
+        }
+        for (i in 0 until commercial) {
+            val id = if (i == 0) 3L else 30L + (i - 1)
+            placeAndBuild(city, plot = id, rectX = 3 + 3 * index, use = ZoneUse.COMMERCIAL, building = id, capacity = 4)
+            index++
+        }
     }
+
+    /*
+    {
+      "責務": { "openingCount": "環境変数から開始手順の建物の数を読む（未設定・空・数でない・負の数は既定の数）" },
+      "処理": [
+        "環境変数の値を前後の空白を除いて整数に変える",
+        "整数に変えられ、0 以上ならその値を返す",
+        "それ以外は既定の数を返す"
+      ],
+      "引数": {
+        "name": "環境変数の名前",
+        "default": "既定の数"
+      },
+      "戻り値": { "count": "建物の数（環境変数の値、または既定の数）" },
+      "副作用": {},
+      "補足": ["環境変数が無い時は既定の数を返すので、既定の動きは今と同じ"]
+    }
+    */
+    private fun openingCount(name: String, default: Int): Int =
+        System.getenv(name)?.trim()?.toIntOrNull()?.takeIf { it >= 0 } ?: default
 
     /*
     {
