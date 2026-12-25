@@ -3,7 +3,7 @@
 
 標準ライブラリのみを使う。設定は config/city-builder.balance.example を元に、
 city.housing.capacity と city.jobs.perBuilding の行だけを置き換えた一時ファイルにする。
-遊びの実行は ./gradlew :process:test（PlaythroughRecordTest）に任せ、
+遊びの実行は ./gradlew :process:test（PlaythroughRecordTest の記録の試験だけ。固定の定員の試験は除く）に任せ、
 記録の JSON を stop_cause（止まりの原因）と design_score（評価）で読んで表にする。
 """
 
@@ -49,7 +49,7 @@ RESIDENTIAL_ENV = "CITY_OPENING_RESIDENTIAL"
 COMMERCIAL_ENV = "CITY_OPENING_COMMERCIAL"
 
 # 遊びの実行に使う Gradle のタスクと試験の指定。
-GRADLE_ARGS = [":process:cleanTest", ":process:test", "--tests", "*PlaythroughRecordTest*", "-q"]
+GRADLE_ARGS = [":process:cleanTest", ":process:test", "--tests", "*PlaythroughRecordTest.playthroughRecordIsWrittenWithFundsAndResidents", "-q"]
 
 # 表の列名。
 TABLE_COLUMNS = ["組", "定員", "雇用", "期の数", "止まりの期数", "主な原因", "最後の住民", "design_score"]
