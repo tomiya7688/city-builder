@@ -24,13 +24,18 @@ final class PlaythroughRecordTest {
     /*
     {
       "責務": { "defaultBalance": "既定の設定ファイルから、都市のバランスの値を読む" },
-      "処理": ["config/city-builder.balance.example を読む", "CityBalanceReader で値にする"],
-      "戻り値": { "balance": "既定の設定の値" },
-      "補足": ["テストの作業ディレクトリは process/ なので、設定は ../config から読む（LongRunEconomyTest と同じ）"]
+      "処理": [
+        "環境変数 CITY_BALANCE_FILE があれば、そのパスの設定ファイルを読む（空や未設定なら既定のパス）",
+        "既定のパスは config/city-builder.balance.example（process/ から見て ../config）",
+        "CityBalanceReader で値にする"
+      ],
+      "戻り値": { "balance": "既定の設定の値（環境変数があればその設定の値）" },
+      "補足": ["テストの作業ディレクトリは process/ なので、既定の設定は ../config から読む（LongRunEconomyTest と同じ）"]
     }
     */
     private fun defaultBalance(): CityBalance {
-        val text = File("../config/city-builder.balance.example").readText(Charsets.UTF_8)
+        val path = System.getenv("CITY_BALANCE_FILE")?.takeIf { it.isNotBlank() } ?: "../config/city-builder.balance.example"
+        val text = File(path).readText(Charsets.UTF_8)
         return CityBalanceReader.parse(text)
     }
 
@@ -196,7 +201,7 @@ final class PlaythroughRecordTest {
         "既定の設定の値で都市を作り、開始の操作を行う",
         "30 期進め、期ごとの状態を記録する",
         "期が 4 以上あることを確かめる",
-        "JSON を ../tools/gameplay/out/playthrough.json に書き出す（フォルダは無ければ作る）",
+        "JSON を書き出す。書き出し先は環境変数 CITY_PLAYTHROUGH_OUT があればそのパス、無ければ ../tools/gameplay/out/playthrough.json（フォルダは無ければ作る）",
         "書き出した文字の中に、期の数だけ treasury と residents のキーがあることを確かめる"
       ],
       "エラー": {
@@ -212,8 +217,9 @@ final class PlaythroughRecordTest {
         val records = playPeriodsRecorded(city, balance.jobsPerBuilding, balance.fiscalPeriodMs, periods = 30)
         assertTrue(records.size >= 4, "期が 4 未満です: ${records.size}")
 
-        val out = File("../tools/gameplay/out/playthrough.json")
-        out.parentFile.mkdirs()
+        val outPath = System.getenv("CITY_PLAYTHROUGH_OUT")?.takeIf { it.isNotBlank() } ?: "../tools/gameplay/out/playthrough.json"
+        val out = File(outPath)
+        out.absoluteFile.parentFile.mkdirs()
         out.writeText(toJson(records), Charsets.UTF_8)
 
         val written = out.readText(Charsets.UTF_8)
