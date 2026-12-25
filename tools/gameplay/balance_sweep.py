@@ -33,16 +33,29 @@ EXAMPLE_BALANCE = os.path.join(REPO_ROOT, "config", "city-builder.balance.exampl
 # 置き換える設定のキー。
 CAPACITY_KEY = "city.housing.capacity"
 JOBS_KEY = "city.jobs.perBuilding"
+# 開始資金（金庫の初期値）の設定の名前。--funds を指定した時だけ置き換える。
+TREASURY_KEY = "city.treasury.start"
 
 # 既定の住宅の定員の並びと、表示用の期の数。
 DEFAULT_CAPACITY = "4,6"
 DEFAULT_PERIODS = 30
+
+# 開始手順の建物の数の既定（住宅・商業）。どちらかの引数を指定した時だけ使う。
+DEFAULT_RESIDENTIAL = "2"
+DEFAULT_COMMERCIAL = "1"
+
+# 開始手順の建物の数を Gradle に渡す環境変数の名前。
+RESIDENTIAL_ENV = "CITY_OPENING_RESIDENTIAL"
+COMMERCIAL_ENV = "CITY_OPENING_COMMERCIAL"
 
 # 遊びの実行に使う Gradle のタスクと試験の指定。
 GRADLE_ARGS = [":process:cleanTest", ":process:test", "--tests", "*PlaythroughRecordTest*", "-q"]
 
 # 表の列名。
 TABLE_COLUMNS = ["組", "定員", "雇用", "期の数", "止まりの期数", "主な原因", "最後の住民", "design_score"]
+
+# 建物の数を指定した時に、雇用の次へ足す列名。
+OPENING_COLUMNS = ["住宅", "商業"]
 
 # 値が無い時の表示。
 MISSING = "未記録"
@@ -103,20 +116,21 @@ def read_setting(text, key):
     return None
 
 
-def replace_settings(text, capacity, jobs):
+def replace_settings(text, capacity, jobs, funds=None):
     """
     {
-      "責務": "設定の全文のうち、定員と雇用の行だけを新しい値にする",
-      "処理": "行ごとに、キーが city.housing.capacity か city.jobs.perBuilding の行の値を置き換え、他の行はそのまま残す",
+      "責務": "設定の全文のうち、定員・雇用・開始資金の行だけを新しい値にする",
+      "処理": "行ごとに、キーが city.housing.capacity・city.jobs.perBuilding・city.treasury.start の行の値を置き換え、他の行はそのまま残す",
       "引数": {
         "text": "元の設定ファイルの全文（str）",
         "capacity": "住宅の定員（int）",
-        "jobs": "建物一棟あたりの雇用（int）。None なら雇用の行は変えない"
+        "jobs": "建物一棟あたりの雇用（int）。None なら雇用の行は変えない",
+        "funds": "開始資金（int）。None なら開始資金の行は変えない"
       },
       "戻り値": "置き換え後の設定の全文（str）",
       "フィールド": null,
       "副作用": "なし（引数の文字列は変えない）",
-      "エラー": "定員の行が無ければ ValueError（黙って足さない）",
+      "エラー": "定員の行が無ければ ValueError。雇用・開始資金は指定した時に行が無ければ ValueError（黙って足さない）",
       "補足": "改行の形（行末の改行）は元のまま残す"
     }
     """
@@ -135,32 +149,109 @@ def replace_settings(text, capacity, jobs):
             elif key == JOBS_KEY and jobs is not None:
                 line = "%s=%d%s" % (name, jobs, newline)
                 found.add(key)
+            elif key == TREASURY_KEY and funds is not None:
+                line = "%s=%d%s" % (name, funds, newline)
+                found.add(key)
         out.append(line)
     # 定員の行は必ず必要。無ければ元の設定が想定と違うので止める。
     if CAPACITY_KEY not in found:
         raise ValueError("設定に %s の行がありません" % CAPACITY_KEY)
     if jobs is not None and JOBS_KEY not in found:
         raise ValueError("設定に %s の行がありません" % JOBS_KEY)
+    if funds is not None and TREASURY_KEY not in found:
+        raise ValueError("設定に %s の行がありません" % TREASURY_KEY)
     return "".join(out)
 
 
-def make_combos(capacities, jobs_list):
+def make_combos(capacities, jobs_list, residentials=None, commercials=None, funds_list=None):
     """
     {
-      "責務": "試す組（定員と雇用の組み合わせ）の一覧を作る",
-      "処理": "定員の並びと雇用の並びの直積を、定員を外側にして並べる",
+      "責務": "試す組（定員・雇用・住宅・商業・開始資金の組み合わせ）の一覧を作る",
+      "処理": "定員・雇用・住宅・商業・開始資金の並びの直積を、定員を一番外側にして並べる",
       "引数": {
         "capacities": "定員の整数リスト",
-        "jobs_list": "雇用の整数リスト。指定無しなら [None]"
+        "jobs_list": "雇用の整数リスト。指定無しなら [None]",
+        "residentials": "開始手順の住宅の棟数のリスト。指定無しなら [None]",
+        "commercials": "開始手順の商業の棟数のリスト。指定無しなら [None]",
+        "funds_list": "開始資金の整数リスト。指定無しなら [None]"
       },
-      "戻り値": "組の辞書の一覧。各要素は {capacity, jobs}（list[dict]）",
+      "戻り値": "組の辞書の一覧。各要素は {capacity, jobs, residential, commercial, funds}（list[dict]）",
       "フィールド": null,
       "副作用": "なし",
       "エラー": "なし",
-      "補足": "jobs が None の組は、設定ファイルの雇用の値をそのまま使う"
+      "補足": "jobs・residential・commercial・funds が None の組は、設定ファイルや既定の値をそのまま使う（環境変数は足さない）"
     }
     """
-    return [{"capacity": c, "jobs": j} for c, j in itertools.product(capacities, jobs_list)]
+    if residentials is None:
+        residentials = [None]
+    if commercials is None:
+        commercials = [None]
+    if funds_list is None:
+        funds_list = [None]
+    return [
+        {"capacity": c, "jobs": j, "residential": r, "commercial": m, "funds": f}
+        for c, j, r, m, f in itertools.product(capacities, jobs_list, residentials, commercials, funds_list)
+    ]
+
+
+def opening_lists(residential_text, commercial_text):
+    """
+    {
+      "責務": "開始手順の住宅・商業の並びを、引数の指定から作る",
+      "処理": "どちらも None なら [None] の組を返す。どちらかの指定があれば、指定の無い方は既定（住宅 2・商業 1）を使って並びにする",
+      "引数": {
+        "residential_text": "--residential の値（str）。指定無しなら None",
+        "commercial_text": "--commercial の値（str）。指定無しなら None"
+      },
+      "戻り値": "(住宅の整数リスト, 商業の整数リスト) のタプル。建物の数を指定しない時は ([None], [None])",
+      "フィールド": null,
+      "副作用": "なし",
+      "エラー": "並びの読み取りに失敗すれば ValueError（parse_int_list と同じ）",
+      "補足": "住宅と商業は片方だけの指定でも、両方の値を Gradle に渡す"
+    }
+    """
+    if residential_text is None and commercial_text is None:
+        return [None], [None]
+    residential = DEFAULT_RESIDENTIAL if residential_text is None else residential_text
+    commercial = DEFAULT_COMMERCIAL if commercial_text is None else commercial_text
+    return parse_int_list(residential), parse_int_list(commercial)
+
+
+def opening_env(combo):
+    """
+    {
+      "責務": "組の開始手順の建物の数を、Gradle に渡す環境変数の辞書にする",
+      "処理": "組の住宅が None なら空の辞書を返す。None でなければ CITY_OPENING_RESIDENTIAL と CITY_OPENING_COMMERCIAL を文字列の値で入れる",
+      "引数": {"combo": "組の辞書（capacity, jobs, residential, commercial）"},
+      "戻り値": "環境変数の名前から値への辞書（dict）。建物の数の指定が無ければ空",
+      "フィールド": null,
+      "副作用": "なし",
+      "エラー": "なし",
+      "補足": "引数を省いた組は空の辞書になり、環境変数は足されない"
+    }
+    """
+    if combo.get("residential") is None:
+        return {}
+    return {RESIDENTIAL_ENV: str(combo["residential"]), COMMERCIAL_ENV: str(combo["commercial"])}
+
+
+def table_columns(opening):
+    """
+    {
+      "責務": "表の列名の一覧を、建物の数を出すかどうかで決める",
+      "処理": "opening が真なら、雇用の次に住宅と商業を入れた列名の一覧を返す。偽なら TABLE_COLUMNS の複製を返す",
+      "引数": {"opening": "建物の数を指定した掃引かどうか（bool）"},
+      "戻り値": "列名のリスト（list[str]）",
+      "フィールド": null,
+      "副作用": "なし",
+      "エラー": "なし",
+      "補足": "偽の時は既存の表と同じ列になる"
+    }
+    """
+    if not opening:
+        return list(TABLE_COLUMNS)
+    index = TABLE_COLUMNS.index("雇用") + 1
+    return TABLE_COLUMNS[:index] + OPENING_COLUMNS + TABLE_COLUMNS[index:]
 
 
 def write_balance(example_text, combo, folder):
@@ -181,27 +272,31 @@ def write_balance(example_text, combo, folder):
     }
     """
     os.makedirs(folder, exist_ok=True)
-    text = replace_settings(example_text, combo["capacity"], combo["jobs"])
+    text = replace_settings(example_text, combo["capacity"], combo["jobs"], combo.get("funds"))
     # 書き換え後の値を読み直して、組と一致するかを確かめる。
     if read_setting(text, CAPACITY_KEY) != str(combo["capacity"]):
         raise ValueError("定員の書き換えが一致しません")
     expected_jobs = str(combo["jobs"]) if combo["jobs"] is not None else read_setting(example_text, JOBS_KEY)
     if read_setting(text, JOBS_KEY) != expected_jobs:
         raise ValueError("雇用の書き換えが一致しません")
+    # 開始資金を指定した組だけ、開始資金の書き換えも読み直して確かめる。
+    if combo.get("funds") is not None and read_setting(text, TREASURY_KEY) != str(combo["funds"]):
+        raise ValueError("開始資金の書き換えが一致しません")
     path = os.path.join(folder, "balance.properties")
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
     return path
 
 
-def run_gradle(balance_path, out_path):
+def run_gradle(balance_path, out_path, extra_env=None):
     """
     {
       "責務": "遊びの記録を取る Gradle の試験を一度だけ実行する（この関数だけが外部の実行を呼ぶ）",
-      "処理": "環境変数 CITY_BALANCE_FILE と CITY_PLAYTHROUGH_OUT を付けて、リポジトリの根で ./gradlew :process:test を実行する",
+      "処理": "環境変数 CITY_BALANCE_FILE と CITY_PLAYTHROUGH_OUT（と extra_env の値）を付けて、リポジトリの根で ./gradlew :process:test を実行する",
       "引数": {
         "balance_path": "一時の設定ファイルのパス（str）",
-        "out_path": "記録の JSON を書く先のパス（str）"
+        "out_path": "記録の JSON を書く先のパス（str）",
+        "extra_env": "追加で渡す環境変数の辞書（dict）。省略時は足さない"
       },
       "戻り値": "なし",
       "フィールド": null,
@@ -213,6 +308,9 @@ def run_gradle(balance_path, out_path):
     env = dict(os.environ)
     env["CITY_BALANCE_FILE"] = balance_path
     env["CITY_PLAYTHROUGH_OUT"] = out_path
+    # 開始手順の建物の数など、組ごとの追加の環境変数を足す。
+    if extra_env:
+        env.update(extra_env)
     result = subprocess.run(
         ["./gradlew"] + GRADLE_ARGS,
         cwd=REPO_ROOT, env=env, capture_output=True, text=True,
@@ -255,8 +353,12 @@ def summarize(periods, combo, index, example_text):
         score = UNSCORED
     # 雇用の表示。None の組は設定ファイルの値を書く。
     jobs = combo["jobs"] if combo["jobs"] is not None else "設定の値(%s)" % read_setting(example_text, JOBS_KEY)
-    return {
-        "組": str(index),
+    # 開始資金を指定した組だけ、組の表示の後ろに資金の値を書く（資金の列は足さない）。
+    index_text = str(index)
+    if combo.get("funds") is not None:
+        index_text += " 資金=%d" % combo["funds"]
+    row = {
+        "組": index_text,
         "定員": str(combo["capacity"]),
         "雇用": str(jobs),
         "期の数": str(len(periods)),
@@ -265,6 +367,11 @@ def summarize(periods, combo, index, example_text):
         "最後の住民": MISSING if last_residents is None else str(last_residents),
         "design_score": score,
     }
+    # 建物の数を指定した組だけ、住宅と商業の列を足す。
+    if combo.get("residential") is not None:
+        row["住宅"] = str(combo["residential"])
+        row["商業"] = str(combo["commercial"])
+    return row
 
 
 def run_combo(combo, index, example_text, scratch, runner):
@@ -277,54 +384,63 @@ def run_combo(combo, index, example_text, scratch, runner):
         "index": "組の番号（1 始まり）",
         "example_text": "元の設定の全文（str）",
         "scratch": "一時ファイルを置くフォルダ（str）",
-        "runner": "遊びを実行する関数 runner(balance_path, out_path)。既定は run_gradle"
+        "runner": "遊びを実行する関数 runner(balance_path, out_path[, extra_env])。既定は run_gradle"
       },
       "戻り値": "表の一行（dict）",
       "フィールド": null,
       "副作用": "scratch 配下にファイルを書き、runner を呼ぶ",
       "エラー": "設定の書き換え・記録の読み取りの失敗は ValueError、実行の失敗は RuntimeError をそのまま送る",
-      "補足": "記録のパスは組のフォルダ内の playthrough.json"
+      "補足": "記録のパスは組のフォルダ内の playthrough.json。建物の数の指定が無い組は、runner に extra_env を渡さない"
     }
     """
     folder = os.path.join(scratch, "combo_%02d" % index)
     balance_path = write_balance(example_text, combo, folder)
     out_path = os.path.join(folder, "playthrough.json")
-    runner(balance_path, out_path)
+    extra = opening_env(combo)
+    if extra:
+        runner(balance_path, out_path, extra_env=extra)
+    else:
+        runner(balance_path, out_path)
     periods = stop_cause.load_periods(out_path)
     return summarize(periods, combo, index, example_text)
 
 
-def format_table(rows):
+def format_table(rows, columns=None):
     """
     {
       "責務": "表の行の一覧を、列を揃えた表の文字列にする",
       "処理": "列名と各行の値から列の幅を求め、縦線で区切った表にする",
-      "引数": {"rows": "表の行（列名から文字列への辞書）の一覧"},
+      "引数": {
+        "rows": "表の行（列名から文字列への辞書）の一覧",
+        "columns": "表示する列名の一覧（list[str]）。省略時は TABLE_COLUMNS"
+      },
       "戻り値": "表の全文（str）",
       "フィールド": null,
       "副作用": "なし",
       "エラー": "なし（行が無ければ列名だけの表にする）",
-      "補足": "幅は全角文字を二つ分として数える"
+      "補足": "幅は全角文字を二つ分として数える。列の順は columns のとおり"
     }
     """
+    cols = list(TABLE_COLUMNS) if columns is None else columns
+
     # 列ごとの表示幅を求める（全角は二つ分）。
     def width(text):
         return sum(2 if ord(ch) > 0x7F else 1 for ch in text)
 
-    widths = {c: width(c) for c in TABLE_COLUMNS}
+    widths = {c: width(c) for c in cols}
     for row in rows:
-        for c in TABLE_COLUMNS:
+        for c in cols:
             widths[c] = max(widths[c], width(row[c]))
 
     def line(cells):
         parts = []
-        for c in TABLE_COLUMNS:
+        for c in cols:
             text = cells[c]
             parts.append(text + " " * (widths[c] - width(text)))
         return "| " + " | ".join(parts) + " |"
 
-    separator = "|" + "|".join("-" * (widths[c] + 2) for c in TABLE_COLUMNS) + "|"
-    lines = [line({c: c for c in TABLE_COLUMNS}), separator]
+    separator = "|" + "|".join("-" * (widths[c] + 2) for c in cols) + "|"
+    lines = [line({c: c for c in cols}), separator]
     lines.extend(line(row) for row in rows)
     return "\n".join(lines)
 
@@ -333,18 +449,29 @@ def build_parser():
     """
     {
       "責務": "コマンドライン引数の定義を作る",
-      "処理": "--capacity（既定 4,6）、--jobs（既定は指定無し）、--periods（既定 30、表示用）、--dry-run、--scratch を受け付ける解析器を作る",
+      "処理": "--capacity（既定 4,6）、--jobs（既定は指定無し）、--residential（既定 2、指定時のみ）、--commercial（既定 1、指定時のみ）、--funds（既定は指定無し）、--periods（既定 30、表示用）、--dry-run、--scratch を受け付ける解析器を作る",
       "引数": null,
       "戻り値": "argparse.ArgumentParser",
       "フィールド": null,
       "副作用": "なし",
       "エラー": "なし",
-      "補足": "--scratch の既定は環境変数 SCRATCHPAD_DIR、無ければ一時フォルダ直下の city-balance-sweep"
+      "補足": "--scratch の既定は環境変数 SCRATCHPAD_DIR、無ければ一時フォルダ直下の city-balance-sweep。--residential と --commercial は既定が None で、どちらも省くと建物の数の掃引はしない"
     }
     """
     parser = argparse.ArgumentParser(description="遊びの設定を変えて遊びを回し、結果を一覧にします。")
     parser.add_argument("--capacity", default=DEFAULT_CAPACITY, help="住宅の定員の並び（既定 %s）" % DEFAULT_CAPACITY)
     parser.add_argument("--jobs", default=None, help="建物あたりの雇用の並び（省略時は設定の値のまま）")
+    parser.add_argument(
+        "--residential",
+        default=None,
+        help="開始手順の住宅の棟数の並び（既定 %s。--residential か --commercial を指定した時だけ使う）" % DEFAULT_RESIDENTIAL,
+    )
+    parser.add_argument(
+        "--commercial",
+        default=None,
+        help="開始手順の商業の棟数の並び（既定 %s。--residential か --commercial を指定した時だけ使う）" % DEFAULT_COMMERCIAL,
+    )
+    parser.add_argument("--funds", default=None, help="開始資金の並び（省略時は設定の値のまま。指定時は組の表示と --dry-run に資金を出す）")
     parser.add_argument("--periods", type=int, default=DEFAULT_PERIODS, help="表示用の期の数（既定 %d。記録には使わない）" % DEFAULT_PERIODS)
     parser.add_argument("--dry-run", action="store_true", help="遊びを実行せず、試す組と作るファイルの場所だけを表示する")
     parser.add_argument(
@@ -373,10 +500,14 @@ def main(argv=None, runner=None):
     """
     args = build_parser().parse_args(argv)
     run = runner if runner is not None else run_gradle
+    # 建物の数を指定したかどうか（指定時だけ住宅・商業の列と環境変数を使う）。
+    opening = args.residential is not None or args.commercial is not None
     try:
         capacities = parse_int_list(args.capacity)
         jobs_list = parse_int_list(args.jobs) if args.jobs is not None else [None]
-        combos = make_combos(capacities, jobs_list)
+        residentials, commercials = opening_lists(args.residential, args.commercial)
+        funds_list = parse_int_list(args.funds) if args.funds is not None else [None]
+        combos = make_combos(capacities, jobs_list, residentials, commercials, funds_list)
         with open(EXAMPLE_BALANCE, encoding="utf-8") as f:
             example_text = f.read()
     except (ValueError, OSError) as error:
@@ -388,7 +519,9 @@ def main(argv=None, runner=None):
         print("試す組: %d 件（表示用の期の数 %d）" % (len(combos), args.periods))
         for index, combo in enumerate(combos, start=1):
             jobs = combo["jobs"] if combo["jobs"] is not None else "設定の値"
-            print("%d: 定員=%d 雇用=%s → %s" % (index, combo["capacity"], jobs, os.path.join(args.scratch, "combo_%02d" % index)))
+            opening_text = " 住宅=%d 商業=%d" % (combo["residential"], combo["commercial"]) if opening else ""
+            funds_text = " 資金=%d" % combo["funds"] if combo["funds"] is not None else ""
+            print("%d: 定員=%d 雇用=%s%s%s → %s" % (index, combo["capacity"], jobs, opening_text, funds_text, os.path.join(args.scratch, "combo_%02d" % index)))
         return 0
 
     # 組ごとに遊びを回し、行を集める。
@@ -400,7 +533,7 @@ def main(argv=None, runner=None):
         print("エラー: %s" % error, file=sys.stderr)
         return 1
     print("期の数の表示値: %d" % args.periods)
-    print(format_table(rows))
+    print(format_table(rows, table_columns(opening)))
     return 0
 
 

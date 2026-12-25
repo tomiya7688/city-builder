@@ -59,14 +59,16 @@ def _fake_runner_factory(calls):
       "補足": "設定の読み直しで書き換えの値を確かめる"
     }
     """
-    def runner(balance_path, out_path):
-        # 呼ばれた時の設定の値を記録する。
+    def runner(balance_path, out_path, extra_env=None):
+        # 呼ばれた時の設定の値と、追加の環境変数を記録する。
         with open(balance_path, encoding="utf-8") as f:
             text = f.read()
         calls.append({
             "capacity": balance_sweep.read_setting(text, balance_sweep.CAPACITY_KEY),
             "jobs": balance_sweep.read_setting(text, balance_sweep.JOBS_KEY),
+            "funds": balance_sweep.read_setting(text, balance_sweep.TREASURY_KEY),
             "out": out_path,
+            "extra_env": dict(extra_env or {}),
         })
         # 記録を書く。
         with open(out_path, "w", encoding="utf-8") as f:
@@ -124,6 +126,44 @@ class ReplaceSettingsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             balance_sweep.replace_settings("city.jobs.perBuilding=12\n", 4, 10)
 
+    def test_funds_replaces_only_treasury_row(self):
+        """開始資金を指定した時、開始資金の行だけが変わり、定員の行は元の値を保つこと。"""
+        original = _example_text()
+        # 定員は元の値と同じにして、変わる行を開始資金の行だけにする。
+        capacity = int(balance_sweep.read_setting(original, balance_sweep.CAPACITY_KEY))
+        replaced = balance_sweep.replace_settings(original, capacity, None, 800)
+        self.assertEqual(balance_sweep.read_setting(replaced, balance_sweep.TREASURY_KEY), "800")
+        self.assertEqual(balance_sweep.read_setting(replaced, balance_sweep.CAPACITY_KEY), str(capacity))
+        changed = [(a, b) for a, b in zip(original.splitlines(), replaced.splitlines()) if a != b]
+        self.assertEqual(len(changed), 1)
+        self.assertTrue(changed[0][0].startswith(balance_sweep.TREASURY_KEY + "="))
+
+    def test_funds_none_keeps_original_treasury_row(self):
+        """開始資金が None なら、開始資金の行は元の値のまま。"""
+        original = _example_text()
+        replaced = balance_sweep.replace_settings(original, 4, None, None)
+        self.assertEqual(replaced, balance_sweep.replace_settings(original, 4, None))
+        self.assertEqual(
+            balance_sweep.read_setting(replaced, balance_sweep.TREASURY_KEY),
+            balance_sweep.read_setting(original, balance_sweep.TREASURY_KEY),
+        )
+
+    def test_funds_missing_treasury_row_raises(self):
+        """開始資金の行が無い設定は、指定があれば黙って足さず ValueError にすること。"""
+        with self.assertRaises(ValueError):
+            balance_sweep.replace_settings("city.housing.capacity=4\n", 4, None, 800)
+
+    def test_write_balance_missing_treasury_row_raises(self):
+        """write_balance も、開始資金の行が無ければ ValueError にし、ファイルを書かないこと。"""
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(ValueError):
+                balance_sweep.write_balance(
+                    "city.housing.capacity=4\ncity.jobs.perBuilding=12\n",
+                    {"capacity": 4, "jobs": None, "funds": 800},
+                    folder,
+                )
+            self.assertEqual(os.listdir(folder), [])
+
     def test_read_setting_ignores_comment_lines(self):
         """コメント行の中のキーは読まないこと。"""
         text = "# city.housing.capacity=99\ncity.housing.capacity=4\n"
@@ -152,11 +192,55 @@ class ParseAndCombosTest(unittest.TestCase):
             [(4, 10), (4, 12), (6, 10), (6, 12)],
         )
 
+    def test_make_combos_with_funds_is_cartesian(self):
+        """定員と開始資金の直積になり、定員を外側に並ぶこと（資金は一番内側）。"""
+        combos = balance_sweep.make_combos([4, 6], [None], None, None, [500, 800])
+        self.assertEqual(
+            [(c["capacity"], c["funds"]) for c in combos],
+            [(4, 500), (4, 800), (6, 500), (6, 800)],
+        )
+
+    def test_make_combos_without_funds_uses_none(self):
+        """開始資金の指定が無ければ、組の資金は None（設定の値のまま）になること。"""
+        combos = balance_sweep.make_combos([4], [None])
+        self.assertIsNone(combos[0]["funds"])
+
     def test_make_combos_without_jobs_uses_none(self):
         """雇用の指定が無ければ、組の雇用は None（設定の値のまま）になること。"""
         combos = balance_sweep.make_combos([4, 6], [None])
         self.assertEqual(len(combos), 2)
         self.assertTrue(all(c["jobs"] is None for c in combos))
+
+
+class OpeningHelpersTest(unittest.TestCase):
+    """建物の数（住宅・商業）を足す部品の試験。"""
+
+    def test_make_combos_with_opening_is_cartesian(self):
+        """定員・雇用・住宅・商業の直積になり、定員を外側に並ぶこと。"""
+        combos = balance_sweep.make_combos([4, 6], [10], [1, 2], [1, 3])
+        self.assertEqual(
+            [(c["capacity"], c["jobs"], c["residential"], c["commercial"]) for c in combos],
+            [(4, 10, 1, 1), (4, 10, 1, 3), (4, 10, 2, 1), (4, 10, 2, 3),
+             (6, 10, 1, 1), (6, 10, 1, 3), (6, 10, 2, 1), (6, 10, 2, 3)],
+        )
+
+    def test_opening_lists_defaults(self):
+        """建物の数の指定が無ければ [None]、片方だけなら指定の無い方は既定（住宅 2・商業 1）になること。"""
+        self.assertEqual(balance_sweep.opening_lists(None, None), ([None], [None]))
+        self.assertEqual(balance_sweep.opening_lists("3", None), ([3], [1]))
+        self.assertEqual(balance_sweep.opening_lists(None, "2"), ([2], [2]))
+
+    def test_opening_env_empty_without_opening(self):
+        """建物の数の指定が無い組は、環境変数を足さないこと。"""
+        self.assertEqual(balance_sweep.opening_env({"residential": None, "commercial": None}), {})
+
+    def test_table_columns_add_opening_after_jobs(self):
+        """建物の数を指定した時だけ、雇用の次に住宅・商業の列が入ること。"""
+        self.assertEqual(balance_sweep.table_columns(False), balance_sweep.TABLE_COLUMNS)
+        self.assertEqual(
+            balance_sweep.table_columns(True),
+            ["組", "定員", "雇用", "住宅", "商業", "期の数", "止まりの期数", "主な原因", "最後の住民", "design_score"],
+        )
 
 
 class MainTest(unittest.TestCase):
@@ -260,6 +344,141 @@ class MainTest(unittest.TestCase):
         row = [line for line in out.splitlines() if line.startswith("|")][2]
         self.assertIn(" 7 ", row)
 
+    def test_omitted_opening_adds_no_env_or_columns(self):
+        """建物の数の引数を省いた時、環境変数は足さず、住宅・商業の列も出さないこと。"""
+        calls = []
+        _, out = self._run_main(["--capacity", "4", "--jobs", "10"], _fake_runner_factory(calls))
+        self.assertEqual(calls[0]["extra_env"], {})
+        # 見出しの列名で確かめる（主な原因の値「住宅の空き」とは区別する）。
+        header = [c.strip() for c in [line for line in out.splitlines() if line.startswith("|")][0].strip("|").split("|")]
+        self.assertNotIn("住宅", header)
+        self.assertNotIn("商業", header)
+
+    def test_opening_cartesian_and_env_per_combo(self):
+        """住宅・商業の直積の各組で、環境変数 CITY_OPENING_* が組の値で渡ること。"""
+        calls = []
+        code, _ = self._run_main(
+            ["--capacity", "4,6", "--jobs", "10", "--residential", "1,2", "--commercial", "1,3"],
+            _fake_runner_factory(calls),
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            [(c["capacity"], c["extra_env"][balance_sweep.RESIDENTIAL_ENV], c["extra_env"][balance_sweep.COMMERCIAL_ENV]) for c in calls],
+            [("4", "1", "1"), ("4", "1", "3"), ("4", "2", "1"), ("4", "2", "3"),
+             ("6", "1", "1"), ("6", "1", "3"), ("6", "2", "1"), ("6", "2", "3")],
+        )
+
+    def test_residential_only_uses_default_commercial(self):
+        """--residential だけを指定した時、商業は既定の 1 で環境変数に入ること。"""
+        calls = []
+        self._run_main(["--capacity", "4", "--residential", "3"], _fake_runner_factory(calls))
+        self.assertEqual(
+            calls[0]["extra_env"],
+            {balance_sweep.RESIDENTIAL_ENV: "3", balance_sweep.COMMERCIAL_ENV: "1"},
+        )
+
+    def test_opening_table_has_columns_and_values(self):
+        """建物の数を指定した表は、雇用の次に住宅・商業の列があり、値が組どおりであること。"""
+        calls = []
+        _, out = self._run_main(
+            ["--capacity", "4", "--jobs", "10", "--residential", "2", "--commercial", "1"],
+            _fake_runner_factory(calls),
+        )
+        table = [line for line in out.splitlines() if line.startswith("|")]
+        header = [c.strip() for c in table[0].strip("|").split("|")]
+        self.assertEqual(
+            header,
+            ["組", "定員", "雇用", "住宅", "商業", "期の数", "止まりの期数", "主な原因", "最後の住民", "design_score"],
+        )
+        cells = [c.strip() for c in table[2].strip("|").split("|")]
+        self.assertEqual(cells[3], "2")       # 住宅
+        self.assertEqual(cells[4], "1")       # 商業
+        self.assertEqual(cells[5], "7")       # 期の数（記録から手で求めた値）
+        self.assertEqual(cells[7], "住宅の空き")
+
+
+class FundsMainTest(unittest.TestCase):
+    """開始資金（--funds）を掃引の入口で使う試験（偽の実行関数を使う）。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.scratch = self._tmp.name
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _run_main(self, argv, runner):
+        """
+        {
+          "責務": "main を実行し、終了コードと標準出力を返す",
+          "処理": "標準出力を捕まえて main を呼ぶ（--scratch は試験用のフォルダ）",
+          "引数": {"argv": "引数のリスト", "runner": "偽の実行関数"},
+          "戻り値": "(終了コード, 標準出力の文字列) のタプル",
+          "フィールド": null,
+          "副作用": "なし",
+          "エラー": "なし",
+          "補足": "試験の中だけで使う"
+        }
+        """
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = balance_sweep.main(argv + ["--scratch", self.scratch], runner=runner)
+        return code, out.getvalue()
+
+    def test_funds_cartesian_replaces_treasury_per_combo(self):
+        """--funds の並びと定員の直積の各組で、開始資金の行が組の値に置き換わること。"""
+        calls = []
+        code, _ = self._run_main(["--capacity", "4,6", "--jobs", "10", "--funds", "500,800"], _fake_runner_factory(calls))
+        self.assertEqual(code, 0)
+        self.assertEqual([(c["capacity"], c["funds"]) for c in calls], [("4", "500"), ("4", "800"), ("6", "500"), ("6", "800")])
+        # 他の行（定員・雇用）は組どおりのまま。
+        self.assertEqual([c["jobs"] for c in calls], ["10"] * 4)
+
+    def test_funds_shown_in_group_cell_not_as_column(self):
+        """--funds を指定した時、組の表示に資金の値が出て、表の列は増えないこと。"""
+        calls = []
+        _, out = self._run_main(["--capacity", "4", "--jobs", "10", "--funds", "500"], _fake_runner_factory(calls))
+        table = [line for line in out.splitlines() if line.startswith("|")]
+        header = [c.strip() for c in table[0].strip("|").split("|")]
+        self.assertEqual(header, balance_sweep.TABLE_COLUMNS)
+        first_cell = table[2].strip("|").split("|")[0].strip()
+        self.assertEqual(first_cell, "1 資金=500")
+
+    def test_dry_run_shows_funds(self):
+        """--dry-run の行に資金の値が出て、実行はされないこと。"""
+        def must_not_run(balance_path, out_path, extra_env=None):
+            raise AssertionError("dry-run で実行された")
+        code, out = self._run_main(["--capacity", "4", "--funds", "500,800", "--dry-run"], must_not_run)
+        self.assertEqual(code, 0)
+        self.assertIn("試す組: 2 件", out)
+        self.assertIn("1: 定員=4 雇用=設定の値 資金=500 →", out)
+        self.assertIn("2: 定員=4 雇用=設定の値 資金=800 →", out)
+        self.assertEqual(os.listdir(self.scratch), [])
+
+    def test_funds_omitted_keeps_example_value_and_display(self):
+        """--funds を省いた時、開始資金は設定ファイルの値のまま、表示に資金は出ないこと。"""
+        calls = []
+        _, out = self._run_main(["--capacity", "4", "--jobs", "10"], _fake_runner_factory(calls))
+        self.assertEqual(calls[0]["funds"], balance_sweep.read_setting(_example_text(), balance_sweep.TREASURY_KEY))
+        table = [line for line in out.splitlines() if line.startswith("|")]
+        self.assertEqual(table[2].strip("|").split("|")[0].strip(), "1")
+        self.assertNotIn("資金", out)
+
+    def test_funds_with_missing_row_returns_one(self):
+        """設定に開始資金の行が無い時、--funds 指定は実行せず終了コード 1 を返すこと。"""
+        def must_not_run(balance_path, out_path, extra_env=None):
+            raise AssertionError("開始資金の行が無いのに実行された")
+        original = balance_sweep.EXAMPLE_BALANCE
+        with tempfile.TemporaryDirectory() as folder:
+            no_treasury = os.path.join(folder, "balance.example")
+            with open(original, encoding="utf-8") as f:
+                text = "".join(line for line in f if not line.startswith(balance_sweep.TREASURY_KEY + "="))
+            with open(no_treasury, "w", encoding="utf-8") as f:
+                f.write(text)
+            with mock.patch.object(balance_sweep, "EXAMPLE_BALANCE", no_treasury):
+                code, _ = self._run_main(["--capacity", "4", "--funds", "500"], must_not_run)
+        self.assertEqual(code, 1)
+
 
 class RunGradleTest(unittest.TestCase):
     """実際の Gradle 呼び出し（一箇所だけ）の試験。subprocess.run を偽物に置き換える。"""
@@ -281,6 +500,29 @@ class RunGradleTest(unittest.TestCase):
         with mock.patch.object(balance_sweep.subprocess, "run", fake):
             with self.assertRaises(RuntimeError):
                 balance_sweep.run_gradle("/x/b.properties", "/x/p.json")
+
+    def test_extra_env_is_added_to_command_environment(self):
+        """extra_env の建物の数が、Gradle の環境変数に足されること。"""
+        fake = mock.Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
+        extra = {balance_sweep.RESIDENTIAL_ENV: "2", balance_sweep.COMMERCIAL_ENV: "1"}
+        with mock.patch.object(balance_sweep.subprocess, "run", fake):
+            balance_sweep.run_gradle("/x/b.properties", "/x/p.json", extra_env=extra)
+        _, kwargs = fake.call_args
+        self.assertEqual(kwargs["env"][balance_sweep.RESIDENTIAL_ENV], "2")
+        self.assertEqual(kwargs["env"][balance_sweep.COMMERCIAL_ENV], "1")
+        self.assertEqual(kwargs["env"]["CITY_BALANCE_FILE"], "/x/b.properties")
+
+    def test_no_extra_env_leaves_opening_variables_unset(self):
+        """extra_env を渡さない時、建物の数の環境変数は足さないこと。"""
+        fake = mock.Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(balance_sweep.RESIDENTIAL_ENV, None)
+            os.environ.pop(balance_sweep.COMMERCIAL_ENV, None)
+            with mock.patch.object(balance_sweep.subprocess, "run", fake):
+                balance_sweep.run_gradle("/x/b.properties", "/x/p.json")
+        _, kwargs = fake.call_args
+        self.assertNotIn(balance_sweep.RESIDENTIAL_ENV, kwargs["env"])
+        self.assertNotIn(balance_sweep.COMMERCIAL_ENV, kwargs["env"])
 
 
 if __name__ == "__main__":
