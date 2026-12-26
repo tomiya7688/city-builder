@@ -5,7 +5,9 @@ package com.tomiya.citybuilder.process
   "責務": { "CityCommands": "UIからの建設の操作を受け、検査して都市に反映し、結果（成功・理由）を返す" },
   "フィールド": {
     "parts": "都市の部品（操作で状態が変わる）",
-    "education": "在学の台帳（無い場合は在学の検査をしない。学校の枠を同期する）"
+    "education": "在学の台帳（無い場合は在学の検査をしない。学校の枠を同期する）",
+    "expansionPerPeriod": "期ごとの建物の増設の上限（設定値。0 以上。既定 1）",
+    "fiscalPeriodMs": "財政の期間の長さ（期の番号を決める。既定は全期間で一期間）"
   },
   "処理": [
     "道路を置く操作を、配置の検査に通す",
@@ -24,11 +26,23 @@ final class CityCommands(
     private val treasury: Treasury,
     private val buildCost: Long,
     private val education: EducationLedger? = null,
+    private val expansionPerPeriod: Int = 1,
+    private val fiscalPeriodMs: Long = Long.MAX_VALUE,
 ) {
     init {
         // 建設費は負にならない
         require(buildCost >= 0) { "建設費は 0 以上である必要があります: $buildCost" }
+        // 増設の上限は負にならない
+        require(expansionPerPeriod >= 0) { "増設の上限は 0 以上である必要があります: $expansionPerPeriod" }
+        // 期の長さは 1 以上（0 で割らない）
+        require(fiscalPeriodMs >= 1L) { "財政の期間は 1 以上である必要があります: $fiscalPeriodMs" }
     }
+
+    // 今の期の番号（期が変わったら増設数を 0 に戻す）
+    private var expansionPeriod: Long = 0L
+
+    // 今の期に増設した棟数（拒否では増えない）
+    private var expansionsThisPeriod: Int = 0
 
     /*
     {
@@ -82,6 +96,42 @@ final class CityCommands(
         require(treasury.balance() >= buildCost) { "資金が足りません（残高 ${treasury.balance()}、必要 $buildCost）" }
         parts.lifecycle.start(id, plot, use, parts.clock.tick, durationMs, capacity)
         treasury.spend(buildCost)
+    }
+
+    /*
+    {
+      "責務": { "expandBuilding": "期ごとに上限まで、建物を増やす操作。学校は対象外" },
+      "処理": [
+        "今の期の番号を求め、期が変わっていれば増設数を 0 に戻す",
+        "増設数が上限に達していれば拒否する",
+        "用途が学校なら拒否する",
+        "startBuilding の検査に通し、成功したら今期の増設数を 1 増やす"
+      ],
+      "引数": { "id": "建物ID", "plot": "敷地ID", "use": "用途", "durationMs": "建設時間", "capacity": "定員" },
+      "戻り値": { "result": "成功、または拒否の理由" },
+      "副作用": { "lifecycle": "建設を始める（startBuilding に従う）", "treasury": "建設費を支払う（startBuilding に従う）", "expansion": "今期の増設数を増やす" },
+      "補足": ["期の番号は、時刻を財政の期間の長さで割った数（WorldStepRunner と同じ取り方）", "拒否では増設数を変えない"]
+    }
+    */
+    fun expandBuilding(id: BuildingId, plot: PlotId, use: ZoneUse, durationMs: Long, capacity: Int): CommandResult {
+        val period = parts.clock.tick / fiscalPeriodMs
+        // 期が変わったら、今期の増設数を数え直す
+        if (period != expansionPeriod) {
+            expansionPeriod = period
+            expansionsThisPeriod = 0
+        }
+        if (expansionsThisPeriod >= expansionPerPeriod) {
+            return CommandResult.rejected("今期の増設は上限に達しています")
+        }
+        if (use == ZoneUse.SCHOOL) {
+            return CommandResult.rejected("学校は増設の対象外です")
+        }
+        val result = startBuilding(id, plot, use, durationMs, capacity)
+        // 建設が始まった時だけ増設数を増やす
+        if (result.ok) {
+            expansionsThisPeriod += 1
+        }
+        return result
     }
 
     /*
