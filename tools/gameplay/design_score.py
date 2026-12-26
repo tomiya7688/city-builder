@@ -82,22 +82,28 @@ def score_vacancy(periods):
     """
     {
       "責務": "空室の少なさを 0〜100 点で評価する",
-      "処理": "空室の合計を住宅の期の数で割った割合が大きいほど点を下げる",
+      "処理": "空室の合計が住宅の席（住民の合計と空室の合計の和）のうち占める割合が大きいほど点を下げる",
       "引数": {"periods": "期の辞書のリスト"},
       "戻り値": "点（float）。住宅の項目が無ければ None",
       "フィールド": null,
       "副作用": "なし",
       "エラー": "なし",
-      "補足": "住宅の期は households か vacancies を持つ期とする。割合が 0 なら 100 点、点は max(0, 100 - 割合 * 100)"
+      "補足": "住宅の期は households か vacancies を持つ期とする。割合 = 空室の合計 ÷（住民の合計 + 空室の合計）、点は max(0, 100 - 割合 * 100)。住民も空室も 0 の時は 100 点"
     }
     """
     housing = [p for p in periods if "households" in p or "vacancies" in p]
     if not housing:
         return None
-    # 住宅の期ごとの空室を合計する。空室の項目が無い期は 0 として数える。
-    total = sum(p.get("vacancies", 0) for p in housing)
-    ratio = total / len(housing)
-    return max(0.0, 100.0 - ratio * 100.0) if ratio > 0 else 100.0
+    # 住宅の期ごとの住民と空室を合計する。項目が無い期は 0 として数える。
+    residents = sum(p.get("residents", 0) for p in housing)
+    vacancies = sum(p.get("vacancies", 0) for p in housing)
+    seats = residents + vacancies
+    # 住民も空室も 0 の時は、空いた席が無いとして 100 点にする。
+    if seats == 0:
+        return 100.0
+    # 住宅の席のうち空いている割合（0〜1）。
+    ratio = vacancies / seats
+    return max(0.0, 100.0 - ratio * 100.0)
 
 
 def score_employment(periods):

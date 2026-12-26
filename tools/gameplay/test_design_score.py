@@ -127,40 +127,90 @@ class VacancyTest(unittest.TestCase):
         """
         {
           "責務": "空室が無い時に 100 点になることを確かめる",
-          "処理": "空室が全て 0 の入力を評価する",
+          "処理": "住民がいて空室が全て 0 の入力を評価し、100 点を期待する",
           "フィールド": null,
           "副作用": "なし",
           "補足": "合格例"
         }
         """
-        periods = [{"households": 2, "vacancies": 0}, {"households": 3, "vacancies": 0}]
+        periods = [
+            {"households": 2, "residents": 4, "vacancies": 0},
+            {"households": 3, "residents": 9, "vacancies": 0},
+        ]
         self.assertEqual(design_score.score_vacancy(periods), 100.0)
 
-    def test_fail_when_many_vacancies_floor_at_zero(self):
+    def test_half_of_seats_vacant_gives_fifty(self):
         """
         {
-          "責務": "空室が多い時に点が下がり、0 で止まることを確かめる",
-          "処理": "期あたりの空室が 2 の入力を評価し、100 - 200 を 0 に丸めた値を期待する",
-          "フィールド": null,
-          "副作用": "なし",
-          "補足": "不合格例。max(0, ...) の確認を兼ねる"
-        }
-        """
-        periods = [{"households": 2, "vacancies": 2}, {"households": 2, "vacancies": 2}]
-        self.assertEqual(design_score.score_vacancy(periods), 0.0)
-
-    def test_partial_vacancy_score(self):
-        """
-        {
-          "責務": "割合に応じて点が下がることを確かめる",
-          "処理": "期あたり空室 0.5 の入力を評価し、75 点を期待する",
+          "責務": "住宅の席の半分が空室なら 50 点になることを確かめる",
+          "処理": "住民 4、空室 4 の入力を評価し、割合 4 / 8 = 0.5 から 50 点を期待する",
           "フィールド": null,
           "副作用": "なし",
           "補足": "割合の式 100 - 割合 * 100 の確認"
         }
         """
-        periods = [{"vacancies": 1}, {"vacancies": 0}]
+        periods = [{"households": 2, "residents": 4, "vacancies": 4}]
         self.assertAlmostEqual(design_score.score_vacancy(periods), 50.0)
+
+    def test_small_ratio_does_not_floor_at_zero(self):
+        """
+        {
+          "責務": "空室の平均が 1 件でも割合が小さければ 0 点に張り付かないことを確かめる",
+          "処理": "期あたり空室 1（住民 10）の 2 期を評価し、割合 2 / 22 から 100 - 2/22 * 100 の点を期待する",
+          "フィールド": null,
+          "副作用": "なし",
+          "補足": "旧式（個数の平均を 100 倍して減点）では 0 点になっていた入力。単位の回帰を防ぐ"
+        }
+        """
+        periods = [
+            {"households": 2, "residents": 10, "vacancies": 1},
+            {"households": 2, "residents": 10, "vacancies": 1},
+        ]
+        expected = 100.0 - (2 / 22) * 100.0
+        self.assertAlmostEqual(design_score.score_vacancy(periods), expected)
+        self.assertGreater(design_score.score_vacancy(periods), 0.0)
+
+    def test_fail_when_all_seats_vacant_floor_at_zero(self):
+        """
+        {
+          "責務": "住民がおらず空室だけの時に点が 0 で止まることを確かめる",
+          "処理": "住民 0、空室 2 の 2 期を評価し、割合 1 から 100 - 100 = 0 点を期待する",
+          "フィールド": null,
+          "副作用": "なし",
+          "補足": "不合格例。max(0, ...) の確認を兼ねる"
+        }
+        """
+        periods = [
+            {"households": 2, "residents": 0, "vacancies": 2},
+            {"households": 2, "residents": 0, "vacancies": 2},
+        ]
+        self.assertEqual(design_score.score_vacancy(periods), 0.0)
+
+    def test_zero_residents_and_vacancies_gives_full_score(self):
+        """
+        {
+          "責務": "住民も空室も 0 の時に 100 点になることを確かめる",
+          "処理": "住宅の期はあるが住民と空室が 0 の入力を評価し、100 点を期待する",
+          "フィールド": null,
+          "副作用": "なし",
+          "補足": "既存の挙動を保つ。割り算を避けるための分岐の確認"
+        }
+        """
+        periods = [{"households": 0, "residents": 0, "vacancies": 0}]
+        self.assertEqual(design_score.score_vacancy(periods), 100.0)
+
+    def test_none_when_no_housing_periods(self):
+        """
+        {
+          "責務": "住宅の期が無い時に None を返すことを確かめる",
+          "処理": "住宅の項目を持たない入力を評価し、None を期待する",
+          "フィールド": null,
+          "副作用": "なし",
+          "補足": "項目が無い時の仕様の確認"
+        }
+        """
+        periods = [{"treasury": 100, "residents": 5}]
+        self.assertIsNone(design_score.score_vacancy(periods))
 
 
 class EmploymentTest(unittest.TestCase):
@@ -385,7 +435,7 @@ class PlaythroughExampleTest(unittest.TestCase):
           "処理": "例を読んで evaluate の結果を見て、main を --input で実行して終了コード 0 を期待する",
           "フィールド": null,
           "副作用": "なし",
-          "補足": "資金 100、成長 100、空室 50（合計 2 / 住宅の期 4）、雇用 100、総合 87.5"
+          "補足": "資金 100、成長 100、空室 93.75（空室 2 / 席 32 = 住民 30 + 空室 2）、雇用 100、総合 98.4375"
         }
         """
         with open(self.EXAMPLE, encoding="utf-8") as f:
@@ -393,9 +443,9 @@ class PlaythroughExampleTest(unittest.TestCase):
         scores, total = design_score.evaluate(data)
         self.assertEqual(scores["資金の安定"], 100.0)
         self.assertEqual(scores["成長"], 100.0)
-        self.assertEqual(scores["空室の少なさ"], 50.0)
+        self.assertAlmostEqual(scores["空室の少なさ"], 93.75)
         self.assertEqual(scores["雇用の充足"], 100.0)
-        self.assertAlmostEqual(total, 87.5)
+        self.assertAlmostEqual(total, 98.4375)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(design_score.main(["--input", self.EXAMPLE]), 0)
 
