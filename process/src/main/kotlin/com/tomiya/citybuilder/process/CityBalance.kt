@@ -13,7 +13,8 @@ package com.tomiya.citybuilder.process
     "upkeepPerBuilding": "稼働中の建物一棟あたりの維持費（期間ごと）",
     "buildCost": "建設費",
     "notificationCapacity": "出来事の記録の上限",
-    "housingCapacity": "住宅一棟あたりの住民の定員（1 以上）"
+    "housingCapacity": "住宅一棟あたりの住民の定員（1 以上）",
+    "expansionPerPeriod": "一期間に増設できる建物の数の上限（1 以上。キーは city.expansion.perPeriod）"
   },
   "処理": ["値の範囲を検査する", "都市を組み立てる（CityWorld.create と同じ値を使う）"],
   "補足": [
@@ -39,6 +40,8 @@ final data class CityBalance(
     val arrivalsPerPeriod: Int = CityBalanceReader.DEFAULT_ARRIVALS_PER_PERIOD,
     // 住宅一棟あたりの住民の定員（設定値。1 以上。既定は CityBalanceReader の値）
     val housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
+    // 一期間に増設できる建物の数の上限（1 以上。設定 city.expansion.perPeriod。既定は CityBalanceReader の値）
+    val expansionPerPeriod: Int = CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD,
 ) {
     init {
         require(terrainWidth in TERRAIN_RANGE && terrainHeight in TERRAIN_RANGE) {
@@ -50,6 +53,7 @@ final data class CityBalance(
         require(upkeepPerBuilding >= 0L) { "維持費は 0 以上である必要があります: $upkeepPerBuilding" }
         require(buildCost >= 0L) { "建設費は 0 以上である必要があります: $buildCost" }
         require(housingCapacity >= 1) { "住宅の定員は 1 以上である必要があります: $housingCapacity" }
+        require(expansionPerPeriod >= 1) { "増設の上限は 1 以上である必要があります: $expansionPerPeriod" }
         require(notificationCapacity in NOTIFICATION_RANGE) {
             "出来事の記録の上限は ${NOTIFICATION_RANGE.first} から ${NOTIFICATION_RANGE.last} の間にしてください: $notificationCapacity"
         }
@@ -80,6 +84,7 @@ final data class CityBalance(
         startingFunds = startingFunds,
         population = PopulationRules(jobsPerBuilding = jobsPerBuilding, arrivalsPerPeriod = arrivalsPerPeriod),
         housingCapacity = housingCapacity,
+        expansionPerPeriod = expansionPerPeriod,
     )
 
     private companion object {

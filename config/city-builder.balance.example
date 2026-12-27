@@ -20,6 +20,8 @@ city.population.arrivalsPerPeriod=2
 city.upkeep.perBuilding=5
 # 住宅一棟あたりの住民の定員（人）。省略時は 4。設定として読む（建設の操作で指定する定員とは、まだ結び付けていない）。
 city.housing.capacity=4
+# 一期間に増設できる建物の数の上限（1 以上）。省略時は 1。増設の操作（expandBuilding）の期ごとの上限に使う。
+city.expansion.perPeriod=1
 
 # 経済
 economy.periodMs=10000
