@@ -121,6 +121,56 @@ final class PlaythroughRecordTest {
 
     /*
     {
+      "責務": { "expansionCount": "環境変数 CITY_EXPANSION から増設の数の上限を読む（未設定・空・数でない・0 以下は 0）" },
+      "処理": [
+        "環境変数の値を前後の空白を除いて整数に変える",
+        "整数に変えられ、1 以上ならその値を返す",
+        "それ以外は 0 を返す（増設をしない。既定の動き）"
+      ],
+      "戻り値": { "count": "増設の数の上限（0 なら増設をしない）" },
+      "副作用": {},
+      "補足": ["既定の 0 では増設の操作を一度も呼ばないので、出力は今と同じ"]
+    }
+    */
+    private fun expansionCount(): Int =
+        System.getenv("CITY_EXPANSION")?.trim()?.toIntOrNull()?.takeIf { it >= 1 } ?: 0
+
+    /*
+    {
+      "責務": { "placeExpansionPlots": "増設に使う住宅の区画を、開始手順の区画と重ならない場所に置き、用途を住宅にしておく（建物はまだ建てない）" },
+      "処理": [
+        "数が 0 なら何もしない",
+        "区画の横の位置は 3 + 3 × 開始手順の建物の数（既定の開始手順では 12）から 3 ずつ",
+        "区画の番号は 40 から（開始手順の番号と重ならない）",
+        "区画を置き、用途を住宅にする",
+        "最後の区画が道路の端 x 20 を超える時は一つも置かずに失敗させる"
+      ],
+      "引数": {
+        "city": "操作の対象の都市",
+        "count": "増設に使う区画の数（CITY_EXPANSION の値）",
+        "openingSlots": "開始手順の建物の数（住宅と商業の合計）"
+      },
+      "戻り値": { "plots": "置いた区画の番号（増設を試す順）" },
+      "副作用": { "city": "区画と用途の状態を変える（建物は建てない）" },
+      "エラー": { "AssertionError": "区画が置けない、用途が決まらない、または区画が x 20 を超える（理由を含める）" }
+    }
+    */
+    private fun placeExpansionPlots(city: CityWorld, count: Int, openingSlots: Int): List<Long> {
+        if (count == 0) return emptyList()
+        val firstX = 3 + 3 * openingSlots
+        assertTrue(firstX + 3 * (count - 1) + 2 <= 20, "増設の区画が多すぎます（$count）。敷地が道路の x 20 を超えます")
+        return (0 until count).map { i ->
+            val id = 40L + i
+            val placed = city.commands.placePlot(PlotId(id), PlotRect(CellPos(firstX + 3 * i, 6), 2, 2))
+            assertTrue(placed.ok, "増設の区画 $id を置けません: ${placed.reason}")
+            val zoned = city.commands.zonePlot(PlotId(id), ZoneUse.RESIDENTIAL)
+            assertTrue(zoned.ok, "増設の区画 $id の用途を決められません: ${zoned.reason}")
+            id
+        }
+    }
+
+    /*
+    {
       "責務": { "PeriodRecord": "一期間の終わりの都市の状態（書き出す七つの項目）を表す" },
       "フィールド": {
         "treasury": "資金（残高）",
@@ -129,7 +179,8 @@ final class PlaythroughRecordTest {
         "vacancies": "住宅の空室（定員の合計から住民を引いた数、0 未満にしない）",
         "unemployed": "就業者がいない住民の数",
         "jobs": "事業所の雇用の合計",
-        "admitted": "その期に受け入れた住民の人数（記録が無い期は 0）"
+        "admitted": "その期に受け入れた住民の人数（記録が無い期は 0）",
+        "expansions": "その期に増設に成功した建物の数（CITY_EXPANSION が 1 以上の時だけ書き出す）"
       },
       "副作用": {},
       "補足": ["書き出す順は JSON のキーの順と同じ"]
@@ -143,34 +194,79 @@ final class PlaythroughRecordTest {
         val unemployed: Int,
         val jobs: Int,
         val admitted: Int,
+        val expansions: Int = 0,
     )
 
     /*
     {
       "責務": { "playPeriodsRecorded": "期間ごとに止めて、期の終わりの状態を記録しながら、指定の期間の数だけ進める" },
       "処理": [
-        "期間ごとに、今の時刻から一期間の長さだけ先まで進める",
-        "期の終わりの状態を一組ずつ記録する"
+        "期間ごとに、期の開始時に増設を試す（残りの区画から順に expandBuilding。成功なら次の区画へ、拒否ならその期は終わり）",
+        "今の時刻から一期間の長さだけ先まで進める",
+        "期の終わりの状態を一組ずつ記録する（その期の増設の成功数を含む）"
       ],
       "引数": {
         "city": "進める都市",
         "jobsPerBuilding": "非住宅の一棟あたりの雇用数（バランスの値）",
         "periodMs": "一期間の長さ（ミリ秒）",
-        "periods": "進める期間の数"
+        "periods": "進める期間の数",
+        "expansionPlots": "増設に使う住宅の区画の番号（試す順。空なら増設をしない）"
       },
-      "戻り値": { "records": "期の終わりごとの状態（順番どおり）" }
+      "戻り値": { "records": "期の終わりごとの状態（順番どおり）" },
+      "補足": ["増設を試すのは期の開始時（期の番号は時刻を財政の期間で割った数）なので、expandBuilding の上限の数え直しと一致する"]
     }
     */
-    private fun playPeriodsRecorded(city: CityWorld, jobsPerBuilding: Int, periodMs: Long, periods: Int): List<PeriodRecord> {
+    private fun playPeriodsRecorded(
+        city: CityWorld,
+        jobsPerBuilding: Int,
+        periodMs: Long,
+        periods: Int,
+        expansionPlots: List<Long> = emptyList(),
+    ): List<PeriodRecord> {
         val records = mutableListOf<PeriodRecord>()
+        var next = 0
         repeat(periods) {
+            val expansions = tryExpansions(city, expansionPlots, next)
+            next += expansions
             city.runner.advanceTo(city.parts.clock.tick + periodMs)
             // 進めた直後に締まった期の番号（時刻から決まる。期の番号は 0 から）
             val settledPeriod = city.parts.clock.tick / periodMs - 1
             val admitted = city.runner.admittedByPeriod()[settledPeriod] ?: 0
-            records += recordPeriod(city, jobsPerBuilding, admitted)
+            records += recordPeriod(city, jobsPerBuilding, admitted, expansions)
         }
         return records
+    }
+
+    /*
+    {
+      "責務": { "tryExpansions": "期の開始時に、残りの増設の区画から順に expandBuilding で建てる。拒否されたら、その期はそこで終わる" },
+      "処理": [
+        "区画を先頭（from の位置）から一つずつ見る",
+        "住宅の用途で、定員は city.housingCapacity で expandBuilding を呼ぶ（建設時間 5000 ミリ秒）",
+        "成功なら成功数を 1 増やし、次の区画へ。拒否なら止めて、その期の成功数を返す",
+        "残りの区画が無ければ止める"
+      ],
+      "引数": {
+        "city": "操作の対象の都市",
+        "plots": "増設に使う区画の番号（試す順）",
+        "from": "試し始める位置（前の期までに使った数）"
+      },
+      "戻り値": { "succeeded": "この期に増設に成功した数" },
+      "副作用": { "city": "成功した区画に建設を始める（expandBuilding に従う）" },
+      "補足": ["拒否の理由は問わない（上限に達した、資金が足りない、など）。拒否された期は何もしない"]
+    }
+    */
+    private fun tryExpansions(city: CityWorld, plots: List<Long>, from: Int): Int {
+        var succeeded = 0
+        var index = from
+        while (index < plots.size) {
+            val id = plots[index]
+            val result = city.commands.expandBuilding(BuildingId(id), PlotId(id), ZoneUse.RESIDENTIAL, 5_000L, city.housingCapacity)
+            if (!result.ok) break
+            succeeded += 1
+            index += 1
+        }
+        return succeeded
     }
 
     /*
@@ -186,14 +282,15 @@ final class PlaythroughRecordTest {
       "引数": {
         "city": "読む都市",
         "jobsPerBuilding": "非住宅の一棟あたりの雇用数（DemandReport に渡す）",
-        "admitted": "その期に受け入れた住民の人数（WorldStepRunner.admittedByPeriod から読んだ値）"
+        "admitted": "その期に受け入れた住民の人数（WorldStepRunner.admittedByPeriod から読んだ値）",
+        "expansions": "その期に増設に成功した数（playPeriodsRecorded から渡された値）"
       },
       "戻り値": { "record": "一期間の終わりの状態" },
       "副作用": { "なし": "問い合わせだけを行う" },
       "補足": ["失業は取れる（住民ごとに勤務先の有無を見る）ため 0 にはしない"]
     }
     */
-    private fun recordPeriod(city: CityWorld, jobsPerBuilding: Int, admitted: Int): PeriodRecord {
+    private fun recordPeriod(city: CityWorld, jobsPerBuilding: Int, admitted: Int, expansions: Int): PeriodRecord {
         val residential = city.parts.lifecycle.exportBuildings().filter { it.use == ZoneUse.RESIDENTIAL }
         val residents = residential.sumOf { it.residents.size }
         val households = residential.count { it.state == BuildingState.OPERATING || it.state == BuildingState.VACANT }
@@ -207,6 +304,7 @@ final class PlaythroughRecordTest {
             unemployed = unemployed,
             jobs = demand.jobs(),
             admitted = admitted,
+            expansions = expansions,
         )
     }
 
@@ -215,17 +313,22 @@ final class PlaythroughRecordTest {
       "責務": { "toJson": "期の記録を、sample_playthrough.json と同じ形の JSON の文字列にする" },
       "処理": [
         "periods の配列に、期ごとに七つのキーを、この順で書く（admitted は末尾）",
+        "withExpansions が真なら、admitted の後に expansions を書く（偽なら今と同じ形）",
         "全体を { \"periods\": [...] } で包む"
       ],
-      "引数": { "records": "期の終わりごとの記録" },
+      "引数": {
+        "records": "期の終わりごとの記録",
+        "withExpansions": "増設の数を書くか（CITY_EXPANSION が 1 以上の時だけ真）"
+      },
       "戻り値": { "json": "標準の JSON の文字列（末尾に改行）" },
-      "補足": ["値は数値だけなので、文字の型の扱いは要らない"]
+      "補足": ["値は数値だけなので、文字の型の扱いは要らない", "既定（増設なし）の出力は、withExpansions を偽にして今と同じ形にする"]
     }
     */
-    private fun toJson(records: List<PeriodRecord>): String {
+    private fun toJson(records: List<PeriodRecord>, withExpansions: Boolean = false): String {
         val body = records.joinToString(",\n") { r ->
             "    {\"treasury\": ${r.treasury}, \"residents\": ${r.residents}, \"households\": ${r.households}, " +
-                "\"vacancies\": ${r.vacancies}, \"unemployed\": ${r.unemployed}, \"jobs\": ${r.jobs}, \"admitted\": ${r.admitted}}"
+                "\"vacancies\": ${r.vacancies}, \"unemployed\": ${r.unemployed}, \"jobs\": ${r.jobs}, \"admitted\": ${r.admitted}" +
+                (if (withExpansions) ", \"expansions\": ${r.expansions}" else "") + "}"
         }
         return "{\n  \"periods\": [\n$body\n  ]\n}\n"
     }
@@ -250,13 +353,16 @@ final class PlaythroughRecordTest {
         val balance = defaultBalance()
         val city = balance.newWorld(SimulationClock())
         buildOpening(city)
-        val records = playPeriodsRecorded(city, balance.jobsPerBuilding, balance.fiscalPeriodMs, periods = 30)
+        val expansion = expansionCount()
+        val openingSlots = openingCount("CITY_OPENING_RESIDENTIAL", 2) + openingCount("CITY_OPENING_COMMERCIAL", 1)
+        val expansionPlots = placeExpansionPlots(city, expansion, openingSlots)
+        val records = playPeriodsRecorded(city, balance.jobsPerBuilding, balance.fiscalPeriodMs, periods = 30, expansionPlots = expansionPlots)
         assertTrue(records.size >= 4, "期が 4 未満です: ${records.size}")
 
         val outPath = System.getenv("CITY_PLAYTHROUGH_OUT")?.takeIf { it.isNotBlank() } ?: "../tools/gameplay/out/playthrough.json"
         val out = File(outPath)
         out.absoluteFile.parentFile.mkdirs()
-        out.writeText(toJson(records), Charsets.UTF_8)
+        out.writeText(toJson(records, withExpansions = expansion > 0), Charsets.UTF_8)
 
         val written = out.readText(Charsets.UTF_8)
         val treasuryKeys = Regex("\"treasury\":").findAll(written).count()

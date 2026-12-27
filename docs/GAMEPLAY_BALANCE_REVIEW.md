@@ -301,7 +301,8 @@ python3 tools/gameplay/design_score.py --input tools/gameplay/examples/sample_pl
 
 - 増設の上限は `city.expansion.perPeriod`（既定 1、1 以上）で設定します。キーが無い設定ファイルでも既定の 1 で動きます。
 - 期の番号は `city.fiscal.periodMs` で決めます。`CityWorld` がこの値を `CityCommands` に渡し、期が変わると増設の上限が戻ります。
-- 操作の受け口（画面からの呼び出し）は、まだありません。
+- 画面の操作の経路は `ExpandOperation`（`OperationRunner` から `CityCommands.expandBuilding` を呼ぶ）です。ボタンや見た目はまだありません。
+- 遊びの記録の試験は、環境変数 `CITY_EXPANSION`（既定 0）で増設を入れられます。未設定の時の出力は変わりません。増設の結果は各期の `expansions` に入ります。
 
 ## 掃引（開始手順の棟数と開始資金）
 
