@@ -11,7 +11,7 @@ import com.tomiya.citybuilder.process.ZoneUse
   "責務": { "OperationRunner": "解析された操作を、都市の操作（Process）へつなぎ、結果を利用者の文字にする" },
   "フィールド": { "world": "操作の対象の都市" },
   "処理": [
-    "道路・区画・用途・建設・撤去は CityCommands の操作を呼び、成否の理由を文字にする",
+    "道路・区画・用途・建設・増設・撤去は CityCommands の操作を呼び、成否の理由を文字にする",
     "時刻は WorldStepRunner で進め、経済と状態は問い合わせだけで文字にする"
   ],
   "副作用": { "world": "道路・区画・用途・建設・撤去・時刻の操作は都市の状態を変えることがある（拒否なら変えない）" },
@@ -45,6 +45,10 @@ final class OperationRunner(
         is BuildOperation -> report(
             "建設を始めました（建物 ${operation.id.raw}）",
             world.commands.startBuilding(operation.id, operation.plot, operation.use, operation.durationMs, operation.capacity),
+        )
+        is ExpandOperation -> report(
+            "増設を始めました（建物 ${operation.id.raw}）",
+            world.commands.expandBuilding(operation.id, operation.plot, operation.use, operation.durationMs, operation.capacity),
         )
         is DemolishOperation -> report("撤去を始めました（建物 ${operation.id.raw}）", world.commands.demolishBuilding(operation.id))
         is AdvanceOperation -> advance(operation.targetMs)

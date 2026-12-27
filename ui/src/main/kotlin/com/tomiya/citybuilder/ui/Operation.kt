@@ -55,6 +55,21 @@ final data class BuildOperation(
 
 /*
 {
+  "責務": { "ExpandOperation": "期ごとの上限つきで建物を増やす操作（CityCommands.expandBuilding）" },
+  "フィールド": { "id": "建物の番号", "plot": "区画の番号", "use": "用途", "durationMs": "建設の期間（ミリ秒）", "capacity": "容量" },
+  "補足": ["上限・学校の除外の判定は CityCommands 側で行い、この操作は引数を運ぶだけ"]
+}
+*/
+final data class ExpandOperation(
+    val id: BuildingId,
+    val plot: PlotId,
+    val use: ZoneUse,
+    val durationMs: Long,
+    val capacity: Int,
+) : Operation
+
+/*
+{
   "責務": { "DemolishOperation": "建物を撤去する操作（CityCommands.demolishBuilding）" },
   "フィールド": { "id": "建物の番号" }
 }
