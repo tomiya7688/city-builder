@@ -50,11 +50,12 @@ final class PlaythroughRecordTest {
         "敷地の横の位置は 3, 6, 9 ... の順（住宅を先に、次に商業）。道路の端 x 20 を超える敷地は置かず、試験を失敗させる"
       ],
       "引数": { "city": "操作の対象の都市" },
+      "戻り値": { "openingIds": "開始手順で使った区画・建物の番号の集まり（増設の番号を決めるために使う）" },
       "副作用": { "city": "道路・区画・用途・建設の操作で都市の状態を変える" },
       "エラー": { "AssertionError": "道路が引けない、または建物の数が多すぎて敷地が x 20 を超える（理由を含める）" }
     }
     */
-    private fun buildOpening(city: CityWorld) {
+    private fun buildOpening(city: CityWorld): List<Long> {
         assertTrue(city.commands.placeRoad(CellPos(0, 5), CellPos(20, 5)).ok, "道路を引けません")
         val residential = openingCount("CITY_OPENING_RESIDENTIAL", 2)
         val commercial = openingCount("CITY_OPENING_COMMERCIAL", 1)
@@ -63,15 +64,16 @@ final class PlaythroughRecordTest {
         assertTrue(slots == 0 || 3 + 3 * (slots - 1) + 2 <= 20, "開始手順の建物が多すぎます（住宅 $residential・商業 $commercial）。敷地が道路の x 20 を超えます")
         var index = 0
         for (i in 0 until residential) {
-            val id = if (i < 2) i + 1L else 10L + (i - 2)
-            placeAndBuild(city, plot = id, rectX = 3 + 3 * index, use = ZoneUse.RESIDENTIAL, building = id, capacity = city.housingCapacity)
+            val id = residentialPlotId(i)
+            placeAndBuild(city, plot = id, rectX = slotRectX(index), use = ZoneUse.RESIDENTIAL, building = id, capacity = city.housingCapacity)
             index++
         }
         for (i in 0 until commercial) {
-            val id = if (i == 0) 3L else 30L + (i - 1)
-            placeAndBuild(city, plot = id, rectX = 3 + 3 * index, use = ZoneUse.COMMERCIAL, building = id, capacity = 4)
+            val id = commercialPlotId(i)
+            placeAndBuild(city, plot = id, rectX = slotRectX(index), use = ZoneUse.COMMERCIAL, building = id, capacity = 4)
             index++
         }
+        return openingPlotIds(residential, commercial)
     }
 
     /*
@@ -93,6 +95,67 @@ final class PlaythroughRecordTest {
     */
     private fun openingCount(name: String, default: Int): Int =
         System.getenv(name)?.trim()?.toIntOrNull()?.takeIf { it >= 0 } ?: default
+
+    /*
+    {
+      "責務": { "residentialPlotId": "住宅の i 番目（0 始まり）の区画の番号を返す（最初の二つは 1, 2、それ以降は 10 から）" },
+      "引数": { "i": "住宅の並びの番号（0 始まり）" },
+      "戻り値": { "id": "区画と建物の番号（同じ値）" },
+      "副作用": {},
+      "補足": ["開始手順の住宅の番号の決め方の一か所にまとめる（buildOpening と番号の集まりで同じ値を使う）"]
+    }
+    */
+    private fun residentialPlotId(i: Int): Long = if (i < 2) i + 1L else 10L + (i - 2)
+
+    /*
+    {
+      "責務": { "commercialPlotId": "商業の i 番目（0 始まり）の区画の番号を返す（最初は 3、それ以降は 30 から）" },
+      "引数": { "i": "商業の並びの番号（0 始まり）" },
+      "戻り値": { "id": "区画と建物の番号（同じ値）" },
+      "副作用": {},
+      "補足": ["開始手順の商業の番号の決め方の一か所にまとめる"]
+    }
+    */
+    private fun commercialPlotId(i: Int): Long = if (i == 0) 3L else 30L + (i - 1)
+
+    /*
+    {
+      "責務": { "openingPlotIds": "開始手順で使う区画・建物の番号の集まりを、住宅と商業の数から求める" },
+      "処理": ["住宅の番号を並びの順に集める", "商業の番号を並びの順に集める", "住宅の番号を先に、商業の番号を後に続けて返す"],
+      "引数": {
+        "residential": "住宅の数",
+        "commercial": "商業の数"
+      },
+      "戻り値": { "ids": "開始手順で使う番号（住宅が先、商業が後）" },
+      "副作用": {},
+      "補足": ["buildOpening が使う番号と同じ集まりになる"]
+    }
+    */
+    private fun openingPlotIds(residential: Int, commercial: Int): List<Long> =
+        (0 until residential).map { residentialPlotId(it) } + (0 until commercial).map { commercialPlotId(it) }
+
+    /*
+    {
+      "責務": { "expansionBaseId": "増設の区画と建物の番号の始まりを、開始手順で使った番号の最大値の次にする（開始手順と重ならない）" },
+      "処理": ["開始手順の番号が無ければ 1 を返す", "あれば、その最大値に 1 を足して返す"],
+      "引数": { "openingIds": "開始手順で使った番号の集まり" },
+      "戻り値": { "base": "増設の番号の始まり" },
+      "副作用": {},
+      "補足": ["既定の開始手順（番号 1, 2, 3）では 4 になる", "開始手順の建物が増えても、最大値に追従するので重ならない"]
+    }
+    */
+    private fun expansionBaseId(openingIds: List<Long>): Long = (openingIds.maxOrNull() ?: 0L) + 1L
+
+    /*
+    {
+      "責務": { "slotRectX": "開始手順と増設の敷地の左上の横の位置を、並びの番号から決める（幅 2、間隔 3）" },
+      "引数": { "index": "敷地の並びの番号（0 始まり）" },
+      "戻り値": { "x": "敷地の左上の横の位置（3 + 3 × index）" },
+      "副作用": {},
+      "補足": ["並びの番号 index の敷地は x から x + 1 を使うので、次の番号の敷地（x + 3）と重ならない"]
+    }
+    */
+    private fun slotRectX(index: Int): Int = 3 + 3 * index
 
     /*
     {
@@ -140,27 +203,28 @@ final class PlaythroughRecordTest {
       "責務": { "placeExpansionPlots": "増設に使う住宅の区画を、開始手順の区画と重ならない場所に置き、用途を住宅にしておく（建物はまだ建てない）" },
       "処理": [
         "数が 0 なら何もしない",
-        "区画の横の位置は 3 + 3 × 開始手順の建物の数（既定の開始手順では 12）から 3 ずつ",
-        "区画の番号は 40 から（開始手順の番号と重ならない）",
+        "区画の横の位置は slotRectX（開始手順の建物の数を並びの番号とし、既定の開始手順では 12）から 3 ずつ",
+        "区画の番号は expansionBaseId（開始手順の番号の最大値の次）から 1 ずつ（開始手順の番号と重ならない）",
         "区画を置き、用途を住宅にする",
         "最後の区画が道路の端 x 20 を超える時は一つも置かずに失敗させる"
       ],
       "引数": {
         "city": "操作の対象の都市",
         "count": "増設に使う区画の数（CITY_EXPANSION の値）",
-        "openingSlots": "開始手順の建物の数（住宅と商業の合計）"
+        "openingIds": "開始手順で使った区画・建物の番号の集まり（buildOpening の戻り値）"
       },
       "戻り値": { "plots": "置いた区画の番号（増設を試す順）" },
       "副作用": { "city": "区画と用途の状態を変える（建物は建てない）" },
       "エラー": { "AssertionError": "区画が置けない、用途が決まらない、または区画が x 20 を超える（理由を含める）" }
     }
     */
-    private fun placeExpansionPlots(city: CityWorld, count: Int, openingSlots: Int): List<Long> {
+    private fun placeExpansionPlots(city: CityWorld, count: Int, openingIds: List<Long>): List<Long> {
         if (count == 0) return emptyList()
-        val firstX = 3 + 3 * openingSlots
+        val firstX = slotRectX(openingIds.size)
+        val base = expansionBaseId(openingIds)
         assertTrue(firstX + 3 * (count - 1) + 2 <= 20, "増設の区画が多すぎます（$count）。敷地が道路の x 20 を超えます")
         return (0 until count).map { i ->
-            val id = 40L + i
+            val id = base + i
             val placed = city.commands.placePlot(PlotId(id), PlotRect(CellPos(firstX + 3 * i, 6), 2, 2))
             assertTrue(placed.ok, "増設の区画 $id を置けません: ${placed.reason}")
             val zoned = city.commands.zonePlot(PlotId(id), ZoneUse.RESIDENTIAL)
@@ -352,10 +416,9 @@ final class PlaythroughRecordTest {
     fun playthroughRecordIsWrittenWithFundsAndResidents() {
         val balance = defaultBalance()
         val city = balance.newWorld(SimulationClock())
-        buildOpening(city)
+        val openingIds = buildOpening(city)
         val expansion = expansionCount()
-        val openingSlots = openingCount("CITY_OPENING_RESIDENTIAL", 2) + openingCount("CITY_OPENING_COMMERCIAL", 1)
-        val expansionPlots = placeExpansionPlots(city, expansion, openingSlots)
+        val expansionPlots = placeExpansionPlots(city, expansion, openingIds)
         val records = playPeriodsRecorded(city, balance.jobsPerBuilding, balance.fiscalPeriodMs, periods = 30, expansionPlots = expansionPlots)
         assertTrue(records.size >= 4, "期が 4 未満です: ${records.size}")
 
@@ -407,6 +470,37 @@ final class PlaythroughRecordTest {
             val out = File("../tools/gameplay/out/playthrough_capacity$capacity.json")
             out.parentFile.mkdirs()
             out.writeText(toJson(records), Charsets.UTF_8)
+        }
+    }
+
+    /*
+    {
+      "責務": { "expansionIdsAndRectsDoNotOverlapOpeningWhenOpeningGrows": "開始手順の建物の数を増やしても、増設の番号と置き場所が開始手順と重ならないことを確かめる（都市は作らず、番号と位置の決め方の関数を直接試す）" },
+      "処理": [
+        "住宅の数を 0 から 40、商業の数を 0 から 5 まで組み合わせる",
+        "開始手順の番号の集まりと、増設の番号の始まりを求める",
+        "開始手順の番号がすべて増設の番号の始まりより小さいことを確かめる（番号が重ならない）",
+        "開始手順の最後の敷地の右の端（x + 2）が、増設の最初の敷地の左の端より手前にあることを確かめる（置き場所が重ならない）"
+      ],
+      "エラー": {
+        "AssertionError": "開始手順と増設の番号が重なる、または置き場所が重なる（住宅と商業の数を含める）"
+      },
+      "補足": ["住宅の数 40 は、番号が 40 を超える場合を含むために試す（開始手順の番号は最大で 47 になる）"]
+    }
+    */
+    @Test
+    fun expansionIdsAndRectsDoNotOverlapOpeningWhenOpeningGrows() {
+        for (residential in 0..40) {
+            for (commercial in 0..5) {
+                val ids = openingPlotIds(residential, commercial)
+                val base = expansionBaseId(ids)
+                assertTrue(ids.all { it < base }, "増設の番号 $base が開始手順の番号と重なります（住宅 $residential・商業 $commercial）")
+                val slots = ids.size
+                if (slots > 0) {
+                    val lastRight = slotRectX(slots - 1) + 2
+                    assertTrue(lastRight <= slotRectX(slots), "増設の置き場所が開始手順と重なります（住宅 $residential・商業 $commercial）")
+                }
+            }
         }
     }
 }
