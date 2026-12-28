@@ -55,6 +55,21 @@ final data class BuildOperation(
 
 /*
 {
+  "責務": { "ExpandOperation": "期ごとの上限つきで建物を増やす操作（CityCommands.expandBuilding）" },
+  "フィールド": { "id": "建物の番号", "plot": "区画の番号", "use": "用途", "durationMs": "建設の期間（ミリ秒）", "capacity": "容量" },
+  "補足": ["上限・学校の除外の判定は CityCommands 側で行い、この操作は引数を運ぶだけ"]
+}
+*/
+final data class ExpandOperation(
+    val id: BuildingId,
+    val plot: PlotId,
+    val use: ZoneUse,
+    val durationMs: Long,
+    val capacity: Int,
+) : Operation
+
+/*
+{
   "責務": { "DemolishOperation": "建物を撤去する操作（CityCommands.demolishBuilding）" },
   "フィールド": { "id": "建物の番号" }
 }
@@ -98,3 +113,21 @@ data object StatusOperation : Operation
 }
 */
 data object HelpOperation : Operation
+
+/*
+{
+  "責務": { "ViewOperation": "視点（カメラ）への命令を運ぶ操作。盤面の状態は変えず、カメラへの指示として返す" },
+  "フィールド": { "command": "視点の命令（回転・傾き・ズーム・戻す）" },
+  "処理": ["OperationRunner は盤面へ触れず、表示の文字だけを返す", "カメラへの反映は、この操作を受けた画面の側が行う"],
+  "補足": ["CityBuilderApp への接続は画面の側の変更で行う"]
+}
+*/
+final data class ViewOperation(val command: ViewCommand) : Operation
+
+/*
+{
+  "責務": { "SettingsViewOperation": "画面と処理の設定の現在の値を表示する操作（SettingsOperation.show）" },
+  "補足": ["表示だけを行い、値は変えない", "引数を付けた場合は解析の段階で拒否する"]
+}
+*/
+data object SettingsViewOperation : Operation

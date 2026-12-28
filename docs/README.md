@@ -43,7 +43,11 @@
 | UI・操作・保存 | 建設 UI、情報レイヤー、保存 | [PLAYER_EXPERIENCE](PLAYER_EXPERIENCE.md) |
 | コンテンツ・アンロック・シナリオ | 施設カタログ、5 本のシナリオ | [CONTENT_PROGRESSION](CONTENT_PROGRESSION.md) |
 | バランス・性能・完成判定 | 数値、品質ゲート、E2E シナリオ | [GAME_BALANCE_RELEASE](GAME_BALANCE_RELEASE.md) |
+| 遊びのバランス評価 | design_score の採点、現在の点数、止まる遊び、次に直す点 | [GAMEPLAY_BALANCE_REVIEW](GAMEPLAY_BALANCE_REVIEW.md) |
+| 止まりの原因（記録から切り分け） | 住民が止まる原因を記録から切り分けた結果 | [GAMEPLAY_BALANCE_REVIEW](GAMEPLAY_BALANCE_REVIEW.md#止まりの原因記録から切り分け) |
+| 定員と雇用の直し方の比較 | 住宅の定員と商業の雇用の直し方の選択肢と推奨 | [GAMEPLAY_BALANCE_REVIEW](GAMEPLAY_BALANCE_REVIEW.md#定員と雇用の直し方の比較) |
 | 操作・表示・アクセシビリティ | CLI の操作、GUI の盤面、UIA、GPU のない環境、設定 | [OPERATION_ACCESSIBILITY](OPERATION_ACCESSIBILITY.md) |
+| デザインの AI 判定の手法 | 画面のデザインを AI で判定する候補の比較と推奨 | [DESIGN_JUDGE_METHODS](DESIGN_JUDGE_METHODS.md) |
 | 定量モデル | 人口・需要・供給・会計の計算式 | [QUANTITATIVE_MODEL](QUANTITATIVE_MODEL.md) |
 | 機能とIssueの対応 | 全機能と正本の対応 | [DESIGN_TRACEABILITY](DESIGN_TRACEABILITY.md) |
 
@@ -57,6 +61,7 @@
 | 交通の縦断仕様 | 横断歩道、競合、経路と閉鎖 | [TRAFFIC_VERTICAL_SLICE](TRAFFIC_VERTICAL_SLICE.md) |
 | 都市システムの統合 | 電力・水・税などの共有率と状態変化 | [DOMAIN_INTEGRATION](DOMAIN_INTEGRATION.md) |
 | 技術構成 | Java 21、Kotlin、Gradle、libGDX | [TECH_STACK](TECH_STACK.md) |
+| 3D の都市描画 | 斜め俯瞰 3D への移行、座標、段階と完了の条件 | [CITY_3D_RENDERING](CITY_3D_RENDERING.md) |
 | JVM のコンポーネント設計 | 責務、モジュール、API 契約 | [JVM_COMPONENT_DESIGN](JVM_COMPONENT_DESIGN.md) |
 | コーディング規約 | 継承、オーバーロード、final、UPD、検査 | [CODING_RULES](CODING_RULES.md) |
 | シミュレーション設計（概要） | 集団とイベントの考え方 | [SIMULATION_DESIGN](SIMULATION_DESIGN.md) |

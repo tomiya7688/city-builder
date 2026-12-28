@@ -22,6 +22,9 @@ City Builder にコードや設計文書を追加・編集する際は、この�
 - [機能ごとの実装仕様（Issue #13〜#60）](https://github.com/tomiya7688/city-builder/issues)
 - [コーディング規約の正本](docs/CODING_RULES.md)
 - [UPD Design の必須境界](https://github.com/tomiya7688/upd-design/blob/main/docs/developers/boundaries.md)
+- [tools/blender](tools/blender/README.md) — 建物モデルを Blender（bpy）で作り `.g3dj` に書き出すツール群
+- [tools/gui](tools/gui/README.md) — 仮想ディスプレイで画面を撮って検査するツールの一覧
+- [windows-uia](windows-uia/README.md) — 窓を Windows UIA に公開するプロバイダと確認用プローブ
 
 ## 絶対に守る規約
 
@@ -47,10 +50,11 @@ City Builder にコードや設計文書を追加・編集する際は、この�
 
 この文書は要約であり、詳細や衝突時の判断は上記の正本を優先する。
 
+- [ハーネス・ループ・グラフ整備](docs/ENGINEERING.md): 検証コマンド・完了条件・依存方向
+
 ## サブエージェントの使い方
 
-- 実装（コード・テスト・スクリプトの作成と修正）は必ずサブエージェントが行う。主担当は設計・依頼文・結果の確認を受け持つ。
-- 担当: `implementer`（haiku、基本）、`implementer-sonnet`（複数ファイル・込み入った不具合）、`implementer-opus`（設計をまたぐ難所。指定を許可済み）。
+- サブエージェントは利用可能。モデル配分は、Gemini の場合は **Hydrogen 95% 以上** とする（Claude の場合は haiku 中心）。
 - 調査や長い出力の要約は読み取り専用のサブエージェントに分け、結論だけを受け取る。
 - 同じファイルを複数のエージェントに同時に編集させない。サブエージェントから別のサブエージェントを起動しない。
 - 返ってきた結果は、重要な点だけ主担当が原典で確認する。

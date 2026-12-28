@@ -28,4 +28,33 @@ final class GraphicsSettingsTest {
         assertThrows(IllegalArgumentException::class.java) { GraphicsSettings.fromText("graphics.vsync=yes") }
         assertThrows(IllegalArgumentException::class.java) { GraphicsSettings.fromText("graphics.shadow=on") }
     }
+
+    // 描画の細かさの既定値は中（medium）になることを確かめる
+    @Test
+    fun renderQualityDefaultsToMedium() {
+        assertEquals(RenderQuality.MEDIUM, GraphicsSettings().renderQuality)
+        assertEquals(RenderQuality.MEDIUM, GraphicsSettings.fromText("").renderQuality)
+    }
+
+    // 描画の細かさの不正な値は既定（medium）に戻り、例外にならないことを確かめる
+    @Test
+    fun invalidRenderQualityFallsBackToMedium() {
+        assertEquals(RenderQuality.MEDIUM, GraphicsSettings.fromText("graphics.render_quality=ultra").renderQuality)
+        assertEquals(RenderQuality.MEDIUM, GraphicsSettings.fromText("graphics.render_quality=HIGH").renderQuality)
+    }
+
+    // 描画の細かさごとの多重サンプリングの数（low は 0、medium は 2、high は 4）になることを確かめる
+    @Test
+    fun renderQualityMapsToSamples() {
+        assertEquals(0, RenderQuality.LOW.samples)
+        assertEquals(2, RenderQuality.MEDIUM.samples)
+        assertEquals(4, RenderQuality.HIGH.samples)
+    }
+
+    // 描画の細かさの有効な値（low・high）が型に直って読み取られることを確かめる
+    @Test
+    fun readsRenderQuality() {
+        assertEquals(RenderQuality.LOW, GraphicsSettings.fromText("graphics.render_quality=low").renderQuality)
+        assertEquals(RenderQuality.HIGH, GraphicsSettings.fromText("graphics.render_quality=high").renderQuality)
+    }
 }

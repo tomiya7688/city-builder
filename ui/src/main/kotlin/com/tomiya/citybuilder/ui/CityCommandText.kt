@@ -1,10 +1,13 @@
 package com.tomiya.citybuilder.ui
 
+import com.tomiya.citybuilder.process.CityBalanceReader
+
 /*
 {
   "責務": { "CityCommandText": "一行の入力を解析し、操作を実行して、結果の文字を返す（CLI と文字の画面の入り口）" },
   "フィールド": {
-    "runner": "解析した操作を実行する（都市へつながる）"
+    "runner": "解析した操作を実行する（都市へつながる）",
+    "housingCapacity": "住宅の建設で容量を省略した時の定員（設定値。既定は 4）"
   },
   "処理": [
     "入力を OperationParser で解析する",
@@ -17,6 +20,7 @@ package com.tomiya.citybuilder.ui
 */
 final class CityCommandText(
     private val runner: OperationRunner,
+    private val housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
 ) {
     /*
     {
@@ -26,7 +30,7 @@ final class CityCommandText(
       "副作用": { "runner": "解析できた操作を実行する" }
     }
     */
-    fun run(line: String): String = when (val parsed = OperationParser.parse(line)) {
+    fun run(line: String): String = when (val parsed = OperationParser.parse(line, housingCapacity)) {
         is ParsedOperation -> runner.run(parsed.operation)
         is ParseRejected -> parsed.reason
     }

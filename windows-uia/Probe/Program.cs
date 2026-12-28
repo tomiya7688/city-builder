@@ -26,7 +26,38 @@ internal static class Program
                 Console.WriteLine($"name={window.Current.Name}");
                 Console.WriteLine($"help={window.Current.HelpText}");
                 Console.WriteLine($"type={window.Current.ControlType.ProgrammaticName}");
-                return 0;
+                // 窓の子要素を、名前・種類・矩形の順に一行ずつ表示する（木の公開を確かめるため）
+                foreach (AutomationElement child in window.FindAll(TreeScope.Children, Condition.TrueCondition))
+                {
+                    var rect = child.Current.BoundingRectangle;
+                    Console.WriteLine($"child={child.Current.Name}|{child.Current.ControlType.ProgrammaticName}|{rect.Width}x{rect.Height}");
+                }
+                // 子要素の矩形が、窓の矩形の中に入るかを表示する（位置の座標系を確かめるため）
+                var windowRect = window.Current.BoundingRectangle;
+                foreach (AutomationElement child in window.FindAll(TreeScope.Children, Condition.TrueCondition))
+                {
+                    if (child.Current.Name != "HUDの行") continue;
+                    var c = child.Current.BoundingRectangle;
+                    var inside = c.Left >= windowRect.Left && c.Top >= windowRect.Top
+                        && c.Right <= windowRect.Right + 1 && c.Bottom <= windowRect.Bottom + 1;
+                    Console.WriteLine($"inside={child.Current.Name}|{inside}");
+                }
+                // 入力欄にキーボードのフォーカスを移し、フォーカスが移ったかを表示する（フォーカスの確認のため）
+                foreach (AutomationElement child in window.FindAll(TreeScope.Children, Condition.TrueCondition))
+                {
+                    if (child.Current.Name != "入力欄") continue;
+                    child.SetFocus();
+                    Thread.Sleep(200);
+                    Console.WriteLine($"focus={child.Current.Name}|{child.Current.HasKeyboardFocus}");
+                }
+                // 子要素の名前が空でないかを確かめる。名前の無い要素は読み上げられないため、一つでもあれば失敗（終了コード 1）とする
+                var emptyNames = 0;
+                foreach (AutomationElement child in window.FindAll(TreeScope.Children, Condition.TrueCondition))
+                {
+                    if (string.IsNullOrEmpty(child.Current.Name)) emptyNames++;
+                }
+                Console.WriteLine($"emptyname={(emptyNames == 0 ? "OK" : "NG")}|{emptyNames}");
+                return emptyNames == 0 ? 0 : 1;
             }
             Thread.Sleep(500);
         }

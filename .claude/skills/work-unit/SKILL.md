@@ -46,6 +46,7 @@ description: 毎回の「次」や一回分の作業で使う。作業候補（�
 ## 2. 実装
 
 - テストを先に書く（`test-driven-development`）。
+- 実装はサブエージェント駆動で行う（`superpowers:subagent-driven-development`）。単位ごとにサブエージェントへ渡し、親がテストと差分で結果を検証してから次へ進む。
 - 新規・変更したクラス・関数の宣言直前に、日本語 JSON 風コメント（`json-like-comment` skill）。
 - コーディング規約（`docs/CODING_RULES.md`）: 具象クラスは `final`、オーバーロード禁止、ネストは 2 段まで。`./gradlew check` の `checkCodingRules` で検査される。
 - 区切りが終わったら、その候補を `done: true` にする。

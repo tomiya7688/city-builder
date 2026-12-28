@@ -150,4 +150,18 @@ final class OperationRunnerTest {
             assertTrue(help.contains(word), "ヘルプに $word がありません")
         }
     }
+
+    /*
+    {
+      "責務": { "helpListsViewCommands": "ヘルプは視点の四つの命令の書き方を含む" },
+      "処理": ["ヘルプの文に、視点 回転・傾き・ズーム・戻すの書き方が載っているかを確かめる"]
+    }
+    */
+    @Test
+    fun helpListsViewCommands() {
+        val help = OperationRunner(newCity()).run(HelpOperation)
+        for (usage in listOf("視点 回転 <度>", "視点 傾き <度>", "視点 ズーム <倍率>", "視点 戻す")) {
+            assertTrue(help.contains(usage), "ヘルプに「$usage」がありません: $help")
+        }
+    }
 }

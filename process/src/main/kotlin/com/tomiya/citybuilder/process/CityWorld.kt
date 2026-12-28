@@ -10,7 +10,8 @@ import com.tomiya.citybuilder.shared.WorldSnapshot
     "education": "在学の台帳（学校の枠を稼働中の定員に同期する）",
     "inventory": "在庫の台帳（製造と補充が使う）",
     "runner": "時刻を進める役（財政・経済・在学の同期を含む）",
-    "commands": "UIからの操作（撤去の在学の検査を含む）"
+    "commands": "UIからの操作（撤去の在学の検査を含む）",
+    "housingCapacity": "住宅一棟あたりの既定の住民の定員（設定 city.housing.capacity から渡される。読み取り専用）"
   },
   "処理": [
     "部品を空の都市として作り、在学と在庫を空で用意する",
@@ -31,6 +32,10 @@ final class CityWorld(
     val inventory: InventoryLedger,
     val runner: WorldStepRunner,
     val commands: CityCommands,
+    // 非住宅の勤務先の登録（住民の勤務先を保つ）
+    val employment: EmploymentRegistry,
+    // 住宅一棟あたりの既定の住民の定員（読み取り専用。設定の city.housing.capacity から渡される）
+    val housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
 ) {
     companion object {
         /*
@@ -53,8 +58,11 @@ final class CityWorld(
             "fiscalPeriodMs": "財政の期間の長さ",
             "taxPerResident": "住民一人あたりの税",
             "businessTaxPerBuilding": "事業所一棟あたりの事業税",
+            "upkeepPerBuilding": "稼働中の建物一棟あたりの維持費（期間ごと）",
             "buildCost": "建設費",
-            "notificationCapacity": "出来事の記録の上限"
+            "notificationCapacity": "出来事の記録の上限",
+            "housingCapacity": "住宅一棟あたりの既定の住民の定員（省略時は CityBalanceReader.DEFAULT_HOUSING_CAPACITY）",
+            "expansionPerPeriod": "一期間に増設できる建物の数の上限（1 以上。省略時は CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD）"
           },
           "戻り値": { "city": "組み立てた都市" },
           "エラー": { "IllegalArgumentException": "各部品の検査（期間・枠・税・建設費）のいずれかに失敗する" }
@@ -71,16 +79,21 @@ final class CityWorld(
             fiscalPeriodMs: Long,
             taxPerResident: Long,
             businessTaxPerBuilding: Long,
+            upkeepPerBuilding: Long = 0L,
             buildCost: Long,
             notificationCapacity: Int,
             startingFunds: Long = 0L,
+            population: PopulationRules = PopulationRules(),
+            housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
+            expansionPerPeriod: Int = CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD,
         ): CityWorld {
             val parts = WorldParts.empty(clock, GroupRegistry(), EventQueue(), terrain, treasury = Treasury(startingFunds))
             return assemble(
                 parts, EducationLedger(schoolSeats = 0L), InventoryLedger(),
+                EmploymentRegistry(parts.lifecycle, population.jobsPerBuilding),
                 recipes, productionSlotUnits, purchaseQuantities, storeSlotUnits,
-                economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding,
-                buildCost, notificationCapacity,
+                economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding, upkeepPerBuilding,
+                buildCost, notificationCapacity, population, housingCapacity, expansionPerPeriod,
             )
         }
 
@@ -104,8 +117,11 @@ final class CityWorld(
             "fiscalPeriodMs": "財政の期間の長さ",
             "taxPerResident": "住民一人あたりの税",
             "businessTaxPerBuilding": "事業所一棟あたりの事業税",
+            "upkeepPerBuilding": "稼働中の建物一棟あたりの維持費（期間ごと）",
             "buildCost": "建設費",
-            "notificationCapacity": "出来事の記録の上限"
+            "notificationCapacity": "出来事の記録の上限",
+            "housingCapacity": "住宅一棟あたりの既定の住民の定員（省略時は CityBalanceReader.DEFAULT_HOUSING_CAPACITY。設定の値を渡す）",
+            "expansionPerPeriod": "一期間に増設できる建物の数の上限（1 以上。省略時は CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD）"
           },
           "戻り値": { "city": "復元した都市" },
           "エラー": { "IllegalArgumentException": "保存値の整合、在学の枠を超える在学、在庫の重複のいずれか" },
@@ -123,18 +139,23 @@ final class CityWorld(
             fiscalPeriodMs: Long,
             taxPerResident: Long,
             businessTaxPerBuilding: Long,
+            upkeepPerBuilding: Long = 0L,
             buildCost: Long,
             notificationCapacity: Int,
+            population: PopulationRules,
+            housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
+            expansionPerPeriod: Int = CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD,
         ): CityWorld {
             val snapshotter = WorldSnapshotter()
             val parts = snapshotter.restore(snapshot, graph)
             val education = snapshotter.restoreEducation(snapshot, SchoolSeats(parts.lifecycle).count())
             val inventory = snapshotter.restoreInventory(snapshot)
+            val employment = snapshotter.restoreEmployment(snapshot, parts, population.jobsPerBuilding)
             return assemble(
-                parts, education, inventory,
+                parts, education, inventory, employment,
                 recipes, productionSlotUnits, purchaseQuantities, storeSlotUnits,
-                economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding,
-                buildCost, notificationCapacity,
+                economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding, upkeepPerBuilding,
+                buildCost, notificationCapacity, population, housingCapacity, expansionPerPeriod,
             )
         }
 
@@ -143,7 +164,8 @@ final class CityWorld(
           "責務": { "assemble": "部品・在学・在庫を、製造・購買・経済・財政・時刻の役・操作に結んで都市を作る（create と restore の共通部分）" },
           "処理": [
             "製造・購買・経済・財政を、同じ在庫と建物の状態に結ぶ",
-            "時刻を進める役と操作を、同じ在学と部品に結ぶ"
+            "時刻を進める役と操作を、同じ在学と部品に結ぶ",
+            "住民の入居を、都市の世帯登録（parts.households）に結ぶ（入居した住民が世帯として数えられるように）"
           ],
           "引数": {
             "parts": "都市の部品",
@@ -157,8 +179,11 @@ final class CityWorld(
             "fiscalPeriodMs": "財政の期間の長さ",
             "taxPerResident": "住民一人あたりの税",
             "businessTaxPerBuilding": "事業所一棟あたりの事業税",
+            "upkeepPerBuilding": "稼働中の建物一棟あたりの維持費（期間ごと）",
             "buildCost": "建設費",
-            "notificationCapacity": "出来事の記録の上限"
+            "notificationCapacity": "出来事の記録の上限",
+            "housingCapacity": "住宅一棟あたりの既定の住民の定員（省略時は CityBalanceReader.DEFAULT_HOUSING_CAPACITY）",
+            "expansionPerPeriod": "一期間に増設できる建物の数の上限（1 以上。省略時は CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD）"
           },
           "戻り値": { "city": "組み立てた都市" },
           "エラー": { "IllegalArgumentException": "各部品の検査（期間・枠・税・建設費）のいずれかに失敗する" }
@@ -168,6 +193,7 @@ final class CityWorld(
             parts: WorldParts,
             education: EducationLedger,
             inventory: InventoryLedger,
+            employment: EmploymentRegistry,
             recipes: List<ProductionRecipe>,
             productionSlotUnits: Long,
             purchaseQuantities: PurchaseQuantities,
@@ -176,13 +202,17 @@ final class CityWorld(
             fiscalPeriodMs: Long,
             taxPerResident: Long,
             businessTaxPerBuilding: Long,
+            upkeepPerBuilding: Long = 0L,
             buildCost: Long,
             notificationCapacity: Int,
+            population: PopulationRules,
+            housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
+            expansionPerPeriod: Int = CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD,
         ): CityWorld {
             val manufacturing = Manufacturing(parts.lifecycle, inventory, recipes, productionSlotUnits)
             val purchases = PurchasePlan(parts.lifecycle, inventory, storeSlotUnits, purchaseQuantities)
             val economy = EconomyPulse(parts.lifecycle, inventory, manufacturing, purchases, storeSlotUnits, economyPeriodMs)
-            val fiscal = FiscalPeriod(parts.lifecycle, parts.treasury, taxPerResident, businessTaxPerBuilding)
+            val fiscal = FiscalPeriod(parts.lifecycle, parts.treasury, taxPerResident, businessTaxPerBuilding, upkeepPerBuilding)
             val runner = WorldStepRunner(
                 parts,
                 NotificationLog(notificationCapacity),
@@ -190,9 +220,10 @@ final class CityWorld(
                 fiscalPeriodMs,
                 economy,
                 education,
+                ResidentArrivals(PopulationGrowth(parts.lifecycle, employment, parts.households), parts.lifecycle, population.jobsPerBuilding, population.arrivalsPerPeriod),
             )
-            val commands = CityCommands(parts, parts.treasury, buildCost, education)
-            return CityWorld(parts, education, inventory, runner, commands)
+            val commands = CityCommands(parts, parts.treasury, buildCost, education, expansionPerPeriod, fiscalPeriodMs)
+            return CityWorld(parts, education, inventory, runner, commands, employment, housingCapacity)
         }
     }
 }

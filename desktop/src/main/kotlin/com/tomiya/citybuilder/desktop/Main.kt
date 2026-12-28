@@ -3,9 +3,11 @@ package com.tomiya.citybuilder.desktop
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.badlogic.gdx.utils.GdxRuntimeException
+import com.tomiya.citybuilder.ui.CityStatisticsView
 import com.tomiya.citybuilder.ui.RealtimeStepper
 import com.tomiya.citybuilder.ui.UiaStateFile
 import com.tomiya.citybuilder.process.CityBalanceReader
+import com.tomiya.citybuilder.process.DemandReport
 import com.tomiya.citybuilder.process.CityBoard
 import com.tomiya.citybuilder.process.CityBoardSnapshot
 import com.tomiya.citybuilder.process.CityWorld
@@ -16,6 +18,7 @@ import com.tomiya.citybuilder.ui.GraphicsSettings
 import com.tomiya.citybuilder.ui.CityBuilderApp
 import com.tomiya.citybuilder.ui.CityCommandText
 import com.tomiya.citybuilder.ui.CommandSession
+import com.tomiya.citybuilder.ui.ViewCommandQueue
 import com.tomiya.citybuilder.ui.OperationRunner
 import com.tomiya.citybuilder.ui.TextFrontEnd
 import java.io.BufferedReader
@@ -41,11 +44,15 @@ private const val UI_MODE_ENV = "CITY_BUILDER_UI"
 */
 fun main(args: Array<String>) {
     // 起動試験用の終了フレーム数。未設定なら null のままにして通常どおり動かし続ける
-    val smokeFrames = System.getenv(SMOKE_FRAMES_ENV)?.toIntOrNull()
+    val smokeFrames = System.getenv(SMOKE_FRAMES_ENV)?.let { text ->
+        text.toIntOrNull() ?: throw NumberFormatException("環境変数 $SMOKE_FRAMES_ENV は整数で指定してください: $text")
+    }
     // 都市の時計と操作の入り口は、GPUの画面と文字の画面で同じものを使う
     val clock = SimulationClock()
+    // 視点の命令の受け口。操作の入り口（OperationRunner）と画面（CityBuilderApp）で同じキューを共有する
+    val viewQueue = ViewCommandQueue()
     val city = try {
-        cityRuntime(clock)
+        cityRuntime(clock, viewQueue)
     } catch (error: IllegalArgumentException) {
         System.err.println("バランスの設定が不正です（起動しません）: ${error.message}")
         exitProcess(1)
@@ -63,11 +70,17 @@ fun main(args: Array<String>) {
         setWindowedMode(graphics.width, graphics.height)
         setForegroundFPS(graphics.fpsLimit)
         useVsync(graphics.vsync)
+        // 描画の細かさを窓の多重サンプリング（アンチエイリアス）の数に反映する（色 8・8・8・8、深度 24、ステンシル 8）
+        setBackBufferConfig(8, 8, 8, 8, 24, 8, graphics.renderQuality.samples)
+        // UIA の座標（窓の中の座標）と撮った画面の座標を一致させるため、状態ファイルを使う時は窓を左上に置く
+        if (System.getenv("CITY_BUILDER_UIA_STATE")?.isNotBlank() == true) setWindowPosition(0, 0)
     }
+    // 3D の盤面は、環境変数 CITY_BUILDER_THREE_D が "1" の時だけ使う（既定は 2D）
+    val threeD = threeDRequested()
     try {
         // UIA が読む状態ファイル（環境変数で場所を指定した時だけ書く）
         val uiaState = System.getenv("CITY_BUILDER_UIA_STATE")?.takeIf { it.isNotBlank() }?.let { UiaStateFile(java.nio.file.Paths.get(it)) }
-        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState, onFrame = city.onFrame), config)
+        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState, onFrame = city.onFrame, balance = { city.world?.parts?.treasury?.balance() ?: 0L }, statistics = city.statistics, viewQueue = viewQueue, threeD = threeD), config)
     } catch (error: GdxRuntimeException) {
         // GPU の画面（OpenGL）を作れない環境でも、文字だけの画面で同じ操作ができるようにする
         exitProcess(fallBackToText(error, clock, commands))
@@ -79,7 +92,17 @@ fun main(args: Array<String>) {
 
 /*
 {
-  "責務": { "loadGraphicsSettings": "設定ファイル（環境変数 CITY_BUILDER_SETTINGS、無ければ ./city-builder.settings）から画面の設定を読む" },
+  "責務": { "threeDRequested": "環境変数 CITY_BUILDER_THREE_D から、3D の盤面で起動するかを決める" },
+  "処理": ["値が \"1\" の時だけ true を返す", "未設定・空・その他の値は false（2D）とする"],
+  "戻り値": "3D で起動するなら true、2D なら false",
+  "副作用": { "環境変数": "読むだけ" }
+}
+*/
+private fun threeDRequested(): Boolean = System.getenv("CITY_BUILDER_THREE_D") == "1"
+
+/*
+{
+  "責務": { "loadGraphicsSettings":"設定ファイル（環境変数 CITY_BUILDER_SETTINGS、無ければ ./city-builder.settings）から画面の設定を読む" },
   "処理": ["ファイルが無ければ既定値を使う", "読んだ内容を画面の設定として検証する", "未知の接頭辞のキーは拒否する"],
   "戻り値": "画面の設定",
   "エラー": { "IllegalArgumentException": "設定の内容が不正（起動前に止める）" },
@@ -154,6 +177,8 @@ private final class CityRuntime(
     val commands: CommandSession,
     val world: CityWorld?,
     val onFrame: ((Long) -> Unit)? = null,
+    // 右側の統計パネルの文字。都市が無い時は null
+    val statistics: (() -> String)? = null,
 )
 
 /*
@@ -164,13 +189,13 @@ private final class CityRuntime(
     "設定があれば読み、この時計を持つ都市を組み立てる",
     "一行の操作は CityCommandText（解析と実行）へ渡す"
   ],
-  "引数": { "clock": "都市の時計（画面と操作で共有する）" },
+  "引数": { "clock": "都市の時計（画面と操作で共有する）", "viewQueue": "視点の命令の受け口（操作の入り口と画面で共有する）" },
   "戻り値": { "runtime": "入り口と都市の組" },
   "エラー": { "IllegalArgumentException": "設定の内容が不正（起動前に止める）" },
   "副作用": { "ファイル": "読むだけ" }
 }
 */
-private fun cityRuntime(clock: SimulationClock): CityRuntime {
+private fun cityRuntime(clock: SimulationClock, viewQueue: ViewCommandQueue): CityRuntime {
     val path = System.getenv("CITY_BUILDER_BALANCE") ?: "city-builder.balance"
     val file = java.io.File(path)
     if (!file.isFile) {
@@ -180,8 +205,8 @@ private fun cityRuntime(clock: SimulationClock): CityRuntime {
     val world = balance.newWorld(clock)
     // 一歩の長さは設定の simulation.step_ms から決める
     val simulation = SimulationSettings.from(settingsPairs())
-    val runner = OperationRunner(world, simulation.stepMillis)
-    val text = CityCommandText(runner)
+    val runner = OperationRunner(world, simulation.stepMillis, loadGraphicsSettings(), simulation, viewQueue = viewQueue)
+    val text = CityCommandText(runner, balance.housingCapacity)
     // 自動の時刻の進みは設定で有効にした時だけ、毎フレームの経過時間で一歩ずつ進める
     val onFrame: ((Long) -> Unit)? = if (simulation.realtime) {
         val stepper = RealtimeStepper(simulation.stepMillis)
@@ -193,5 +218,34 @@ private fun cityRuntime(clock: SimulationClock): CityRuntime {
     } else {
         null
     }
-    return CityRuntime(CommandSession { text.run(it) }, world, onFrame)
+    // 右側の統計パネルは、都市の状態から毎フレーム集計する
+    val view = CityStatisticsView(
+        world.parts.lifecycle,
+        world.parts.households,
+        DemandReport(world.parts.lifecycle, balance.jobsPerBuilding),
+        world.parts.treasury,
+        // 就業数と雇用の空きは、都市の勤務先の登録（CityWorld.employment）から読む
+        employment = world.employment,
+    )
+    // 起動時に、設定された操作の文を順に実行する（撮影と検査の準備に使う）
+    startupScriptLines().forEach { line -> System.err.println("起動時の操作: ${text.run(line)}") }
+    return CityRuntime(CommandSession { text.run(it) }, world, onFrame, statistics = { view.render() })
+}
+
+/*
+{
+  "責務": { "startupScriptLines": "環境変数 CITY_BUILDER_SCRIPT の文書から、起動時に実行する操作の文を読む" },
+  "処理": [
+    "環境変数が無ければ何もしない",
+    "空行と # で始まる行を飛ばし、残りを上から順に返す"
+  ],
+  "戻り値": { "lines": "実行する操作の文" },
+  "エラー": { "IllegalStateException": "環境変数で指された文書が読めない" }
+}
+*/
+private fun startupScriptLines(): List<String> {
+    val path = System.getenv("CITY_BUILDER_SCRIPT") ?: return emptyList()
+    val file = java.io.File(path)
+    check(file.isFile) { "起動時の操作の文書が見つかりません: $path" }
+    return file.readLines(Charsets.UTF_8).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
 }

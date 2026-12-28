@@ -88,7 +88,8 @@ def check_dir(root):
     for rel in files:
         path = os.path.join(root, rel)
         try:
-            text = open(path, encoding="utf-8-sig").read()
+            with open(path, encoding="utf-8-sig") as fh:
+                text = fh.read()
         except (OSError, UnicodeError) as exc:
             errors.append("%s: 読み取り失敗 (%s)" % (rel, exc))
             continue

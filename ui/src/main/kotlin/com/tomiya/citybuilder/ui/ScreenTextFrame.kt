@@ -25,7 +25,9 @@ object ScreenTextFrame {
     }
     */
     fun lines(clockLabel: String, input: String, message: String): List<String> {
-        val head = ScreenTextLayout.wrapAll(clockLabel, COLUMNS) + ScreenTextLayout.wrapAll(GUIDE, COLUMNS)
+        // 時刻は上部バーに出すため、空の時刻は行に出さない
+        val clockLines = if (clockLabel.isEmpty()) emptyList() else ScreenTextLayout.wrapAll(clockLabel, COLUMNS)
+        val head = clockLines + ScreenTextLayout.wrapAll(GUIDE, COLUMNS)
         val inputLines = ScreenTextLayout.wrapAll("> $input", COLUMNS)
         val resultLines = ScreenTextLayout.wrapAll(message, COLUMNS)
         return ScreenTextLayout.fit(head, inputLines, resultLines, MAX_LINES)

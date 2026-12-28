@@ -8,8 +8,31 @@ import java.nio.file.StandardCopyOption
 
 /*
 {
+  "責務": { "UiaElement": "UIA に公開する画面の要素一つ（役割・名前・画面上の位置と大きさ）を表す" },
+  "フィールド": {
+    "role": "要素の役割（例: button）",
+    "name": "要素の名前（読み上げられる文字）",
+    "x": "画面上の左端の x（px、既定は 0）",
+    "y": "画面上の y（px、既定は 0）",
+    "width": "幅（px、既定は 0）",
+    "height": "高さ（px、既定は 0）"
+  },
+  "補足": ["クラスは final で、値の比較ができるように data class にする", "x・y・width・height は既定の 0 にしておけば、位置を渡さない呼び出しもそのまま使える"]
+}
+*/
+final data class UiaElement(
+    val role: String,
+    val name: String,
+    val x: Int = 0,
+    val y: Int = 0,
+    val width: Int = 0,
+    val height: Int = 0,
+)
+
+/*
+{
   "責務": { "UiaState": "UIA（Windows の UI Automation）が要素として公開する画面の内容を一つにまとめる" },
-  "処理": ["時刻・案内・入力中の一行・直前の結果・盤面の数を保持する", "JSON 文字列に直して返す"],
+  "処理": ["時刻・案内・入力中の一行・直前の結果・盤面の数・画面の要素の一覧を保持する", "JSON 文字列に直して返す"],
   "フィールド": {
     "clock": "時刻の表示",
     "guide": "操作の案内",
@@ -17,7 +40,8 @@ import java.nio.file.StandardCopyOption
     "result": "直前の結果（空でもよい）",
     "roads": "道路の数",
     "plots": "区画の数",
-    "buildings": "建物の数"
+    "buildings": "建物の数",
+    "elements": "UIA に公開する画面の要素の一覧（既定は空）"
   },
   "補足": ["盤面の個々のセルは公開しない（量が多いため、数だけを出す）"]
 }
@@ -30,6 +54,7 @@ final data class UiaState(
     val roads: Int,
     val plots: Int,
     val buildings: Int,
+    val elements: List<UiaElement> = emptyList(),
 ) {
     /*
     {
@@ -47,7 +72,20 @@ final data class UiaState(
         append("\"result\":").append(quote(result)).append(',')
         append("\"roads\":").append(roads).append(',')
         append("\"plots\":").append(plots).append(',')
-        append("\"buildings\":").append(buildings)
+        append("\"buildings\":").append(buildings).append(',')
+        // 要素の一覧は、要素ごとに role と name を順番に書く
+        append("\"elements\":[")
+        elements.forEachIndexed { index, element ->
+            if (index > 0) append(',')
+            append("{\"role\":").append(quote(element.role))
+            append(",\"name\":").append(quote(element.name))
+            // 画面上の位置と大きさは、name の後に x・y・width・height の順で書く
+            append(",\"x\":").append(element.x)
+            append(",\"y\":").append(element.y)
+            append(",\"width\":").append(element.width)
+            append(",\"height\":").append(element.height).append('}')
+        }
+        append(']')
         append('}')
     }
 

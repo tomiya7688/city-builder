@@ -1,0 +1,8 @@
+{
+  "periods": [
+    {"treasury": 1500, "residents": 0, "households": 0, "vacancies": 0, "unemployed": 0, "jobs": 0},
+    {"treasury": 1480, "residents": 4, "households": 2, "vacancies": 1, "unemployed": 2, "jobs": 10},
+    {"treasury": 1520, "residents": 10, "households": 3, "vacancies": 0, "unemployed": 3, "jobs": 20},
+    {"treasury": 1600, "residents": 16, "households": 4, "vacancies": 1, "unemployed": 4, "jobs": 20}
+  ]
+}

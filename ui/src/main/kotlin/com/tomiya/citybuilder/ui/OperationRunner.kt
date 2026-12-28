@@ -11,7 +11,7 @@ import com.tomiya.citybuilder.process.ZoneUse
   "責務": { "OperationRunner": "解析された操作を、都市の操作（Process）へつなぎ、結果を利用者の文字にする" },
   "フィールド": { "world": "操作の対象の都市" },
   "処理": [
-    "道路・区画・用途・建設・撤去は CityCommands の操作を呼び、成否の理由を文字にする",
+    "道路・区画・用途・建設・増設・撤去は CityCommands の操作を呼び、成否の理由を文字にする",
     "時刻は WorldStepRunner で進め、経済と状態は問い合わせだけで文字にする"
   ],
   "副作用": { "world": "道路・区画・用途・建設・撤去・時刻の操作は都市の状態を変えることがある（拒否なら変えない）" },
@@ -25,13 +25,17 @@ final class OperationRunner(
     private val world: CityWorld,
     // 一歩の長さ（ミリ秒）。設定の simulation.step_ms を入れる
     private val stepMillis: Long = SimulationSettings.DEFAULT_STEP_MILLIS,
+    private val graphics: GraphicsSettings = GraphicsSettings(),
+    private val simulation: SimulationSettings = SimulationSettings(),
+    // 視点の命令を渡す先（省略時は溜めない。描画の側が取り出して 3D のカメラへ反映する）
+    private val viewQueue: ViewCommandQueue? = null,
 ) {
     /*
     {
       "責務": { "run": "一つの操作を実行し、結果の文字を返す" },
       "引数": { "operation": "解析された操作" },
       "戻り値": { "message": "結果の文字（成功か、拒否の理由）" },
-      "副作用": { "world": "操作に応じて都市の状態を変える" }
+      "副作用": { "world": "操作に応じて都市の状態を変える", "viewQueue": "視点の操作なら、命令を溜める（渡された時だけ）" }
     }
     */
     fun run(operation: Operation): String = when (operation) {
@@ -42,12 +46,36 @@ final class OperationRunner(
             "建設を始めました（建物 ${operation.id.raw}）",
             world.commands.startBuilding(operation.id, operation.plot, operation.use, operation.durationMs, operation.capacity),
         )
+        is ExpandOperation -> report(
+            "増設を始めました（建物 ${operation.id.raw}）",
+            world.commands.expandBuilding(operation.id, operation.plot, operation.use, operation.durationMs, operation.capacity),
+        )
         is DemolishOperation -> report("撤去を始めました（建物 ${operation.id.raw}）", world.commands.demolishBuilding(operation.id))
         is AdvanceOperation -> advance(operation.targetMs)
         is AdvanceStepsOperation -> advanceSteps(operation.steps)
         EconomyOperation -> economy()
         StatusOperation -> status()
         HelpOperation -> HELP
+        SettingsViewOperation -> SettingsOperation.show(graphics, simulation).joinToString("\n")
+        is ViewOperation -> {
+            viewQueue?.offer(operation.command)
+            viewMessage(operation.command)
+        }
+    }
+
+    /*
+    {
+      "責務": { "viewMessage": "視点の命令を、利用者に見せる文字にする" },
+      "引数": { "command": "視点の命令" },
+      "戻り値": { "message": "命令の内容の文字" },
+      "副作用": { "なし": "カメラへは触れず、盤面も変えない（反映は画面の側が viewQueue から取り出して行う）" }
+    }
+    */
+    private fun viewMessage(command: ViewCommand): String = when (command) {
+        is ViewRotate -> "視点を ${command.degrees} 度回す命令を出しました"
+        is ViewTilt -> "視点を ${command.degrees} 度傾ける命令を出しました"
+        is ViewZoom -> "視点を ${command.factor} 倍にする命令を出しました"
+        ViewReset -> "視点を既定に戻す命令を出しました"
     }
 
     /*
@@ -127,7 +155,8 @@ final class OperationRunner(
 
         // 操作の書き方（ヘルプ）
         const val HELP = "道路 <x1> <y1> <x2> <y2> / 区画 <番号> <x1> <y1> <x2> <y2> / 用途 <区画> <住宅|商業|工業|オフィス|学校> / " +
-            "建設 <建物> <区画> <用途> <期間ms> <容量> / 撤去 <建物> / 経済 / 時刻 <ミリ秒> または 時刻 <歩数>歩 / 状態"
+            "建設 <建物> <区画> <用途> <期間ms> <容量> / 撤去 <建物> / 経済 / 時刻 <ミリ秒> または 時刻 <歩数>歩 / 状態 / " +
+            "視点 回転 <度> / 視点 傾き <度> / 視点 ズーム <倍率> / 視点 戻す"
 
         // 商品と用途の表示名
         val GOOD_LABELS = mapOf(
