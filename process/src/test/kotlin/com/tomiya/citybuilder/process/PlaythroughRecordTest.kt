@@ -41,27 +41,36 @@ final class PlaythroughRecordTest {
 
     /*
     {
-      "責務": { "buildOpening": "道路を引き、住宅二棟と商業一棟を建てる（LongRunEconomyTest と同じ開始手順）。住宅の定員は都市の既定の定員に合わせる" },
+      "責務": { "buildOpening": "道路を引き、住宅二棟と商業一棟を建てる（LongRunEconomyTest と同じ開始手順）。住宅の定員は都市の既定の定員に合わせる。増設がある時は道路を延ばす" },
       "処理": [
-        "道路を一本引く",
-        "環境変数 CITY_OPENING_RESIDENTIAL（既定 2）と CITY_OPENING_COMMERCIAL（既定 1）の数だけ、住宅と商業を建てる（未設定・空・数でない時は既定の数）",
+        "住宅と商業の数を決める（引数の値。既定は環境変数 CITY_OPENING_RESIDENTIAL（既定 2）と CITY_OPENING_COMMERCIAL（既定 1））",
+        "道路の終点 x を roadEndX で決め、道路を一本引く（増設が無ければ 20 のまま）",
         "住宅の区画を置いて用途を決め、建設を始める（定員は city.housingCapacity）。二つ目までは区画の番号 1, 2、それ以降は 10 から",
         "商業の区画を置いて用途を決め、建設を始める（定員は従来どおり 4）。一つ目は区画の番号 3、それ以降は 30 から",
-        "敷地の横の位置は 3, 6, 9 ... の順（住宅を先に、次に商業）。道路の端 x 20 を超える敷地は置かず、試験を失敗させる"
+        "敷地の横の位置は 3, 6, 9 ... の順（住宅を先に、次に商業）。道路の終点 x を超える敷地は置かず、試験を失敗させる"
       ],
-      "引数": { "city": "操作の対象の都市" },
+      "引数": {
+        "city": "操作の対象の都市",
+        "residential": "開始手順の住宅の数（既定は環境変数から）",
+        "commercial": "開始手順の商業の数（既定は環境変数から）",
+        "expansion": "増設の数（既定は expansionCount の値。道路の延ばし方に使う）"
+      },
       "戻り値": { "openingIds": "開始手順で使った区画・建物の番号の集まり（増設の番号を決めるために使う）" },
       "副作用": { "city": "道路・区画・用途・建設の操作で都市の状態を変える" },
-      "エラー": { "AssertionError": "道路が引けない、または建物の数が多すぎて敷地が x 20 を超える（理由を含める）" }
+      "エラー": { "AssertionError": "道路が引けない、または建物の数が多すぎて敷地が道路の終点 x を超える（理由を含める）" }
     }
     */
-    private fun buildOpening(city: CityWorld): List<Long> {
-        assertTrue(city.commands.placeRoad(CellPos(0, 5), CellPos(20, 5)).ok, "道路を引けません")
-        val residential = openingCount("CITY_OPENING_RESIDENTIAL", 2)
-        val commercial = openingCount("CITY_OPENING_COMMERCIAL", 1)
+    private fun buildOpening(
+        city: CityWorld,
+        residential: Int = openingCount("CITY_OPENING_RESIDENTIAL", 2),
+        commercial: Int = openingCount("CITY_OPENING_COMMERCIAL", 1),
+        expansion: Int = expansionCount(),
+    ): List<Long> {
         val slots = residential + commercial
-        // 最後の敷地（幅 2）が道路の端 x 20 を超えないこと。超える時は一つも置かずに失敗させる
-        assertTrue(slots == 0 || 3 + 3 * (slots - 1) + 2 <= 20, "開始手順の建物が多すぎます（住宅 $residential・商業 $commercial）。敷地が道路の x 20 を超えます")
+        val roadEnd = roadEndX(slots, expansion)
+        assertTrue(city.commands.placeRoad(CellPos(0, 5), CellPos(roadEnd, 5)).ok, "道路を引けません")
+        // 最後の敷地（幅 2）が道路の終点 x を超えないこと。超える時は一つも置かずに失敗させる
+        assertTrue(slots == 0 || 3 + 3 * (slots - 1) + 2 <= roadEnd, "開始手順の建物が多すぎます（住宅 $residential・商業 $commercial）。敷地が道路の x $roadEnd を超えます")
         var index = 0
         for (i in 0 until residential) {
             val id = residentialPlotId(i)
@@ -198,6 +207,32 @@ final class PlaythroughRecordTest {
     private fun expansionCount(): Int =
         System.getenv("CITY_EXPANSION")?.trim()?.toIntOrNull()?.takeIf { it >= 1 } ?: 0
 
+    // 増設が無い時の道路の終点 x（従来どおりの値）
+    private val roadEndXDefault: Int = 20
+
+    /*
+    {
+      "責務": { "roadEndX": "道路の終点 x を、開始手順の敷地の数と増設の数から決める（増設が無ければ従来どおり 20）" },
+      "処理": [
+        "増設が 1 未満なら、既定の終点 20 を返す",
+        "増設の最後の区画の右の端（slotRectX(openingSlots) + 3 × (expansion − 1) + 2）を求める",
+        "既定の終点 20 と、その右の端の大きい方を返す（増設の区画が道路の内側に収まる）"
+      ],
+      "引数": {
+        "openingSlots": "開始手順の敷地の数（住宅と商業の合計）",
+        "expansion": "増設の数（CITY_EXPANSION の値）"
+      },
+      "戻り値": { "x": "道路の終点の x" },
+      "副作用": {},
+      "補足": ["増設が 0 の時は 20 のまま、既定の出力は今と同じ", "右の端が終点と同じ位置なら内側とみなす（既存の検査と同じ条件）"]
+    }
+    */
+    private fun roadEndX(openingSlots: Int, expansion: Int): Int {
+        if (expansion < 1) return roadEndXDefault
+        val lastExpansionRight = slotRectX(openingSlots) + 3 * (expansion - 1) + 2
+        return maxOf(roadEndXDefault, lastExpansionRight)
+    }
+
     /*
     {
       "責務": { "placeExpansionPlots": "増設に使う住宅の区画を、開始手順の区画と重ならない場所に置き、用途を住宅にしておく（建物はまだ建てない）" },
@@ -206,23 +241,24 @@ final class PlaythroughRecordTest {
         "区画の横の位置は slotRectX（開始手順の建物の数を並びの番号とし、既定の開始手順では 12）から 3 ずつ",
         "区画の番号は expansionBaseId（開始手順の番号の最大値の次）から 1 ずつ（開始手順の番号と重ならない）",
         "区画を置き、用途を住宅にする",
-        "最後の区画が道路の端 x 20 を超える時は一つも置かずに失敗させる"
+        "最後の区画が道路の終点 x（roadEnd）を超える時は一つも置かずに失敗させる"
       ],
       "引数": {
         "city": "操作の対象の都市",
         "count": "増設に使う区画の数（CITY_EXPANSION の値）",
-        "openingIds": "開始手順で使った区画・建物の番号の集まり（buildOpening の戻り値）"
+        "openingIds": "開始手順で使った区画・建物の番号の集まり（buildOpening の戻り値）",
+        "roadEnd": "道路の終点 x（roadEndX の値。buildOpening が引いた道路と同じ）"
       },
       "戻り値": { "plots": "置いた区画の番号（増設を試す順）" },
       "副作用": { "city": "区画と用途の状態を変える（建物は建てない）" },
-      "エラー": { "AssertionError": "区画が置けない、用途が決まらない、または区画が x 20 を超える（理由を含める）" }
+      "エラー": { "AssertionError": "区画が置けない、用途が決まらない、または区画が道路の終点 x を超える（理由を含める）" }
     }
     */
-    private fun placeExpansionPlots(city: CityWorld, count: Int, openingIds: List<Long>): List<Long> {
+    private fun placeExpansionPlots(city: CityWorld, count: Int, openingIds: List<Long>, roadEnd: Int): List<Long> {
         if (count == 0) return emptyList()
         val firstX = slotRectX(openingIds.size)
         val base = expansionBaseId(openingIds)
-        assertTrue(firstX + 3 * (count - 1) + 2 <= 20, "増設の区画が多すぎます（$count）。敷地が道路の x 20 を超えます")
+        assertTrue(firstX + 3 * (count - 1) + 2 <= roadEnd, "増設の区画が多すぎます（$count）。敷地が道路の x $roadEnd を超えます")
         return (0 until count).map { i ->
             val id = base + i
             val placed = city.commands.placePlot(PlotId(id), PlotRect(CellPos(firstX + 3 * i, 6), 2, 2))
@@ -418,7 +454,7 @@ final class PlaythroughRecordTest {
         val city = balance.newWorld(SimulationClock())
         val openingIds = buildOpening(city)
         val expansion = expansionCount()
-        val expansionPlots = placeExpansionPlots(city, expansion, openingIds)
+        val expansionPlots = placeExpansionPlots(city, expansion, openingIds, roadEndX(openingIds.size, expansion))
         val records = playPeriodsRecorded(city, balance.jobsPerBuilding, balance.fiscalPeriodMs, periods = 30, expansionPlots = expansionPlots)
         assertTrue(records.size >= 4, "期が 4 未満です: ${records.size}")
 
@@ -471,6 +507,38 @@ final class PlaythroughRecordTest {
             out.parentFile.mkdirs()
             out.writeText(toJson(records), Charsets.UTF_8)
         }
+    }
+
+    /*
+    {
+      "責務": { "expansionPlotsFitInsideRoadWhenOpeningIsLargeAndExpansionIsTwo": "開始手順が住宅 4・商業 2 で増設が 2 の時、増設の区画が道路の終点 x の内側に収まり、検査が通ることを確かめる" },
+      "処理": [
+        "例の設定の開始資金を 10000 に置き換えた設定で都市を作る（建設費 500 の六棟ぶんが足りるように）",
+        "住宅 4・商業 2・増設 2 として開始手順を行う（道路の終点は roadEndX で延ばす）",
+        "道路の終点 x を roadEndX で求め、増設の区画を 2 つ置く（置けなければ試験が失敗する）",
+        "増設の最後の区画の右の端（slotRectX(開始手順の数) + 3 + 2）が道路の終点 x 以下であることを確かめる",
+        "置いた区画の数が 2 であることを確かめる"
+      ],
+      "副作用": { "city": "都市の状態を変える（この試験の中だけ）" },
+      "エラー": {
+        "AssertionError": "増設の区画が置けない、道路の終点 x の外に出る、または置いた数が 2 でない（理由を含める）"
+      },
+      "補足": ["既定の 20 のままでは住宅 4・商業 2 の増設の区画が x 21 から始まり、道路の外に出る（この試験で延ばす理由）"]
+    }
+    */
+    @Test
+    fun expansionPlotsFitInsideRoadWhenOpeningIsLargeAndExpansionIsTwo() {
+        // 開始資金は既定の 1500 では六棟に足りないので、この試験だけ 10000 にする（他の設定の値は同じ）
+        val text = File("../config/city-builder.balance.example").readText(Charsets.UTF_8)
+            .replace("city.treasury.start=1500", "city.treasury.start=10000")
+        val balance = CityBalanceReader.parse(text)
+        val city = balance.newWorld(SimulationClock())
+        val openingIds = buildOpening(city, residential = 4, commercial = 2, expansion = 2)
+        val roadEnd = roadEndX(openingIds.size, 2)
+        val plots = placeExpansionPlots(city, 2, openingIds, roadEnd)
+        val lastRight = slotRectX(openingIds.size) + 3 + 2
+        assertTrue(lastRight <= roadEnd, "増設の区画が道路の外に出ます（終点 x $roadEnd・右の端 $lastRight）")
+        assertEquals(2, plots.size, "置いた増設の区画の数が 2 ではありません")
     }
 
     /*
