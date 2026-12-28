@@ -318,4 +318,70 @@ final class OperationParserTest {
         assertTrue(message.contains("1.2"))
         assertEquals(before, city.parts.clock.tick)
     }
+
+    /*
+    {
+      "責務": { "parsesExpandWithAllArguments": "増設の五つの引数が、順に ExpandOperation へ入る" }
+    }
+    */
+    @Test
+    fun parsesExpandWithAllArguments() {
+        val parsed = OperationParser.parse("増設 5 2 商業 60000 40") as ParsedOperation
+        assertEquals(
+            ExpandOperation(BuildingId(5L), PlotId(2L), ZoneUse.COMMERCIAL, 60000L, 40),
+            parsed.operation,
+        )
+    }
+
+    /*
+    {
+      "責務": { "expandOmittedHousingCapacityUsesConfiguredDefault": "増設で住宅の容量を省略すると、渡された設定値の定員を使う" }
+    }
+    */
+    @Test
+    fun expandOmittedHousingCapacityUsesConfiguredDefault() {
+        val parsed = OperationParser.parse("増設 5 2 住宅 60000", 6) as ParsedOperation
+        assertEquals(
+            ExpandOperation(BuildingId(5L), PlotId(2L), ZoneUse.RESIDENTIAL, 60000L, 6),
+            parsed.operation,
+        )
+        val explicit = OperationParser.parse("増設 5 2 住宅 60000 9", 6) as ParsedOperation
+        assertEquals(
+            ExpandOperation(BuildingId(5L), PlotId(2L), ZoneUse.RESIDENTIAL, 60000L, 9),
+            explicit.operation,
+        )
+    }
+
+    /*
+    {
+      "責務": { "expandRejectsLikeBuild": "増設の形が違う時は、建設と同じ拒否（使い方の文字と同じ理由）を返す" }
+    }
+    */
+    @Test
+    fun expandRejectsLikeBuild() {
+        val wrongCount = OperationParser.parse("増設 1 2") as ParseRejected
+        assertTrue(wrongCount.reason.startsWith("使い方: 増設"), wrongCount.reason)
+        for (word in listOf("商業", "工業", "オフィス", "学校")) {
+            val rejected = OperationParser.parse("増設 5 2 $word 60000", 6) as ParseRejected
+            assertTrue(rejected.reason.startsWith("使い方: 増設"), rejected.reason)
+        }
+        assertRejected(OperationParser.parse("増設 0 1 住宅 100 5"))
+        assertRejected(OperationParser.parse("増設 1 1 公園 100 5"))
+        assertRejected(OperationParser.parse("増設 1 1 住宅 -1 5"))
+        assertRejected(OperationParser.parse("増設 1 1 住宅 100 0"))
+    }
+
+    /*
+    {
+      "責務": { "expandAcceptsFullWidthSpaces": "増設でも全角の空白を区切りとして扱う" }
+    }
+    */
+    @Test
+    fun expandAcceptsFullWidthSpaces() {
+        val parsed = OperationParser.parse("増設　5　2　住宅　60000　4") as ParsedOperation
+        assertEquals(
+            ExpandOperation(BuildingId(5L), PlotId(2L), ZoneUse.RESIDENTIAL, 60000L, 4),
+            parsed.operation,
+        )
+    }
 }

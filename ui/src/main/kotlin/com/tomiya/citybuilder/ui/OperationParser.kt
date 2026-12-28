@@ -72,6 +72,7 @@ object OperationParser {
             "区画" -> plot(args)
             "用途" -> zone(args)
             "建設" -> build(args, defaultHousingCapacity)
+            "増設" -> expand(args, defaultHousingCapacity)
             "撤去" -> demolish(args)
             "経済" -> exact(args, EconomyOperation, "経済")
             "時刻" -> advance(args)
@@ -148,8 +149,47 @@ object OperationParser {
       "補足": ["容量を省略できるのは住宅だけ。商業など他の用途は、省略すると使い方を返す", "容量があれば、省略時の既定より容量の引数を優先する"]
     }
     */
-    private fun build(args: List<String>, defaultHousingCapacity: Int): ParseResult {
-        val usage = "建設 <建物番号> <区画番号> <用途> <期間ms> <容量>（住宅は容量を省略できます）"
+    private fun build(args: List<String>, defaultHousingCapacity: Int): ParseResult =
+        placement(args, defaultHousingCapacity, "建設") { id, plot, use, duration, capacity ->
+            BuildOperation(id, plot, use, duration, capacity)
+        }
+
+    /*
+    {
+      "責務": { "expand": "増設の引数を建設と同じ形で読む。住宅は容量を省略できる" },
+      "引数": {
+        "args": "操作名の後の語",
+        "defaultHousingCapacity": "住宅で容量を省略した時に使う定員（1 以上）"
+      },
+      "戻り値": { "ParseResult": "増設の操作、または理由" },
+      "補足": ["判定（上限・学校の除外）は CityCommands 側で行うため、ここでは形と数だけを見る"]
+    }
+    */
+    private fun expand(args: List<String>, defaultHousingCapacity: Int): ParseResult =
+        placement(args, defaultHousingCapacity, "増設") { id, plot, use, duration, capacity ->
+            ExpandOperation(id, plot, use, duration, capacity)
+        }
+
+    /*
+    {
+      "責務": { "placement": "建設と増設が共有する引数（建物番号、区画、用途、期間、容量）を読み、作る操作を make に任せる" },
+      "引数": {
+        "args": "操作名の後の語",
+        "defaultHousingCapacity": "住宅で容量を省略した時に使う定員（1 以上）",
+        "verb": "使い方の文字に出す操作名（建設・増設）",
+        "make": "読めた値から操作を作る関数（建物番号、区画番号、用途、期間ms、容量）"
+      },
+      "戻り値": { "ParseResult": "作られた操作、または理由" },
+      "補足": ["容量を省略できるのは住宅だけ。語が四つで用途が住宅の時だけ、容量の省略として読む"]
+    }
+    */
+    private fun placement(
+        args: List<String>,
+        defaultHousingCapacity: Int,
+        verb: String,
+        make: (BuildingId, PlotId, ZoneUse, Long, Int) -> Operation,
+    ): ParseResult {
+        val usage = "$verb <建物番号> <区画番号> <用途> <期間ms> <容量>（住宅は容量を省略できます）"
         // 語が四つで用途が住宅なら、容量の省略として読む
         val omitsCapacity = args.size == 4 && USES[args[2]] == ZoneUse.RESIDENTIAL
         if (args.size != 5 && !omitsCapacity) return badUsage(usage, args)
@@ -162,9 +202,7 @@ object OperationParser {
         } else {
             positive(args[4]) ?: return ParseRejected("容量は 1 以上の整数です: ${args[4]}")
         }
-        return ParsedOperation(
-            BuildOperation(BuildingId(id.toLong()), PlotId(plot.toLong()), use, duration, capacity),
-        )
+        return ParsedOperation(make(BuildingId(id.toLong()), PlotId(plot.toLong()), use, duration, capacity))
     }
 
     /*
