@@ -38,6 +38,8 @@ final class CityWorld(
     val housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
     // 電力・上水・下水の独立接続網
     val utilities: CityUtilities = CityUtilities(),
+    // 医療・警察・消防・ごみ収集の公共サービス基盤
+    val services: CityServices = CityServices(),
 ) {
     companion object {
         /*

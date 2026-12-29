@@ -3,11 +3,13 @@ package com.tomiya.citybuilder.ui
 import com.tomiya.citybuilder.process.Building
 import com.tomiya.citybuilder.process.BuildingState
 import com.tomiya.citybuilder.process.BuildingLifecycle
+import com.tomiya.citybuilder.process.CityServices
 import com.tomiya.citybuilder.process.CityUtilities
 import com.tomiya.citybuilder.process.CommercialDemand
 import com.tomiya.citybuilder.process.DemandReport
 import com.tomiya.citybuilder.process.EmploymentRegistry
 import com.tomiya.citybuilder.process.GoodCategory
+import com.tomiya.citybuilder.process.PublicServiceKind
 import com.tomiya.citybuilder.process.ResidentialDemand
 import com.tomiya.citybuilder.process.HouseholdRegistry
 import com.tomiya.citybuilder.process.Treasury
@@ -40,6 +42,7 @@ final class CityStatisticsView(
     private val commercial: CommercialDemand? = null,
     private val employment: EmploymentRegistry? = null,
     private val utilities: CityUtilities? = null,
+    private val services: CityServices? = null,
 ) {
 
     /*
@@ -56,8 +59,9 @@ final class CityStatisticsView(
         val commercialLines = commercial?.let { model -> GoodCategory.entries.map { formatCommercialDemand(model, it) } } ?: emptyList()
         val employmentLines = employment?.let { formatEmployment(it) } ?: emptyList()
         val utilityLines = utilities?.let { formatUtilities(it) } ?: emptyList()
+        val serviceLines = services?.let { formatServices(it) } ?: emptyList()
         // 見出しで「建物」と「人口と経済」を区切り、数字の行を読みやすくする
-        val lines = listOf("建物") + useLines + listOf("人口と経済") + formatTotals(countTotals(buildings)) + employmentLines + utilityLines + demandLines + commercialLines
+        val lines = listOf("建物") + useLines + listOf("人口と経済") + formatTotals(countTotals(buildings)) + employmentLines + utilityLines + serviceLines + demandLines + commercialLines
         // 上限行数を超えた分は、最後の行で「…ほか N 行」にまとめる
         return limitLines(lines).joinToString("\n")
     }
@@ -204,6 +208,32 @@ final class CityStatisticsView(
         UtilityKind.POWER -> "電力"
         UtilityKind.WATER -> "上水"
         UtilityKind.SEWAGE -> "下水"
+    }
+
+    /*
+    {
+      "責務": { "formatServices": "医療・警察・消防・ごみ収集の充足状態を表示行にする（整形のみ）" },
+      "引数": { "services": "公共サービス（参照のみ）" },
+      "戻り値": { "List<String>": "サービスごとの一行表示" }
+    }
+    */
+    private fun formatServices(services: CityServices): List<String> =
+        services.allStatuses().map { s ->
+            "${serviceLabel(s.kind)}: 能力 ${s.totalCapacity} / 需要 ${s.totalDemand}（不足 ${s.deficit}）"
+        }
+
+    /*
+    {
+      "責務": { "serviceLabel": "公共サービス種類の日本語表示名を返す" },
+      "引数": { "kind": "サービス種類" },
+      "戻り値": { "String": "表示名" }
+    }
+    */
+    private fun serviceLabel(kind: PublicServiceKind): String = when (kind) {
+        PublicServiceKind.HEALTH -> "医療"
+        PublicServiceKind.POLICE -> "警察"
+        PublicServiceKind.FIRE -> "消防"
+        PublicServiceKind.WASTE -> "ごみ"
     }
 
     /*
