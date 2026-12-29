@@ -1,5 +1,5 @@
 {
-  "説明": "一回の作業の候補。tools/work_unit_plan.py が、目安の行数（既定5000行）に近い組を選ぶ。est_lines は見積もりで、作業後に work_unit_check.py の実測で置き換える。",
+  "説明": "一回の作業の候補。tools/work_unit_plan.py が、目安の行数に近い組を選ぶ。est_lines は見積もりで、作業後に work_unit_check.py の実測で置き換える。",
   "項目": [
     {
       "id": "city-world-restore",
@@ -7,15 +7,15 @@
       "est_lines": 900,
       "deps": [],
       "done": true,
-      "根拠": "docs/POPULATION_ECONOMY.md §4.1b（未対応: 保存からの復元）"
+      "根拠": "docs/POPULATION_ECONOMY.md §4.1b"
     },
     {
       "id": "demolition-command-ui",
       "題名": "撤去の操作を画面（ui）から呼べるようにする",
       "est_lines": 800,
       "deps": [],
-      "done": false,
-      "根拠": "docs/POPULATION_ECONOMY.md §4.1b（未対応: 画面からの撤去の呼び出し）"
+      "done": true,
+      "根拠": "docs/POPULATION_ECONOMY.md §4.1b（DemolitionCommandText / DemolishOperation / OperationRunner で実装済み）"
     },
     {
       "id": "school-closure",
@@ -25,15 +25,15 @@
         "city-world-restore"
       ],
       "done": true,
-      "根拠": "docs/POPULATION_ECONOMY.md §4.1（未対応: 学校の閉鎖）"
+      "根拠": "docs/POPULATION_ECONOMY.md §4.1"
     },
     {
       "id": "restock-transport",
       "題名": "補充を時間のかかる輸送に置き換える（出発・到着・輸送中の台帳）",
       "est_lines": 1100,
       "deps": [],
-      "done": false,
-      "根拠": "docs/POPULATION_ECONOMY.md §4.5（未対応: 輸送の時間）"
+      "done": true,
+      "根拠": "docs/POPULATION_ECONOMY.md §4.5（EconomyPulse / InventoryLedger の一期間輸送で実装済み）"
     },
     {
       "id": "economy-balance-data",
@@ -41,15 +41,41 @@
       "est_lines": 900,
       "deps": [],
       "done": true,
-      "根拠": "docs/POPULATION_ECONOMY.md §4.2・§4.3（未対応: 式とバランスデータの読み込み）"
+      "根拠": "docs/POPULATION_ECONOMY.md §4.2・§4.3"
     },
     {
       "id": "libgdx-first-view",
       "題名": "libGDX の最初の描画（Phase 1 の残り）",
       "est_lines": 1500,
       "deps": [],
+      "done": true,
+      "根拠": "docs/IMPLEMENTATION_ROADMAP.md（Board3DRenderer / CityBoardRenderer / CityBuilderApp で実装済み）"
+    },
+    {
+      "id": "utility-network-foundation",
+      "題名": "電力・上水・下水の独立接続網と供給状態判定（#33, #34, #35）",
+      "est_lines": 400,
+      "deps": [],
+      "done": true,
+      "根拠": "docs/CITY_SERVICES_ENVIRONMENT.md §1〜§3"
+    },
+    {
+      "id": "utility-world-wiring",
+      "題名": "電力・上水・下水の接続網を CityWorld・保存・統計表示へ配線（#33, #34, #35, #56, #59）",
+      "est_lines": 900,
+      "deps": [
+        "utility-network-foundation"
+      ],
       "done": false,
-      "根拠": "docs/IMPLEMENTATION_ROADMAP.md（Phase 1）"
+      "根拠": "docs/CITY_SERVICES_ENVIRONMENT.md §1〜§3・docs/IMPLEMENTATION_ROADMAP.md Phase 1"
+    },
+    {
+      "id": "save-load-ui-command",
+      "題名": "画面操作からのセーブ・ロード実行（#59）",
+      "est_lines": 600,
+      "deps": [],
+      "done": false,
+      "根拠": "docs/IMPLEMENTATION_ROADMAP.md Phase 1（#59）"
     }
   ]
 }

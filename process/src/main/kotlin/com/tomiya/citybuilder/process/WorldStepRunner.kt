@@ -169,13 +169,13 @@ final class WorldStepRunner(
             is AbandonmentDue -> {
                 parts.queue.popNext()
                 if (parts.lifecycle.handleEvent(event)) {
-                    notifications.record(event.scheduledAtMs, "建物 ${(event.payload as AbandonmentDue).building.raw} が放棄されました")
+                    notifications.record(event.scheduledAtMs, "建物 ${event.payload.building.raw} が放棄されました")
                 }
             }
             is BuildingId -> {
                 parts.queue.popNext()
                 if (parts.lifecycle.handleEvent(event)) {
-                    notifications.record(event.scheduledAtMs, "建物 ${(event.payload as BuildingId).raw} が完成しました")
+                    notifications.record(event.scheduledAtMs, "建物 ${event.payload.raw} が完成しました")
                 }
             }
             is EntityId -> {
