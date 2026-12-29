@@ -315,7 +315,7 @@ final class CityBuilderApp(
         // 自動の時刻の進みが有効なら、経過時間を渡して時刻を進める
         onFrame?.invoke((Gdx.graphics.deltaTime * 1000f).toLong())
         // 背景を黒でクリアする（3D の深度も使うので、深度も塗りつぶす）
-        Gdx.gl.glClearColor(0f, 0f, 0f, 1f)
+        Gdx.gl.glClearColor(0.11f, 0.14f, 0.19f, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
         // 盤面を下の領域に描き、文字の帯を上に敷いてから文字を重ねる
         projectScreen()

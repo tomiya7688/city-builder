@@ -40,6 +40,20 @@ final class CityWorld(
     val utilities: CityUtilities = CityUtilities(),
     // 医療・警察・消防・ごみ収集の公共サービス基盤
     val services: CityServices = CityServices(),
+    // 公共交通の路線・停留所・乗降
+    val transit: TransitNetwork = TransitNetwork(),
+    // 汚染・満足度・地価
+    val environment: CityEnvironment = CityEnvironment(),
+    // 地区と地区政策
+    val districts: DistrictRegistry = DistrictRegistry(),
+    // 季節と天候
+    val climate: CityClimate = CityClimate(),
+    // 進行中の災害と履歴
+    val disasters: DisasterTracker = DisasterTracker(),
+    // 敷地ごとの自然資源
+    val resources: CityResources = CityResources(),
+    // 域外貿易・来訪者の記録
+    val externalPort: ExternalPortLedger = ExternalPortLedger(),
 ) {
     companion object {
         /*

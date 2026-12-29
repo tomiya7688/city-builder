@@ -45,8 +45,8 @@ final class Board3DRenderer(
     */
     companion object {
         /** 地面の既定の色（0xRRGGBB）。 */
-        // 2D の地面の色（CityBoardRenderer.GROUND）と同じ暗い色。用途の色の板が見えるように、地面は暗くする
-        const val DEFAULT_GROUND_COLOR = 0x1A1F1A
+        // 地面は区画色との輝度差を保ちつつ、背景（暗い青灰）と区別できる深緑にする
+        const val DEFAULT_GROUND_COLOR = 0x1F2D1F
 
         /** 3D の板の道路の色（0xRRGGBB）。2D の道路（灰色）より明るくし、用途の色と輝度を離す。 */
         internal const val ROAD_COLOR_3D = 0x939393
