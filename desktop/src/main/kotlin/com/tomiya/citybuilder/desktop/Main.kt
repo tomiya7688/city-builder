@@ -6,7 +6,9 @@ import com.badlogic.gdx.utils.GdxRuntimeException
 import com.tomiya.citybuilder.ui.CityStatisticsView
 import com.tomiya.citybuilder.ui.RealtimeStepper
 import com.tomiya.citybuilder.ui.UiaStateFile
+import com.tomiya.citybuilder.data.SaveFileStore
 import com.tomiya.citybuilder.process.CityBalanceReader
+import com.tomiya.citybuilder.process.CommandResult
 import com.tomiya.citybuilder.process.DemandReport
 import com.tomiya.citybuilder.process.CityBoard
 import com.tomiya.citybuilder.process.CityBoardSnapshot
@@ -14,6 +16,8 @@ import com.tomiya.citybuilder.process.CityWorld
 import com.tomiya.citybuilder.process.SettingsText
 import com.tomiya.citybuilder.process.SimulationClock
 import com.tomiya.citybuilder.process.SimulationSettings
+import com.tomiya.citybuilder.process.TrafficGraph
+import com.tomiya.citybuilder.process.WorldSnapshotter
 import com.tomiya.citybuilder.ui.GraphicsSettings
 import com.tomiya.citybuilder.ui.CityBuilderApp
 import com.tomiya.citybuilder.ui.CityCommandText
@@ -205,7 +209,17 @@ private fun cityRuntime(clock: SimulationClock, viewQueue: ViewCommandQueue): Ci
     val world = balance.newWorld(clock)
     // 一歩の長さは設定の simulation.step_ms から決める
     val simulation = SimulationSettings.from(settingsPairs())
-    val runner = OperationRunner(world, simulation.stepMillis, loadGraphicsSettings(), simulation, viewQueue = viewQueue)
+    val saveStore = SaveFileStore(java.nio.file.Paths.get(System.getenv("CITY_BUILDER_SAVES") ?: "saves"))
+    val snapshotter = WorldSnapshotter()
+    val runner = OperationRunner(
+        world,
+        simulation.stepMillis,
+        loadGraphicsSettings(),
+        simulation,
+        viewQueue = viewQueue,
+        onSave = { slot -> saveWorld(saveStore, snapshotter, world, slot) },
+        onLoad = { slot -> verifySavedWorld(saveStore, snapshotter, slot) },
+    )
     val text = CityCommandText(runner, balance.housingCapacity)
     // 自動の時刻の進みは設定で有効にした時だけ、毎フレームの経過時間で一歩ずつ進める
     val onFrame: ((Long) -> Unit)? = if (simulation.realtime) {
@@ -226,6 +240,7 @@ private fun cityRuntime(clock: SimulationClock, viewQueue: ViewCommandQueue): Ci
         world.parts.treasury,
         // 就業数と雇用の空きは、都市の勤務先の登録（CityWorld.employment）から読む
         employment = world.employment,
+        utilities = world.utilities,
     )
     // 起動時に、設定された操作の文を順に実行する（撮影と検査の準備に使う）
     startupScriptLines().forEach { line -> System.err.println("起動時の操作: ${text.run(line)}") }
@@ -248,4 +263,59 @@ private fun startupScriptLines(): List<String> {
     val file = java.io.File(path)
     check(file.isFile) { "起動時の操作の文書が見つかりません: $path" }
     return file.readLines(Charsets.UTF_8).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+}
+
+/*
+{
+  "責務": { "saveWorld": "現在の都市を SaveFileStore へ保存し、結果を CommandResult で返す" },
+  "引数": {
+    "store": "保存先ストア",
+    "snapshotter": "スナップショット変換器",
+    "world": "保存対象の都市",
+    "slot": "セーブ枠名"
+  },
+  "戻り値": { "CommandResult": "成功または拒否理由" }
+}
+*/
+private fun saveWorld(
+    store: SaveFileStore,
+    snapshotter: WorldSnapshotter,
+    world: CityWorld,
+    slot: String,
+): CommandResult = try {
+    val snapshot = snapshotter.capture(
+        parts = world.parts,
+        employment = world.employment,
+        inventory = world.inventory,
+        education = world.education,
+        utilities = world.utilities,
+    )
+    store.save(slot, snapshot, "default")
+    CommandResult.success()
+} catch (error: Exception) {
+    CommandResult.rejected(error.message ?: "保存に失敗しました")
+}
+
+/*
+{
+  "責務": { "verifySavedWorld": "セーブ枠を読み込んでチェックサムと整合を検査し、結果を CommandResult で返す" },
+  "引数": {
+    "store": "保存先ストア",
+    "snapshotter": "スナップショット検証器",
+    "slot": "セーブ枠名"
+  },
+  "戻り値": { "CommandResult": "成功または拒否理由" }
+}
+*/
+private fun verifySavedWorld(
+    store: SaveFileStore,
+    snapshotter: WorldSnapshotter,
+    slot: String,
+): CommandResult = try {
+    val snapshot = store.load(slot)
+    snapshotter.restore(snapshot, TrafficGraph.create(emptyList(), emptyList(), emptySet()))
+    snapshotter.restoreUtilities(snapshot)
+    CommandResult.success()
+} catch (error: Exception) {
+    CommandResult.rejected(error.message ?: "読込に失敗しました")
 }

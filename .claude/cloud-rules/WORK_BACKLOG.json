@@ -84,7 +84,7 @@
       "deps": [
         "save-load-ui-command"
       ],
-      "done": false,
+      "done": true,
       "根拠": "docs/IMPLEMENTATION_ROADMAP.md Phase 1（#59）"
     },
     {
@@ -94,7 +94,7 @@
       "deps": [
         "utility-world-wiring"
       ],
-      "done": false,
+      "done": true,
       "根拠": "docs/CITY_SERVICES_ENVIRONMENT.md §2〜§3"
     },
     {
@@ -102,7 +102,7 @@
       "題名": "医療・警察・消防・ごみ収集の基礎モデル（#36, #38, #40, #41）",
       "est_lines": 1800,
       "deps": [],
-      "done": false,
+      "done": true,
       "根拠": "docs/IMPLEMENTATION_ROADMAP.md Phase 2・docs/CITY_SERVICES_ENVIRONMENT.md §4, §6, §8"
     },
     {
