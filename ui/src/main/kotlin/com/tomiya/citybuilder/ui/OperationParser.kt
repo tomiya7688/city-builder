@@ -80,6 +80,8 @@ object OperationParser {
             "ヘルプ" -> exact(args, HelpOperation, "ヘルプ")
             "保存" -> saveLoad(args, "保存 <名前>") { SaveOperation(it) }
             "読込" -> saveLoad(args, "読込 <名前>") { LoadOperation(it) }
+            "インフラ" -> utility(args)
+            "公共" -> service(args)
             "視点" -> view(line)
             "設定" -> if (args.isEmpty()) exact(args, SettingsViewOperation, "設定") else ParseRejected("設定の変更は次の起動から、設定ファイルで行います")
             else -> ParseRejected("不明な操作です: ${words[0]}。$HELP_HINT")
@@ -238,6 +240,72 @@ object OperationParser {
 
     /*
     {
+      "責務": { "utility": "インフラの供給・需要・接続の操作を解析する" }
+    }
+    */
+    private fun utility(args: List<String>): ParseResult {
+        if (args.size != 4) return badUsage("インフラ <供給|需要|接続> <電力|上水|下水> <建物> <量または建物>", args)
+        val kind = UTILITY_KINDS[args[1]] ?: return ParseRejected("不明なインフラです: ${args[1]}")
+        val first = positive(args[2]) ?: return ParseRejected("建物番号は 1 以上の整数です: ${args[2]}")
+        return when (args[0]) {
+            "供給" -> nonNegativeLong(args[3])?.let { ParsedOperation(UtilitySupplyOperation(kind, BuildingId(first.toLong()), it)) }
+                ?: ParseRejected("供給量は 0 以上の整数です: ${args[3]}")
+            "需要" -> nonNegativeLong(args[3])?.let { ParsedOperation(UtilityDemandOperation(kind, BuildingId(first.toLong()), it)) }
+                ?: ParseRejected("需要量は 0 以上の整数です: ${args[3]}")
+            "接続" -> positive(args[3])?.let { ParsedOperation(UtilityConnectOperation(kind, BuildingId(first.toLong()), BuildingId(it.toLong()))) }
+                ?: ParseRejected("接続先の建物番号は 1 以上の整数です: ${args[3]}")
+            else -> ParseRejected("インフラの操作は 供給 / 需要 / 接続 です: ${args[0]}")
+        }
+    }
+
+    /*
+    {
+      "責務": { "service": "公共サービスの能力・需要の操作を解析する" }
+    }
+    */
+    private fun service(args: List<String>): ParseResult {
+        if (args.isEmpty()) return badUsage("公共 <能力|需要> <医療|警察|消防|ごみ> ...", args)
+        return when (args[0]) {
+            "能力" -> serviceCapacity(args)
+            "需要" -> serviceDemand(args)
+            else -> ParseRejected("公共の操作は 能力 / 需要 です: ${args[0]}")
+        }
+    }
+
+    /*
+    {
+      "責務": { "serviceCapacity": "公共サービス施設の能力設定を解析する" }
+    }
+    */
+    private fun serviceCapacity(args: List<String>): ParseResult {
+        if (args.size != 4) return badUsage("公共 能力 <医療|警察|消防|ごみ> <建物> <量>", args)
+        val kind = SERVICE_KINDS[args[1]] ?: return ParseRejected("不明な公共サービスです: ${args[1]}")
+        val id = positive(args[2]) ?: return ParseRejected("建物番号は 1 以上の整数です: ${args[2]}")
+        val cap = nonNegativeLong(args[3]) ?: return ParseRejected("能力は 0 以上の整数です: ${args[3]}")
+        return ParsedOperation(ServiceCapacityOperation(kind, BuildingId(id.toLong()), cap))
+    }
+
+    /*
+    {
+      "責務": { "serviceDemand": "公共サービスの需要設定を解析する" }
+    }
+    */
+    private fun serviceDemand(args: List<String>): ParseResult {
+        if (args.size != 3) return badUsage("公共 需要 <医療|警察|消防|ごみ> <量>", args)
+        val kind = SERVICE_KINDS[args[1]] ?: return ParseRejected("不明な公共サービスです: ${args[1]}")
+        val amount = nonNegativeLong(args[2]) ?: return ParseRejected("需要量は 0 以上の整数です: ${args[2]}")
+        return ParsedOperation(ServiceDemandOperation(kind, amount))
+    }
+
+    /*
+    {
+      "責務": { "nonNegativeLong": "0 以上の整数の語を読む" }
+    }
+    */
+    private fun nonNegativeLong(word: String): Long? = word.toLongOrNull()?.takeIf { it >= 0L }
+
+    /*
+    {
       "責務": { "advance": "時刻の引数（ミリ秒）を読む" },
       "引数": { "args": "操作名の後の語" },
       "戻り値": { "ParseResult": "時刻の操作、または理由" }
@@ -318,5 +386,16 @@ object OperationParser {
         "工業" to ZoneUse.INDUSTRIAL,
         "オフィス" to ZoneUse.OFFICE,
         "学校" to ZoneUse.SCHOOL,
+    )
+    private val UTILITY_KINDS = mapOf(
+        "電力" to com.tomiya.citybuilder.process.UtilityKind.POWER,
+        "上水" to com.tomiya.citybuilder.process.UtilityKind.WATER,
+        "下水" to com.tomiya.citybuilder.process.UtilityKind.SEWAGE,
+    )
+    private val SERVICE_KINDS = mapOf(
+        "医療" to com.tomiya.citybuilder.process.PublicServiceKind.HEALTH,
+        "警察" to com.tomiya.citybuilder.process.PublicServiceKind.POLICE,
+        "消防" to com.tomiya.citybuilder.process.PublicServiceKind.FIRE,
+        "ごみ" to com.tomiya.citybuilder.process.PublicServiceKind.WASTE,
     )
 }

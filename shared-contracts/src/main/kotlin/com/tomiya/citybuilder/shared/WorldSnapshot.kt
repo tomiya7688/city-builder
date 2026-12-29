@@ -74,6 +74,8 @@ final data class WorldSnapshot(
     val seeking: List<SeekingRecord> = emptyList(),
     val utilityNodes: List<UtilityNodeRecord> = emptyList(),
     val utilityEdges: List<UtilityEdgeRecord> = emptyList(),
+    val serviceFacilities: List<ServiceFacilityRecord> = emptyList(),
+    val serviceDemands: List<ServiceDemandRecord> = emptyList(),
 )
 
 /*
@@ -358,3 +360,17 @@ final data class UtilityNodeRecord(val kind: Int, val building: Long, val supply
 }
 */
 final data class UtilityEdgeRecord(val kind: Int, val a: Long, val b: Long)
+
+/*
+{
+  "責務": { "ServiceFacilityRecord": "公共サービス施設の処理能力を保存用に表す" }
+}
+*/
+final data class ServiceFacilityRecord(val kind: Int, val building: Long, val capacity: Long)
+
+/*
+{
+  "責務": { "ServiceDemandRecord": "公共サービス種別ごとの総需要を保存用に表す" }
+}
+*/
+final data class ServiceDemandRecord(val kind: Int, val demand: Long)

@@ -66,6 +66,26 @@ final class OperationRunner(
         }
         is SaveOperation -> runSaveLoad("保存しました（${operation.name}）", "保存機能は未接続です", operation.name, onSave)
         is LoadOperation -> runSaveLoad("読み込みました（${operation.name}）", "読込機能は未接続です", operation.name, onLoad)
+        is UtilitySupplyOperation -> {
+            world.utilities.network(operation.kind).setSupply(operation.building, operation.amount)
+            "インフラ供給を設定しました（建物 ${operation.building.raw}: ${operation.amount}）"
+        }
+        is UtilityDemandOperation -> {
+            world.utilities.network(operation.kind).setDemand(operation.building, operation.amount)
+            "インフラ需要を設定しました（建物 ${operation.building.raw}: ${operation.amount}）"
+        }
+        is UtilityConnectOperation -> runCatching {
+            world.utilities.network(operation.kind).connect(operation.a, operation.b)
+            "インフラを接続しました（${operation.a.raw} - ${operation.b.raw}）"
+        }.getOrElse { "できません: ${it.message}" }
+        is ServiceCapacityOperation -> {
+            world.services.setFacilityCapacity(operation.kind, operation.building, operation.capacity)
+            "公共サービス能力を設定しました（建物 ${operation.building.raw}: ${operation.capacity}）"
+        }
+        is ServiceDemandOperation -> {
+            world.services.setDemand(operation.kind, operation.amount)
+            "公共サービス需要を設定しました（${operation.amount}）"
+        }
     }
 
     /*

@@ -5,6 +5,8 @@ import com.tomiya.citybuilder.shared.EducationRecord
 import com.tomiya.citybuilder.shared.GrowthRecord
 import com.tomiya.citybuilder.shared.KnownWorkerRecord
 import com.tomiya.citybuilder.shared.SeekingRecord
+import com.tomiya.citybuilder.shared.ServiceDemandRecord
+import com.tomiya.citybuilder.shared.ServiceFacilityRecord
 import com.tomiya.citybuilder.shared.UtilityEdgeRecord
 import com.tomiya.citybuilder.shared.UtilityNodeRecord
 import com.tomiya.citybuilder.shared.EnrolledRecord
@@ -65,6 +67,7 @@ final class WorldSnapshotter {
         growth: BuildingGrowth? = null,
         reassignment: WorkplaceReassignment? = null,
         utilities: CityUtilities? = null,
+        services: CityServices? = null,
     ): WorldSnapshot {
         val trafficState = traffic?.state()
         val reassignState = reassignment?.exportState()
@@ -149,6 +152,8 @@ final class WorldSnapshotter {
             trafficEntered = (trafficState?.entered ?: emptyMap()).entries.sortedBy { it.key.raw }.map { EnteredRecord(it.key.raw, it.value?.raw ?: -1L) },
             utilityNodes = utilityNodeRecords(utilities),
             utilityEdges = utilityEdgeRecords(utilities),
+            serviceFacilities = services?.exportFacilities()?.map { ServiceFacilityRecord(it.first.ordinal, it.second.raw, it.third) } ?: emptyList(),
+            serviceDemands = services?.exportDemands()?.entries?.sortedBy { it.key.ordinal }?.map { ServiceDemandRecord(it.key.ordinal, it.value) } ?: emptyList(),
         )
     }
 
@@ -422,6 +427,30 @@ final class WorldSnapshotter {
     */
     private fun utilityKindOf(raw: Int): UtilityKind =
         UtilityKind.entries.getOrNull(raw) ?: throw IllegalArgumentException("未知のインフラ種類です: $raw")
+
+    /*
+    {
+      "責務": { "restoreServices": "保存された公共サービスの施設能力と需要を検証して復元する" }
+    }
+    */
+    fun restoreServices(snapshot: WorldSnapshot): CityServices {
+        val services = CityServices()
+        val seenFacilities = HashSet<Pair<Int, Long>>()
+        for (record in snapshot.serviceFacilities) {
+            val kind = PublicServiceKind.entries.getOrNull(record.kind)
+                ?: throw IllegalArgumentException("未知の公共サービス種類です: ${record.kind}")
+            require(seenFacilities.add(record.kind to record.building)) { "公共サービス施設が重複しています: kind=${record.kind}, building=${record.building}" }
+            services.setFacilityCapacity(kind, BuildingId(record.building), record.capacity)
+        }
+        val seenDemands = HashSet<Int>()
+        for (record in snapshot.serviceDemands) {
+            val kind = PublicServiceKind.entries.getOrNull(record.kind)
+                ?: throw IllegalArgumentException("未知の公共サービス種類です: ${record.kind}")
+            require(seenDemands.add(record.kind)) { "公共サービス需要が重複しています: kind=${record.kind}" }
+            services.setDemand(kind, record.demand)
+        }
+        return services
+    }
 
     /*
     {

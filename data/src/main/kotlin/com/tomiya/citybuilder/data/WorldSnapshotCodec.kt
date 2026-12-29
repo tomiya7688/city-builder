@@ -5,6 +5,8 @@ import com.tomiya.citybuilder.shared.EducationRecord
 import com.tomiya.citybuilder.shared.GrowthRecord
 import com.tomiya.citybuilder.shared.KnownWorkerRecord
 import com.tomiya.citybuilder.shared.SeekingRecord
+import com.tomiya.citybuilder.shared.ServiceDemandRecord
+import com.tomiya.citybuilder.shared.ServiceFacilityRecord
 import com.tomiya.citybuilder.shared.UtilityEdgeRecord
 import com.tomiya.citybuilder.shared.UtilityNodeRecord
 import com.tomiya.citybuilder.shared.ArrivalRecord
@@ -93,6 +95,8 @@ final class WorldSnapshotCodec {
         snapshot.seeking.forEach { out.append("SEEKING ${it.citizen}\n") }
         snapshot.utilityNodes.forEach { out.append("UTIL_NODE ${it.kind} ${it.building} ${it.supply} ${it.demand}\n") }
         snapshot.utilityEdges.forEach { out.append("UTIL_EDGE ${it.kind} ${it.a} ${it.b}\n") }
+        snapshot.serviceFacilities.forEach { out.append("SVC_FAC ${it.kind} ${it.building} ${it.capacity}\n") }
+        snapshot.serviceDemands.forEach { out.append("SVC_DEM ${it.kind} ${it.demand}\n") }
         out.append("ABANDON_AFTER ${snapshot.abandonAfterMs}\n")
         out.append("TREASURY ${snapshot.treasuryBalance}\n")
         out.append("END\n")
@@ -232,6 +236,8 @@ final class WorldSnapshotCodec {
         private val seeking = mutableListOf<SeekingRecord>()
         private val utilityNodes = mutableListOf<UtilityNodeRecord>()
         private val utilityEdges = mutableListOf<UtilityEdgeRecord>()
+        private val serviceFacilities = mutableListOf<ServiceFacilityRecord>()
+        private val serviceDemands = mutableListOf<ServiceDemandRecord>()
         private var abandonAfter: Long? = null
         private var treasury: Long? = null
 
@@ -285,6 +291,8 @@ final class WorldSnapshotCodec {
                 seeking = seeking,
                 utilityNodes = utilityNodes,
                 utilityEdges = utilityEdges,
+                serviceFacilities = serviceFacilities,
+                serviceDemands = serviceDemands,
                 abandonAfterMs = abandonAfter!!,
                 treasuryBalance = treasury!!,
             )
@@ -354,6 +362,8 @@ final class WorldSnapshotCodec {
                 "SEEKING" -> seeking.add(SeekingRecord(p[1].toLong()))
                 "UTIL_NODE" -> utilityNodes.add(UtilityNodeRecord(p[1].toInt(), p[2].toLong(), p[3].toLong(), p[4].toLong()))
                 "UTIL_EDGE" -> utilityEdges.add(UtilityEdgeRecord(p[1].toInt(), p[2].toLong(), p[3].toLong()))
+                "SVC_FAC" -> serviceFacilities.add(ServiceFacilityRecord(p[1].toInt(), p[2].toLong(), p[3].toLong()))
+                "SVC_DEM" -> serviceDemands.add(ServiceDemandRecord(p[1].toInt(), p[2].toLong()))
                 "WAIT" -> waiting.add(WaitRecord(p[1].toLong(), p[2].toLong(), p[3].toLong(), p[4].toLong(), p[5].toLong()))
                 else -> throw IllegalArgumentException("未知の行です: ${p[0]}")
             }
@@ -381,7 +391,7 @@ final class WorldSnapshotCodec {
         private val FIELDS = mapOf(
             "TICK" to 2, "NEXT" to 2, "INSTANT" to 2, "TERRAIN" to 3, "ENTITY" to 5, "WATER" to 3,
             "ROAD_H" to 3, "ROAD_V" to 3, "PLOT" to 6, "ZONE" to 3, "BUILDING" to 9, "ABANDON_AFTER" to 2, "TREASURY" to 2, "USED" to 2,
-            "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "WORKPLACE" to 3, "STOCK" to 4, "TRANSIT" to 3, "WAIT" to 6, "TPLACE" to 5, "TOCC" to 4, "TFLOW" to 3, "TENTER" to 3, "ENROLLED" to 4, "EDUCATED" to 3, "GROWTH" to 4, "KNOWN" to 3, "SEEKING" to 2, "UTIL_NODE" to 5, "UTIL_EDGE" to 4, "END" to 1,
+            "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "WORKPLACE" to 3, "STOCK" to 4, "TRANSIT" to 3, "WAIT" to 6, "TPLACE" to 5, "TOCC" to 4, "TFLOW" to 3, "TENTER" to 3, "ENROLLED" to 4, "EDUCATED" to 3, "GROWTH" to 4, "KNOWN" to 3, "SEEKING" to 2, "UTIL_NODE" to 5, "UTIL_EDGE" to 4, "SVC_FAC" to 4, "SVC_DEM" to 3, "END" to 1,
         )
 
         /*

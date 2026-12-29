@@ -120,6 +120,29 @@ final class CityServices {
 
     /*
     {
+      "責務": { "exportFacilities": "登録済み公共サービス施設の能力一覧を昇順で返す（保存用）" }
+    }
+    */
+    fun exportFacilities(): List<Triple<PublicServiceKind, BuildingId, Long>> {
+        val out = ArrayList<Triple<PublicServiceKind, BuildingId, Long>>()
+        for (kind in PublicServiceKind.entries) {
+            val entries = capacities.getValue(kind).entries.sortedBy { it.key.raw }
+            for ((id, cap) in entries) {
+                out.add(Triple(kind, id, cap))
+            }
+        }
+        return out
+    }
+
+    /*
+    {
+      "責務": { "exportDemands": "サービス種別ごとの総需要の写しを返す（保存用）" }
+    }
+    */
+    fun exportDemands(): Map<PublicServiceKind, Long> = demands.toMap()
+
+    /*
+    {
       "責務": { "classifyLevel": "総能力と総需要から充足レベルを判定する" },
       "引数": {
         "totalCapacity": "総処理能力",

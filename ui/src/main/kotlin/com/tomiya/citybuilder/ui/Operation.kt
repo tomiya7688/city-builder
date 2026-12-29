@@ -132,6 +132,60 @@ final data class LoadOperation(val name: String) : Operation
 
 /*
 {
+  "責務": { "UtilitySupplyOperation": "インフラ設備の供給量を設定する操作" }
+}
+*/
+final data class UtilitySupplyOperation(
+    val kind: com.tomiya.citybuilder.process.UtilityKind,
+    val building: BuildingId,
+    val amount: Long,
+) : Operation
+
+/*
+{
+  "責務": { "UtilityDemandOperation": "インフラ需要建物の需要量を設定する操作" }
+}
+*/
+final data class UtilityDemandOperation(
+    val kind: com.tomiya.citybuilder.process.UtilityKind,
+    val building: BuildingId,
+    val amount: Long,
+) : Operation
+
+/*
+{
+  "責務": { "UtilityConnectOperation": "2 つの建物をインフラ網で接続する操作" }
+}
+*/
+final data class UtilityConnectOperation(
+    val kind: com.tomiya.citybuilder.process.UtilityKind,
+    val a: BuildingId,
+    val b: BuildingId,
+) : Operation
+
+/*
+{
+  "責務": { "ServiceCapacityOperation": "公共サービス施設の処理能力を設定する操作" }
+}
+*/
+final data class ServiceCapacityOperation(
+    val kind: com.tomiya.citybuilder.process.PublicServiceKind,
+    val building: BuildingId,
+    val capacity: Long,
+) : Operation
+
+/*
+{
+  "責務": { "ServiceDemandOperation": "公共サービスの総需要を設定する操作" }
+}
+*/
+final data class ServiceDemandOperation(
+    val kind: com.tomiya.citybuilder.process.PublicServiceKind,
+    val amount: Long,
+) : Operation
+
+/*
+{
   "責務": { "ViewOperation": "視点（カメラ）への命令を運ぶ操作。盤面の状態は変えず、カメラへの指示として返す" },
   "フィールド": { "command": "視点の命令（回転・傾き・ズーム・戻す）" },
   "処理": ["OperationRunner は盤面へ触れず、表示の文字だけを返す", "カメラへの反映は、この操作を受けた画面の側が行う"],

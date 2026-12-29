@@ -290,6 +290,7 @@ private fun saveWorld(
         inventory = world.inventory,
         education = world.education,
         utilities = world.utilities,
+        services = world.services,
     )
     store.save(slot, snapshot, "default")
     CommandResult.success()
