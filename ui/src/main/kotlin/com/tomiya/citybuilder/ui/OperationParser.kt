@@ -85,6 +85,8 @@ object OperationParser {
             "環境" -> exact(args, ClimateStatusOperation, "環境")
             "天候" -> climate(args)
             "災害" -> disaster(args)
+            "資源" -> resource(args)
+            "貿易" -> trade(args)
             "視点" -> view(line)
             "設定" -> if (args.isEmpty()) exact(args, SettingsViewOperation, "設定") else ParseRejected("設定の変更は次の起動から、設定ファイルで行います")
             else -> ParseRejected("不明な操作です: ${words[0]}。$HELP_HINT")
@@ -353,6 +355,61 @@ object OperationParser {
 
     /*
     {
+      "責務": { "resource": "資源の設定・採取を解析する" }
+    }
+    */
+    private fun resource(args: List<String>): ParseResult {
+        if (args.size != 4) return badUsage("資源 <設定|採取> <区画> <鉱石|石油|森林|農地> <量>", args)
+        val plot = positive(args[1]) ?: return ParseRejected("区画番号は 1 以上の整数です: ${args[1]}")
+        val kind = RESOURCES[args[2]] ?: return ParseRejected("不明な資源です: ${args[2]}")
+        val amount = nonNegativeLong(args[3]) ?: return ParseRejected("資源量は 0 以上の整数です: ${args[3]}")
+        return when (args[0]) {
+            "設定" -> ParsedOperation(ResourceSetOperation(PlotId(plot.toLong()), kind, amount))
+            "採取" -> ParsedOperation(ResourceExtractOperation(PlotId(plot.toLong()), kind, amount))
+            else -> ParseRejected("資源の操作は 設定 / 採取 です: ${args[0]}")
+        }
+    }
+
+    /*
+    {
+      "責務": { "trade": "貿易（輸入・輸出・来訪）を解析する" }
+    }
+    */
+    private fun trade(args: List<String>): ParseResult {
+        if (args.isEmpty()) return badUsage("貿易 <輸入|輸出|来訪> ...", args)
+        return when (args[0]) {
+            "輸入" -> tradeGood(args, isExport = false)
+            "輸出" -> tradeGood(args, isExport = true)
+            "来訪" -> tradeVisitors(args)
+            else -> ParseRejected("貿易の操作は 輸入 / 輸出 / 来訪 です: ${args[0]}")
+        }
+    }
+
+    /*
+    {
+      "責務": { "tradeGood": "輸出入の商品と数量を解析する" }
+    }
+    */
+    private fun tradeGood(args: List<String>, isExport: Boolean): ParseResult {
+        if (args.size != 3) return badUsage("貿易 <輸入|輸出> <食料|日用品|建材|燃料|工業材料> <量>", args)
+        val good = GOODS[args[1]] ?: return ParseRejected("不明な商品です: ${args[1]}")
+        val amount = nonNegativeLong(args[2]) ?: return ParseRejected("数量は 0 以上の整数です: ${args[2]}")
+        return ParsedOperation(TradeOperation(isExport, good, amount))
+    }
+
+    /*
+    {
+      "責務": { "tradeVisitors": "来訪者数を解析する" }
+    }
+    */
+    private fun tradeVisitors(args: List<String>): ParseResult {
+        if (args.size != 2) return badUsage("貿易 来訪 <人数>", args)
+        val count = nonNegativeLong(args[1]) ?: return ParseRejected("人数は 0 以上の整数です: ${args[1]}")
+        return ParsedOperation(VisitorsOperation(count))
+    }
+
+    /*
+    {
       "責務": { "nonNegativeLong": "0 以上の整数の語を読む" }
     }
     */
@@ -468,5 +525,18 @@ object OperationParser {
         "洪水" to com.tomiya.citybuilder.process.DisasterKind.FLOOD,
         "地震" to com.tomiya.citybuilder.process.DisasterKind.EARTHQUAKE,
         "暴風" to com.tomiya.citybuilder.process.DisasterKind.STORM,
+    )
+    private val RESOURCES = mapOf(
+        "鉱石" to com.tomiya.citybuilder.process.ResourceKind.ORE,
+        "石油" to com.tomiya.citybuilder.process.ResourceKind.OIL,
+        "森林" to com.tomiya.citybuilder.process.ResourceKind.FOREST,
+        "農地" to com.tomiya.citybuilder.process.ResourceKind.FERTILE_LAND,
+    )
+    private val GOODS = mapOf(
+        "食料" to com.tomiya.citybuilder.process.GoodCategory.FOOD,
+        "日用品" to com.tomiya.citybuilder.process.GoodCategory.DAILY_GOODS,
+        "建材" to com.tomiya.citybuilder.process.GoodCategory.BUILDING_MATERIAL,
+        "燃料" to com.tomiya.citybuilder.process.GoodCategory.FUEL,
+        "工業材料" to com.tomiya.citybuilder.process.GoodCategory.INDUSTRIAL_MATERIAL,
     )
 }

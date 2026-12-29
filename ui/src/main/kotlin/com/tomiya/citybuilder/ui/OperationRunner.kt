@@ -108,6 +108,27 @@ final class OperationRunner(
                 "できません: 進行中の災害がありません（ID ${operation.id.raw}）"
             }
         }
+        is ResourceSetOperation -> {
+            world.resources.setReserve(operation.plot, operation.kind, operation.amount)
+            "資源残量を設定しました（区画 ${operation.plot.raw}: ${operation.amount}）"
+        }
+        is ResourceExtractOperation -> {
+            val taken = world.resources.extract(operation.plot, operation.kind, operation.amount)
+            "資源を採取しました（区画 ${operation.plot.raw}: ${taken}）"
+        }
+        is TradeOperation -> {
+            if (operation.isExport) {
+                world.externalPort.recordExport(operation.good, operation.amount)
+                "輸出を記録しました（${GOOD_LABELS.getValue(operation.good)} ${operation.amount}）"
+            } else {
+                world.externalPort.recordImport(operation.good, operation.amount)
+                "輸入を記録しました（${GOOD_LABELS.getValue(operation.good)} ${operation.amount}）"
+            }
+        }
+        is VisitorsOperation -> {
+            world.externalPort.recordVisitors(operation.count)
+            "来訪を記録しました（+${operation.count} 人）"
+        }
     }
 
     /*

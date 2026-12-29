@@ -223,6 +223,46 @@ final data class DisasterResolveOperation(
 
 /*
 {
+  "責務": { "ResourceSetOperation": "敷地の資源残量を設定する操作" }
+}
+*/
+final data class ResourceSetOperation(
+    val plot: PlotId,
+    val kind: com.tomiya.citybuilder.process.ResourceKind,
+    val amount: Long,
+) : Operation
+
+/*
+{
+  "責務": { "ResourceExtractOperation": "敷地から資源を採取する操作" }
+}
+*/
+final data class ResourceExtractOperation(
+    val plot: PlotId,
+    val kind: com.tomiya.citybuilder.process.ResourceKind,
+    val amount: Long,
+) : Operation
+
+/*
+{
+  "責務": { "TradeOperation": "域外との輸出入を記録する操作" }
+}
+*/
+final data class TradeOperation(
+    val isExport: Boolean,
+    val good: com.tomiya.citybuilder.process.GoodCategory,
+    val amount: Long,
+) : Operation
+
+/*
+{
+  "責務": { "VisitorsOperation": "域外からの来訪者数を記録する操作" }
+}
+*/
+final data class VisitorsOperation(val count: Long) : Operation
+
+/*
+{
   "責務": { "ViewOperation": "視点（カメラ）への命令を運ぶ操作。盤面の状態は変えず、カメラへの指示として返す" },
   "フィールド": { "command": "視点の命令（回転・傾き・ズーム・戻す）" },
   "処理": ["OperationRunner は盤面へ触れず、表示の文字だけを返す", "カメラへの反映は、この操作を受けた画面の側が行う"],
