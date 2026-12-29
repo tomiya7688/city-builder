@@ -79,7 +79,7 @@ fun main(args: Array<String>) {
         // UIA の座標（窓の中の座標）と撮った画面の座標を一致させるため、状態ファイルを使う時は窓を左上に置く
         if (System.getenv("CITY_BUILDER_UIA_STATE")?.isNotBlank() == true) setWindowPosition(0, 0)
     }
-    // 3D の盤面は、環境変数 CITY_BUILDER_THREE_D が "1" の時だけ使う（既定は 2D）
+    // 3D の盤面を既定で使う（環境変数 CITY_BUILDER_THREE_D が "0" の時だけ 2D に切り替える）
     val threeD = threeDRequested()
     try {
         // UIA が読む状態ファイル（環境変数で場所を指定した時だけ書く）
@@ -97,12 +97,12 @@ fun main(args: Array<String>) {
 /*
 {
   "責務": { "threeDRequested": "環境変数 CITY_BUILDER_THREE_D から、3D の盤面で起動するかを決める" },
-  "処理": ["値が \"1\" の時だけ true を返す", "未設定・空・その他の値は false（2D）とする"],
+  "処理": ["値が \"0\" の時だけ false（2D）を返す", "未設定・空・その他の値は true（3D）とする"],
   "戻り値": "3D で起動するなら true、2D なら false",
   "副作用": { "環境変数": "読むだけ" }
 }
 */
-private fun threeDRequested(): Boolean = System.getenv("CITY_BUILDER_THREE_D") == "1"
+private fun threeDRequested(): Boolean = System.getenv("CITY_BUILDER_THREE_D") != "0"
 
 /*
 {

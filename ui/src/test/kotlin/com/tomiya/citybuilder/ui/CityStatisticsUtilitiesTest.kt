@@ -53,7 +53,7 @@ final class CityStatisticsUtilitiesTest {
             demand = demand,
             treasury = world.parts.treasury,
         ).render()
-        assertFalse(withoutUtilities.contains("電力:"))
+        assertFalse(withoutUtilities.contains("インフラ:"))
 
         val utilities = CityUtilities()
         utilities.network(UtilityKind.POWER).setSupply(BuildingId(1L), 20L)
@@ -67,9 +67,9 @@ final class CityStatisticsUtilitiesTest {
             demand = demand,
             treasury = world.parts.treasury,
             utilities = utilities,
+            services = world.services,
         ).render()
-        assertTrue(withUtilities.contains("電力: 供給 20 / 需要 10（不足 0・停止 0 棟）"))
-        assertTrue(withUtilities.contains("上水: 供給 0 / 需要 5（不足 5・停止 1 棟）"))
-        assertTrue(withUtilities.contains("下水: 供給 0 / 需要 0（不足 0・停止 0 棟）"))
+        assertTrue(withUtilities.contains("インフラ: 電20/10 水0/5 下0/0"))
+        assertTrue(withUtilities.contains("公共: 医0/0 警0/0 消0/0 ご0/0"))
     }
 }

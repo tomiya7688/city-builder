@@ -191,49 +191,53 @@ final class CityStatisticsView(
       "戻り値": { "List<String>": "系統ごとの一行表示" }
     }
     */
-    private fun formatUtilities(utilities: CityUtilities): List<String> =
-        UtilityKind.entries.map { kind ->
-            val summary = utilities.summary(kind)
-            "${utilityLabel(kind)}: 供給 ${summary.totalSupply} / 需要 ${summary.totalDemand}（不足 ${summary.totalDeficit}・停止 ${summary.unavailableNodes} 棟）"
+    private fun formatUtilities(utilities: CityUtilities): List<String> {
+        val parts = UtilityKind.entries.map { kind ->
+            val s = utilities.summary(kind)
+            "${utilityShortLabel(kind)}${s.totalSupply}/${s.totalDemand}"
         }
+        return listOf("インフラ: " + parts.joinToString(" "))
+    }
 
     /*
     {
-      "責務": { "utilityLabel": "インフラ種類の日本語表示名を返す" },
+      "責務": { "utilityShortLabel": "インフラ種類の短い日本語表示名を返す" },
       "引数": { "kind": "インフラ種類" },
-      "戻り値": { "String": "表示名" }
+      "戻り値": { "String": "短い表示名" }
     }
     */
-    private fun utilityLabel(kind: UtilityKind): String = when (kind) {
-        UtilityKind.POWER -> "電力"
-        UtilityKind.WATER -> "上水"
-        UtilityKind.SEWAGE -> "下水"
+    private fun utilityShortLabel(kind: UtilityKind): String = when (kind) {
+        UtilityKind.POWER -> "電"
+        UtilityKind.WATER -> "水"
+        UtilityKind.SEWAGE -> "下"
     }
 
     /*
     {
-      "責務": { "formatServices": "医療・警察・消防・ごみ収集の充足状態を表示行にする（整形のみ）" },
+      "責務": { "formatServices": "医療・警察・消防・ごみ収集の充足状態を 1 行の表示にまとめる（整形のみ）" },
       "引数": { "services": "公共サービス（参照のみ）" },
-      "戻り値": { "List<String>": "サービスごとの一行表示" }
+      "戻り値": { "List<String>": "公共サービスの 1 行表示" }
     }
     */
-    private fun formatServices(services: CityServices): List<String> =
-        services.allStatuses().map { s ->
-            "${serviceLabel(s.kind)}: 能力 ${s.totalCapacity} / 需要 ${s.totalDemand}（不足 ${s.deficit}）"
+    private fun formatServices(services: CityServices): List<String> {
+        val parts = services.allStatuses().map { s ->
+            "${serviceShortLabel(s.kind)}${s.totalCapacity}/${s.totalDemand}"
         }
+        return listOf("公共: " + parts.joinToString(" "))
+    }
 
     /*
     {
-      "責務": { "serviceLabel": "公共サービス種類の日本語表示名を返す" },
+      "責務": { "serviceShortLabel": "公共サービス種類の短い日本語表示名を返す" },
       "引数": { "kind": "サービス種類" },
-      "戻り値": { "String": "表示名" }
+      "戻り値": { "String": "短い表示名" }
     }
     */
-    private fun serviceLabel(kind: PublicServiceKind): String = when (kind) {
-        PublicServiceKind.HEALTH -> "医療"
-        PublicServiceKind.POLICE -> "警察"
-        PublicServiceKind.FIRE -> "消防"
-        PublicServiceKind.WASTE -> "ごみ"
+    private fun serviceShortLabel(kind: PublicServiceKind): String = when (kind) {
+        PublicServiceKind.HEALTH -> "医"
+        PublicServiceKind.POLICE -> "警"
+        PublicServiceKind.FIRE -> "消"
+        PublicServiceKind.WASTE -> "ご"
     }
 
     /*
