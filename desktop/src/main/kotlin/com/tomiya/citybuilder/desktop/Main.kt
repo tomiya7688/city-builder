@@ -317,6 +317,7 @@ private fun verifySavedWorld(
     val snapshot = store.load(slot)
     snapshotter.restore(snapshot, TrafficGraph.create(emptyList(), emptyList(), emptySet()))
     snapshotter.restoreUtilities(snapshot)
+    snapshotter.restoreServices(snapshot)
     CommandResult.success()
 } catch (error: Exception) {
     CommandResult.rejected(error.message ?: "読込に失敗しました")

@@ -105,6 +105,7 @@ final class CityWorld(
             housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
             expansionPerPeriod: Int = CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD,
             utilities: CityUtilities = CityUtilities(),
+            services: CityServices = CityServices(),
         ): CityWorld {
             val parts = WorldParts.empty(clock, GroupRegistry(), EventQueue(), terrain, treasury = Treasury(startingFunds))
             return assemble(
@@ -165,6 +166,7 @@ final class CityWorld(
             housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
             expansionPerPeriod: Int = CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD,
             utilities: CityUtilities = CityUtilities(),
+            services: CityServices = CityServices(),
         ): CityWorld {
             val snapshotter = WorldSnapshotter()
             val parts = snapshotter.restore(snapshot, graph)
@@ -172,11 +174,12 @@ final class CityWorld(
             val inventory = snapshotter.restoreInventory(snapshot)
             val employment = snapshotter.restoreEmployment(snapshot, parts, population.jobsPerBuilding)
             val utilities = snapshotter.restoreUtilities(snapshot)
+            val services = snapshotter.restoreServices(snapshot)
             return assemble(
                 parts, education, inventory, employment,
                 recipes, productionSlotUnits, purchaseQuantities, storeSlotUnits,
                 economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding, upkeepPerBuilding,
-                buildCost, notificationCapacity, population, housingCapacity, expansionPerPeriod, utilities,
+                buildCost, notificationCapacity, population, housingCapacity, expansionPerPeriod, utilities, services,
             )
         }
 
@@ -230,6 +233,7 @@ final class CityWorld(
             housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
             expansionPerPeriod: Int = CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD,
             utilities: CityUtilities = CityUtilities(),
+            services: CityServices = CityServices(),
         ): CityWorld {
             val manufacturing = Manufacturing(parts.lifecycle, inventory, recipes, productionSlotUnits)
             val purchases = PurchasePlan(parts.lifecycle, inventory, storeSlotUnits, purchaseQuantities)
@@ -245,7 +249,7 @@ final class CityWorld(
                 ResidentArrivals(PopulationGrowth(parts.lifecycle, employment, parts.households), parts.lifecycle, population.jobsPerBuilding, population.arrivalsPerPeriod),
             )
             val commands = CityCommands(parts, parts.treasury, buildCost, education, expansionPerPeriod, fiscalPeriodMs)
-            return CityWorld(parts, education, inventory, runner, commands, employment, housingCapacity, utilities)
+            return CityWorld(parts, education, inventory, runner, commands, employment, housingCapacity, utilities, services)
         }
     }
 }
