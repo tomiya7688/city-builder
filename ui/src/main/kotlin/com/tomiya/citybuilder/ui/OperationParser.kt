@@ -311,7 +311,7 @@ object OperationParser {
     private const val MAX_PLOT_SIDE = 64L
 
     private val SEPARATOR = Regex("[\\s　]+")
-    private const val HELP_HINT = "操作: 道路 区画 用途 建設 撤去 経済 時刻 状態 ヘルプ（ヘルプ で書き方）"
+    private const val HELP_HINT = "操作: 道路 区画 用途 建設 撤去 経済 時刻 状態 保存 読込 ヘルプ（ヘルプ で書き方）"
     private val USES = mapOf(
         "住宅" to ZoneUse.RESIDENTIAL,
         "商業" to ZoneUse.COMMERCIAL,
