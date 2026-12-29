@@ -82,6 +82,9 @@ object OperationParser {
             "読込" -> saveLoad(args, "読込 <名前>") { LoadOperation(it) }
             "インフラ" -> utility(args)
             "公共" -> service(args)
+            "環境" -> exact(args, ClimateStatusOperation, "環境")
+            "天候" -> climate(args)
+            "災害" -> disaster(args)
             "視点" -> view(line)
             "設定" -> if (args.isEmpty()) exact(args, SettingsViewOperation, "設定") else ParseRejected("設定の変更は次の起動から、設定ファイルで行います")
             else -> ParseRejected("不明な操作です: ${words[0]}。$HELP_HINT")
@@ -299,6 +302,57 @@ object OperationParser {
 
     /*
     {
+      "責務": { "climate": "天候変更（季節と天候）を解析する" }
+    }
+    */
+    private fun climate(args: List<String>): ParseResult {
+        if (args.size != 2) return badUsage("天候 <春|夏|秋|冬> <晴|雨|雪|嵐>", args)
+        val season = SEASONS[args[0]] ?: return ParseRejected("不明な季節です: ${args[0]}")
+        val weather = WEATHERS[args[1]] ?: return ParseRejected("不明な天候です: ${args[1]}")
+        return ParsedOperation(SetClimateOperation(season, weather))
+    }
+
+    /*
+    {
+      "責務": { "disaster": "災害の発生・復旧を解析する" }
+    }
+    */
+    private fun disaster(args: List<String>): ParseResult {
+        if (args.isEmpty()) return badUsage("災害 <発生|復旧> ...", args)
+        return when (args[0]) {
+            "発生" -> disasterTrigger(args)
+            "復旧" -> disasterResolve(args)
+            else -> ParseRejected("災害の操作は 発生 / 復旧 です: ${args[0]}")
+        }
+    }
+
+    /*
+    {
+      "責務": { "disasterTrigger": "災害発生の引数を解析する" }
+    }
+    */
+    private fun disasterTrigger(args: List<String>): ParseResult {
+        if (args.size != 4) return badUsage("災害 発生 <洪水|地震|暴風> <ID> <深刻度>", args)
+        val kind = DISASTERS[args[1]] ?: return ParseRejected("不明な災害です: ${args[1]}")
+        val id = positive(args[2]) ?: return ParseRejected("災害IDは 1 以上の整数です: ${args[2]}")
+        val severity = positive(args[3])?.takeIf { it in 1..100 }
+            ?: return ParseRejected("深刻度は 1〜100 の整数です: ${args[3]}")
+        return ParsedOperation(DisasterTriggerOperation(com.tomiya.citybuilder.process.DisasterId(id.toLong()), kind, severity))
+    }
+
+    /*
+    {
+      "責務": { "disasterResolve": "災害復旧の引数を解析する" }
+    }
+    */
+    private fun disasterResolve(args: List<String>): ParseResult {
+        if (args.size != 2) return badUsage("災害 復旧 <ID>", args)
+        val id = positive(args[1]) ?: return ParseRejected("災害IDは 1 以上の整数です: ${args[1]}")
+        return ParsedOperation(DisasterResolveOperation(com.tomiya.citybuilder.process.DisasterId(id.toLong())))
+    }
+
+    /*
+    {
       "責務": { "nonNegativeLong": "0 以上の整数の語を読む" }
     }
     */
@@ -397,5 +451,22 @@ object OperationParser {
         "警察" to com.tomiya.citybuilder.process.PublicServiceKind.POLICE,
         "消防" to com.tomiya.citybuilder.process.PublicServiceKind.FIRE,
         "ごみ" to com.tomiya.citybuilder.process.PublicServiceKind.WASTE,
+    )
+    private val SEASONS = mapOf(
+        "春" to com.tomiya.citybuilder.process.Season.SPRING,
+        "夏" to com.tomiya.citybuilder.process.Season.SUMMER,
+        "秋" to com.tomiya.citybuilder.process.Season.AUTUMN,
+        "冬" to com.tomiya.citybuilder.process.Season.WINTER,
+    )
+    private val WEATHERS = mapOf(
+        "晴" to com.tomiya.citybuilder.process.WeatherKind.CLEAR,
+        "雨" to com.tomiya.citybuilder.process.WeatherKind.RAIN,
+        "雪" to com.tomiya.citybuilder.process.WeatherKind.SNOW,
+        "嵐" to com.tomiya.citybuilder.process.WeatherKind.STORM,
+    )
+    private val DISASTERS = mapOf(
+        "洪水" to com.tomiya.citybuilder.process.DisasterKind.FLOOD,
+        "地震" to com.tomiya.citybuilder.process.DisasterKind.EARTHQUAKE,
+        "暴風" to com.tomiya.citybuilder.process.DisasterKind.STORM,
     )
 }

@@ -86,6 +86,28 @@ final class OperationRunner(
             world.services.setDemand(operation.kind, operation.amount)
             "公共サービス需要を設定しました（${operation.amount}）"
         }
+        ClimateStatusOperation -> {
+            val c = world.climate.snapshot()
+            val active = world.disasters.activeIncidents().size
+            val visitors = world.externalPort.totalVisitors()
+            "環境: ${c.season}/${c.weather} 電力補正 ${c.powerDemandPercent}% 移動補正 ${c.travelTimePercent}% / 災害 ${active} 件 / 来訪 ${visitors} 人"
+        }
+        is SetClimateOperation -> {
+            world.climate.update(operation.season, operation.weather)
+            val c = world.climate.snapshot()
+            "天候を更新しました（${c.season}/${c.weather}）"
+        }
+        is DisasterTriggerOperation -> runCatching {
+            world.disasters.trigger(operation.id, operation.kind, operation.severity, emptySet())
+            "災害を記録しました（ID ${operation.id.raw}）"
+        }.getOrElse { "できません: ${it.message}" }
+        is DisasterResolveOperation -> {
+            if (world.disasters.resolve(operation.id)) {
+                "災害を復旧しました（ID ${operation.id.raw}）"
+            } else {
+                "できません: 進行中の災害がありません（ID ${operation.id.raw}）"
+            }
+        }
     }
 
     /*

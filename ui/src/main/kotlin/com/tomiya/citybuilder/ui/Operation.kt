@@ -186,6 +186,43 @@ final data class ServiceDemandOperation(
 
 /*
 {
+  "責務": { "ClimateStatusOperation": "季節・天候・災害・域外来訪者の概要を表示する操作" }
+}
+*/
+data object ClimateStatusOperation : Operation
+
+/*
+{
+  "責務": { "SetClimateOperation": "季節と天候を更新する操作" }
+}
+*/
+final data class SetClimateOperation(
+    val season: com.tomiya.citybuilder.process.Season,
+    val weather: com.tomiya.citybuilder.process.WeatherKind,
+) : Operation
+
+/*
+{
+  "責務": { "DisasterTriggerOperation": "災害を発生させる操作" }
+}
+*/
+final data class DisasterTriggerOperation(
+    val id: com.tomiya.citybuilder.process.DisasterId,
+    val kind: com.tomiya.citybuilder.process.DisasterKind,
+    val severity: Int,
+) : Operation
+
+/*
+{
+  "責務": { "DisasterResolveOperation": "進行中の災害を復旧する操作" }
+}
+*/
+final data class DisasterResolveOperation(
+    val id: com.tomiya.citybuilder.process.DisasterId,
+) : Operation
+
+/*
+{
   "責務": { "ViewOperation": "視点（カメラ）への命令を運ぶ操作。盤面の状態は変えず、カメラへの指示として返す" },
   "フィールド": { "command": "視点の命令（回転・傾き・ズーム・戻す）" },
   "処理": ["OperationRunner は盤面へ触れず、表示の文字だけを返す", "カメラへの反映は、この操作を受けた画面の側が行う"],
