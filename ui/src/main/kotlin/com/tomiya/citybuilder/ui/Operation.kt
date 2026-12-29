@@ -116,6 +116,22 @@ data object HelpOperation : Operation
 
 /*
 {
+  "責務": { "SaveOperation": "都市の状態を保存先名で保存する操作（Data 層への接続は呼び出し側が渡す）" },
+  "フィールド": { "name": "保存先の名前" }
+}
+*/
+final data class SaveOperation(val name: String) : Operation
+
+/*
+{
+  "責務": { "LoadOperation": "保存先名から都市の状態を読み込む操作（Data 層への接続は呼び出し側が渡す）" },
+  "フィールド": { "name": "読み込む保存先の名前" }
+}
+*/
+final data class LoadOperation(val name: String) : Operation
+
+/*
+{
   "責務": { "ViewOperation": "視点（カメラ）への命令を運ぶ操作。盤面の状態は変えず、カメラへの指示として返す" },
   "フィールド": { "command": "視点の命令（回転・傾き・ズーム・戻す）" },
   "処理": ["OperationRunner は盤面へ触れず、表示の文字だけを返す", "カメラへの反映は、この操作を受けた画面の側が行う"],

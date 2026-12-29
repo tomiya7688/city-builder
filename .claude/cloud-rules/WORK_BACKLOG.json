@@ -74,8 +74,44 @@
       "題名": "画面操作からのセーブ・ロード実行（#59）",
       "est_lines": 600,
       "deps": [],
+      "done": true,
+      "根拠": "docs/IMPLEMENTATION_ROADMAP.md Phase 1（#59）"
+    },
+    {
+      "id": "desktop-save-load-wiring",
+      "題名": "desktop 起動口で SaveOperation / LoadOperation を data 層の保存・読込へ接続（#59）",
+      "est_lines": 500,
+      "deps": [
+        "save-load-ui-command"
+      ],
       "done": false,
       "根拠": "docs/IMPLEMENTATION_ROADMAP.md Phase 1（#59）"
+    },
+    {
+      "id": "utility-power-water-coupling",
+      "題名": "停電によるポンプ停止などのインフラ因果ループと稼働率反映（#33, #34, #35）",
+      "est_lines": 800,
+      "deps": [
+        "utility-world-wiring"
+      ],
+      "done": false,
+      "根拠": "docs/CITY_SERVICES_ENVIRONMENT.md §2〜§3"
+    },
+    {
+      "id": "phase2-public-services",
+      "題名": "医療・警察・消防・ごみ収集の基礎モデル（#36, #38, #40, #41）",
+      "est_lines": 1800,
+      "deps": [],
+      "done": false,
+      "根拠": "docs/IMPLEMENTATION_ROADMAP.md Phase 2・docs/CITY_SERVICES_ENVIRONMENT.md §4, §6, §8"
+    },
+    {
+      "id": "phase2-transit-lines",
+      "題名": "バス路線・停留所・乗換の基礎モデル（#28, #29）",
+      "est_lines": 1500,
+      "deps": [],
+      "done": false,
+      "根拠": "docs/IMPLEMENTATION_ROADMAP.md Phase 2・docs/TRANSPORT_GAMEPLAY.md"
     }
   ]
 }

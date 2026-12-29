@@ -29,6 +29,9 @@ final class OperationRunner(
     private val simulation: SimulationSettings = SimulationSettings(),
     // 視点の命令を渡す先（省略時は溜めない。描画の側が取り出して 3D のカメラへ反映する）
     private val viewQueue: ViewCommandQueue? = null,
+    // 保存・読込のコールバック（UPD を守るため UI は Data を直接 import しない）
+    private val onSave: ((String) -> CommandResult)? = null,
+    private val onLoad: ((String) -> CommandResult)? = null,
 ) {
     /*
     {
@@ -61,6 +64,30 @@ final class OperationRunner(
             viewQueue?.offer(operation.command)
             viewMessage(operation.command)
         }
+        is SaveOperation -> runSaveLoad("保存しました（${operation.name}）", "保存機能は未接続です", operation.name, onSave)
+        is LoadOperation -> runSaveLoad("読み込みました（${operation.name}）", "読込機能は未接続です", operation.name, onLoad)
+    }
+
+    /*
+    {
+      "責務": { "runSaveLoad": "保存・読込のコールバックを呼び、結果を文字にする" },
+      "引数": {
+        "success": "成功時の文言",
+        "disconnected": "コールバック未接続時の文言",
+        "name": "保存先の名前",
+        "action": "実行するコールバック（無ければ null）"
+      },
+      "戻り値": { "String": "結果の文言" }
+    }
+    */
+    private fun runSaveLoad(
+        success: String,
+        disconnected: String,
+        name: String,
+        action: ((String) -> CommandResult)?,
+    ): String {
+        val handler = action ?: return disconnected
+        return report(success, handler(name))
     }
 
     /*
@@ -156,7 +183,7 @@ final class OperationRunner(
         // 操作の書き方（ヘルプ）
         const val HELP = "道路 <x1> <y1> <x2> <y2> / 区画 <番号> <x1> <y1> <x2> <y2> / 用途 <区画> <住宅|商業|工業|オフィス|学校> / " +
             "建設 <建物> <区画> <用途> <期間ms> <容量> / 撤去 <建物> / 経済 / 時刻 <ミリ秒> または 時刻 <歩数>歩 / 状態 / " +
-            "視点 回転 <度> / 視点 傾き <度> / 視点 ズーム <倍率> / 視点 戻す"
+            "視点 回転 <度> / 視点 傾き <度> / 視点 ズーム <倍率> / 視点 戻す / 保存 <名前> / 読込 <名前>"
 
         // 商品と用途の表示名
         val GOOD_LABELS = mapOf(

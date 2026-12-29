@@ -78,6 +78,8 @@ object OperationParser {
             "時刻" -> advance(args)
             "状態" -> exact(args, StatusOperation, "状態")
             "ヘルプ" -> exact(args, HelpOperation, "ヘルプ")
+            "保存" -> saveLoad(args, "保存 <名前>") { SaveOperation(it) }
+            "読込" -> saveLoad(args, "読込 <名前>") { LoadOperation(it) }
             "視点" -> view(line)
             "設定" -> if (args.isEmpty()) exact(args, SettingsViewOperation, "設定") else ParseRejected("設定の変更は次の起動から、設定ファイルで行います")
             else -> ParseRejected("不明な操作です: ${words[0]}。$HELP_HINT")
@@ -216,6 +218,22 @@ object OperationParser {
         if (args.size != 1) return badUsage("撤去 <建物番号>", args)
         val id = positive(args[0]) ?: return ParseRejected("建物番号は 1 以上の整数です: ${args[0]}")
         return ParsedOperation(DemolishOperation(BuildingId(id.toLong())))
+    }
+
+    /*
+    {
+      "責務": { "saveLoad": "保存または読込の引数（保存先の名前 1 語）を読む" },
+      "引数": {
+        "args": "操作名の後の語",
+        "usage": "使い方文字列",
+        "build": "名前から操作を作る関数"
+      },
+      "戻り値": { "ParseResult": "保存または読込の操作、または理由" }
+    }
+    */
+    private fun saveLoad(args: List<String>, usage: String, build: (String) -> Operation): ParseResult {
+        if (args.size != 1) return badUsage(usage, args)
+        return ParsedOperation(build(args[0]))
     }
 
     /*
