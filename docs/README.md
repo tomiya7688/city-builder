@@ -71,6 +71,7 @@
 | 文書 | 何が分かるか |
 | --- | --- |
 | [実装ロードマップ](IMPLEMENTATION_ROADMAP.md) | Phase 0〜3、依存関係、各段階の状況 |
+| [ハーネス・ループ・グラフ整備](ENGINEERING.md) | 検証コマンド、完了条件、モジュール依存図 |
 | [検証計画](VALIDATION_PLAN.md) | Phase 0 の受入（C01〜C10）と実施状況 |
 | [計測結果](PERFORMANCE_PHASE0.md) | 逐次と共有の比較、分岐と失効の計測 |
 
