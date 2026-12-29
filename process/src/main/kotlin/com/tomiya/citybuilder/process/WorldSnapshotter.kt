@@ -5,6 +5,8 @@ import com.tomiya.citybuilder.shared.EducationRecord
 import com.tomiya.citybuilder.shared.GrowthRecord
 import com.tomiya.citybuilder.shared.KnownWorkerRecord
 import com.tomiya.citybuilder.shared.SeekingRecord
+import com.tomiya.citybuilder.shared.UtilityEdgeRecord
+import com.tomiya.citybuilder.shared.UtilityNodeRecord
 import com.tomiya.citybuilder.shared.EnrolledRecord
 import com.tomiya.citybuilder.shared.StockRecord
 import com.tomiya.citybuilder.shared.TransitRecord
@@ -62,6 +64,7 @@ final class WorldSnapshotter {
         education: EducationLedger? = null,
         growth: BuildingGrowth? = null,
         reassignment: WorkplaceReassignment? = null,
+        utilities: CityUtilities? = null,
     ): WorldSnapshot {
         val trafficState = traffic?.state()
         val reassignState = reassignment?.exportState()
@@ -144,6 +147,8 @@ final class WorldSnapshotter {
                 .map { (key, count) -> OccupancyRecord(key.first.raw, key.second?.raw ?: -1L, count) },
             trafficFlows = (trafficState?.flows ?: emptyMap()).entries.sortedBy { it.key.raw }.map { ZoneFlowRecord(it.key.raw, it.value.raw) },
             trafficEntered = (trafficState?.entered ?: emptyMap()).entries.sortedBy { it.key.raw }.map { EnteredRecord(it.key.raw, it.value?.raw ?: -1L) },
+            utilityNodes = utilityNodeRecords(utilities),
+            utilityEdges = utilityEdgeRecords(utilities),
         )
     }
 
@@ -344,6 +349,79 @@ final class WorldSnapshotter {
         snapshot.transit.forEach { ledger.restoreTransit(goodOf(it.good), it.amount) }
         return ledger
     }
+
+    /*
+    {
+      "責務": { "utilityNodeRecords": "全インフラ系統のノード状態を保存用の行に変換する" },
+      "引数": { "utilities": "都市インフラ（無ければ空）" },
+      "戻り値": { "List<UtilityNodeRecord>": "種類と建物ID昇順のノード行一覧" }
+    }
+    */
+    private fun utilityNodeRecords(utilities: CityUtilities?): List<UtilityNodeRecord> {
+        if (utilities == null) return emptyList()
+        val result = ArrayList<UtilityNodeRecord>()
+        for (kind in UtilityKind.entries) {
+            utilities.network(kind).exportNodes().forEach { node ->
+                result.add(UtilityNodeRecord(kind.ordinal, node.building.raw, node.supply, node.demand))
+            }
+        }
+        return result
+    }
+
+    /*
+    {
+      "責務": { "utilityEdgeRecords": "全インフラ系統の接続辺を保存用の行に変換する" },
+      "引数": { "utilities": "都市インフラ（無ければ空）" },
+      "戻り値": { "List<UtilityEdgeRecord>": "種類と建物ID昇順の辺行一覧" }
+    }
+    */
+    private fun utilityEdgeRecords(utilities: CityUtilities?): List<UtilityEdgeRecord> {
+        if (utilities == null) return emptyList()
+        val result = ArrayList<UtilityEdgeRecord>()
+        for (kind in UtilityKind.entries) {
+            utilities.network(kind).exportEdges().forEach { (a, b) ->
+                result.add(UtilityEdgeRecord(kind.ordinal, a.raw, b.raw))
+            }
+        }
+        return result
+    }
+
+    /*
+    {
+      "責務": { "restoreUtilities": "保存されたインフラ接続網のノードと辺を検証して復元する" },
+      "引数": { "snapshot": "保存された都市の状態" },
+      "戻り値": { "CityUtilities": "復元されたインフラ接続網" },
+      "エラー": { "IllegalArgumentException": "未知の種類、重複ノード、負の供給・需要、自己ループ" }
+    }
+    */
+    fun restoreUtilities(snapshot: WorldSnapshot): CityUtilities {
+        val utilities = CityUtilities()
+        val seenNodes = HashSet<Pair<Int, Long>>()
+        for (node in snapshot.utilityNodes) {
+            val kind = utilityKindOf(node.kind)
+            require(seenNodes.add(node.kind to node.building)) { "インフラノードが重複しています: kind=${node.kind}, building=${node.building}" }
+            val network = utilities.network(kind)
+            val id = BuildingId(node.building)
+            network.setSupply(id, node.supply)
+            network.setDemand(id, node.demand)
+        }
+        for (edge in snapshot.utilityEdges) {
+            val kind = utilityKindOf(edge.kind)
+            utilities.network(kind).connect(BuildingId(edge.a), BuildingId(edge.b))
+        }
+        return utilities
+    }
+
+    /*
+    {
+      "責務": { "utilityKindOf": "保存の序数から UtilityKind を復元する" },
+      "引数": { "raw": "インフラ種類の序数" },
+      "戻り値": { "UtilityKind": "対応するインフラ種類" },
+      "エラー": { "IllegalArgumentException": "未知の序数" }
+    }
+    */
+    private fun utilityKindOf(raw: Int): UtilityKind =
+        UtilityKind.entries.getOrNull(raw) ?: throw IllegalArgumentException("未知のインフラ種類です: $raw")
 
     /*
     {

@@ -72,6 +72,8 @@ final data class WorldSnapshot(
     val growth: List<GrowthRecord> = emptyList(),
     val reassignKnown: List<KnownWorkerRecord> = emptyList(),
     val seeking: List<SeekingRecord> = emptyList(),
+    val utilityNodes: List<UtilityNodeRecord> = emptyList(),
+    val utilityEdges: List<UtilityEdgeRecord> = emptyList(),
 )
 
 /*
@@ -331,3 +333,28 @@ final data class KnownWorkerRecord(val citizen: Long, val building: Long)
 }
 */
 final data class SeekingRecord(val citizen: Long)
+
+/*
+{
+  "責務": { "UtilityNodeRecord": "インフラ接続網のノード（供給量と需要量）を保存用に表す" },
+  "フィールド": {
+    "kind": "インフラ種類の序数（0: 電力、1: 上水、2: 下水）",
+    "building": "建物ID",
+    "supply": "供給量（0以上）",
+    "demand": "需要量（0以上）"
+  }
+}
+*/
+final data class UtilityNodeRecord(val kind: Int, val building: Long, val supply: Long, val demand: Long)
+
+/*
+{
+  "責務": { "UtilityEdgeRecord": "インフラ接続網の無向辺を保存用に表す" },
+  "フィールド": {
+    "kind": "インフラ種類の序数（0: 電力、1: 上水、2: 下水）",
+    "a": "一方の建物ID（bより小さい）",
+    "b": "もう一方の建物ID"
+  }
+}
+*/
+final data class UtilityEdgeRecord(val kind: Int, val a: Long, val b: Long)

@@ -36,6 +36,8 @@ final class CityWorld(
     val employment: EmploymentRegistry,
     // 住宅一棟あたりの既定の住民の定員（読み取り専用。設定の city.housing.capacity から渡される）
     val housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
+    // 電力・上水・下水の独立接続網
+    val utilities: CityUtilities = CityUtilities(),
 ) {
     companion object {
         /*
@@ -86,6 +88,7 @@ final class CityWorld(
             population: PopulationRules = PopulationRules(),
             housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
             expansionPerPeriod: Int = CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD,
+            utilities: CityUtilities = CityUtilities(),
         ): CityWorld {
             val parts = WorldParts.empty(clock, GroupRegistry(), EventQueue(), terrain, treasury = Treasury(startingFunds))
             return assemble(
@@ -145,17 +148,19 @@ final class CityWorld(
             population: PopulationRules,
             housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
             expansionPerPeriod: Int = CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD,
+            utilities: CityUtilities = CityUtilities(),
         ): CityWorld {
             val snapshotter = WorldSnapshotter()
             val parts = snapshotter.restore(snapshot, graph)
             val education = snapshotter.restoreEducation(snapshot, SchoolSeats(parts.lifecycle).count())
             val inventory = snapshotter.restoreInventory(snapshot)
             val employment = snapshotter.restoreEmployment(snapshot, parts, population.jobsPerBuilding)
+            val utilities = snapshotter.restoreUtilities(snapshot)
             return assemble(
                 parts, education, inventory, employment,
                 recipes, productionSlotUnits, purchaseQuantities, storeSlotUnits,
                 economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding, upkeepPerBuilding,
-                buildCost, notificationCapacity, population, housingCapacity, expansionPerPeriod,
+                buildCost, notificationCapacity, population, housingCapacity, expansionPerPeriod, utilities,
             )
         }
 
@@ -208,6 +213,7 @@ final class CityWorld(
             population: PopulationRules,
             housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
             expansionPerPeriod: Int = CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD,
+            utilities: CityUtilities = CityUtilities(),
         ): CityWorld {
             val manufacturing = Manufacturing(parts.lifecycle, inventory, recipes, productionSlotUnits)
             val purchases = PurchasePlan(parts.lifecycle, inventory, storeSlotUnits, purchaseQuantities)
@@ -223,7 +229,7 @@ final class CityWorld(
                 ResidentArrivals(PopulationGrowth(parts.lifecycle, employment, parts.households), parts.lifecycle, population.jobsPerBuilding, population.arrivalsPerPeriod),
             )
             val commands = CityCommands(parts, parts.treasury, buildCost, education, expansionPerPeriod, fiscalPeriodMs)
-            return CityWorld(parts, education, inventory, runner, commands, employment, housingCapacity)
+            return CityWorld(parts, education, inventory, runner, commands, employment, housingCapacity, utilities)
         }
     }
 }

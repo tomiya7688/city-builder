@@ -25,6 +25,22 @@ final data class UtilityComponentStatus(
 
 /*
 {
+  "責務": { "UtilityNodeSnapshot": "保存用に単一ノードの供給量と需要量を保持する" },
+  "フィールド": {
+    "building": "建物ID",
+    "supply": "供給量（0以上）",
+    "demand": "需要量（0以上）"
+  }
+}
+*/
+final data class UtilityNodeSnapshot(
+    val building: BuildingId,
+    val supply: Long,
+    val demand: Long,
+)
+
+/*
+{
   "責務": { "UtilityNetwork": "単一種類の都市インフラ（電力・上水・下水）の接続網と成分ごとの需給を管理する" },
   "フィールド": {
     "kind": "インフラの種類（電力・上水・下水）",
@@ -186,6 +202,53 @@ final class UtilityNetwork(
             recordChangedLevels(component, previous, changed)
         }
         return changed
+    }
+
+    /*
+    {
+      "責務": { "exportNodes": "登録済みの全ノードの供給・需要を建物ID昇順で返す（保存用）" },
+      "戻り値": { "List<UtilityNodeSnapshot>": "ノード状態の写し" }
+    }
+    */
+    fun exportNodes(): List<UtilityNodeSnapshot> =
+        adjacency.keys.sortedBy { it.raw }.map { id ->
+            UtilityNodeSnapshot(id, supplyByNode[id] ?: 0L, demandByNode[id] ?: 0L)
+        }
+
+    /*
+    {
+      "責務": { "exportEdges": "登録済みの全無向辺を重複なく昇順で返す（保存用）" },
+      "戻り値": { "List<Pair<BuildingId, BuildingId>>": "a.raw < b.raw の組の一覧" }
+    }
+    */
+    fun exportEdges(): List<Pair<BuildingId, BuildingId>> {
+        val seen = LinkedHashSet<Pair<BuildingId, BuildingId>>()
+        for (id in adjacency.keys.sortedBy { it.raw }) {
+            collectSortedEdges(id, seen)
+        }
+        return seen.toList()
+    }
+
+    /*
+    {
+      "責務": { "collectSortedEdges": "指定ノードから番号の大きい隣接ノードへの辺だけを集める" },
+      "引数": {
+        "id": "起点ノード",
+        "out": "重複なしの辺集合"
+      },
+      "副作用": { "out": "辺を追加する" }
+    }
+    */
+    private fun collectSortedEdges(
+        id: BuildingId,
+        out: MutableSet<Pair<BuildingId, BuildingId>>,
+    ) {
+        val neighbors = adjacency[id] ?: return
+        for (neighbor in neighbors.sortedBy { it.raw }) {
+            if (neighbor.raw > id.raw) {
+                out.add(id to neighbor)
+            }
+        }
     }
 
     /*
