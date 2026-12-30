@@ -5,8 +5,14 @@ import com.tomiya.citybuilder.shared.EducationRecord
 import com.tomiya.citybuilder.shared.GrowthRecord
 import com.tomiya.citybuilder.shared.KnownWorkerRecord
 import com.tomiya.citybuilder.shared.SeekingRecord
+import com.tomiya.citybuilder.shared.DisasterRecord
+import com.tomiya.citybuilder.shared.DistrictAssignRecord
+import com.tomiya.citybuilder.shared.DistrictPolicyRecord
+import com.tomiya.citybuilder.shared.ResourceReserveRecord
 import com.tomiya.citybuilder.shared.ServiceDemandRecord
 import com.tomiya.citybuilder.shared.ServiceFacilityRecord
+import com.tomiya.citybuilder.shared.TradeRecord
+import com.tomiya.citybuilder.shared.TransitLineRecord
 import com.tomiya.citybuilder.shared.UtilityEdgeRecord
 import com.tomiya.citybuilder.shared.UtilityNodeRecord
 import com.tomiya.citybuilder.shared.ArrivalRecord
@@ -97,6 +103,14 @@ final class WorldSnapshotCodec {
         snapshot.utilityEdges.forEach { out.append("UTIL_EDGE ${it.kind} ${it.a} ${it.b}\n") }
         snapshot.serviceFacilities.forEach { out.append("SVC_FAC ${it.kind} ${it.building} ${it.capacity}\n") }
         snapshot.serviceDemands.forEach { out.append("SVC_DEM ${it.kind} ${it.demand}\n") }
+        out.append("CLIMATE ${snapshot.climateSeason} ${snapshot.climateWeather}\n")
+        out.append("VISITORS ${snapshot.portVisitors}\n")
+        snapshot.resources.forEach { out.append("RESOURCE ${it.plot} ${it.kind} ${it.amount}\n") }
+        snapshot.tradeRecords.forEach { out.append("TRADE ${it.isExport} ${it.good} ${it.amount}\n") }
+        snapshot.districtPolicies.forEach { out.append("DIST_POL ${it.district} ${it.taxAdjustment} ${it.ecoFriendly} ${it.priorityServices}\n") }
+        snapshot.districtAssignments.forEach { out.append("DIST_ASN ${it.building} ${it.district}\n") }
+        snapshot.disasters.forEach { out.append("DISASTER ${it.id} ${it.kind} ${it.severity} ${it.active} ${listText(it.affected)}\n") }
+        snapshot.transitLines.forEach { out.append("TLINE ${it.id} ${it.mode} ${it.capacity} ${listText(it.stops)}\n") }
         out.append("ABANDON_AFTER ${snapshot.abandonAfterMs}\n")
         out.append("TREASURY ${snapshot.treasuryBalance}\n")
         out.append("END\n")
@@ -238,6 +252,15 @@ final class WorldSnapshotCodec {
         private val utilityEdges = mutableListOf<UtilityEdgeRecord>()
         private val serviceFacilities = mutableListOf<ServiceFacilityRecord>()
         private val serviceDemands = mutableListOf<ServiceDemandRecord>()
+        private var climateSeason = 0
+        private var climateWeather = 0
+        private var portVisitors = 0L
+        private val resources = mutableListOf<ResourceReserveRecord>()
+        private val tradeRecords = mutableListOf<TradeRecord>()
+        private val districtPolicies = mutableListOf<DistrictPolicyRecord>()
+        private val districtAssignments = mutableListOf<DistrictAssignRecord>()
+        private val disasters = mutableListOf<DisasterRecord>()
+        private val transitLines = mutableListOf<TransitLineRecord>()
         private var abandonAfter: Long? = null
         private var treasury: Long? = null
 
@@ -293,6 +316,15 @@ final class WorldSnapshotCodec {
                 utilityEdges = utilityEdges,
                 serviceFacilities = serviceFacilities,
                 serviceDemands = serviceDemands,
+                climateSeason = climateSeason,
+                climateWeather = climateWeather,
+                resources = resources,
+                tradeRecords = tradeRecords,
+                portVisitors = portVisitors,
+                districtPolicies = districtPolicies,
+                districtAssignments = districtAssignments,
+                disasters = disasters,
+                transitLines = transitLines,
                 abandonAfterMs = abandonAfter!!,
                 treasuryBalance = treasury!!,
             )
@@ -364,6 +396,14 @@ final class WorldSnapshotCodec {
                 "UTIL_EDGE" -> utilityEdges.add(UtilityEdgeRecord(p[1].toInt(), p[2].toLong(), p[3].toLong()))
                 "SVC_FAC" -> serviceFacilities.add(ServiceFacilityRecord(p[1].toInt(), p[2].toLong(), p[3].toLong()))
                 "SVC_DEM" -> serviceDemands.add(ServiceDemandRecord(p[1].toInt(), p[2].toLong()))
+                "CLIMATE" -> { climateSeason = p[1].toInt(); climateWeather = p[2].toInt() }
+                "VISITORS" -> portVisitors = p[1].toLong()
+                "RESOURCE" -> resources.add(ResourceReserveRecord(p[1].toLong(), p[2].toInt(), p[3].toLong()))
+                "TRADE" -> tradeRecords.add(TradeRecord(p[1].toInt(), p[2], p[3].toLong()))
+                "DIST_POL" -> districtPolicies.add(DistrictPolicyRecord(p[1].toLong(), p[2].toInt(), p[3].toInt(), p[4].toInt()))
+                "DIST_ASN" -> districtAssignments.add(DistrictAssignRecord(p[1].toLong(), p[2].toLong()))
+                "DISASTER" -> disasters.add(DisasterRecord(p[1].toLong(), p[2].toInt(), p[3].toInt(), p[4].toInt(), parseList(p[5])))
+                "TLINE" -> transitLines.add(TransitLineRecord(p[1].toLong(), p[2].toInt(), p[3].toInt(), parseList(p[4])))
                 "WAIT" -> waiting.add(WaitRecord(p[1].toLong(), p[2].toLong(), p[3].toLong(), p[4].toLong(), p[5].toLong()))
                 else -> throw IllegalArgumentException("未知の行です: ${p[0]}")
             }
@@ -391,7 +431,7 @@ final class WorldSnapshotCodec {
         private val FIELDS = mapOf(
             "TICK" to 2, "NEXT" to 2, "INSTANT" to 2, "TERRAIN" to 3, "ENTITY" to 5, "WATER" to 3,
             "ROAD_H" to 3, "ROAD_V" to 3, "PLOT" to 6, "ZONE" to 3, "BUILDING" to 9, "ABANDON_AFTER" to 2, "TREASURY" to 2, "USED" to 2,
-            "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "WORKPLACE" to 3, "STOCK" to 4, "TRANSIT" to 3, "WAIT" to 6, "TPLACE" to 5, "TOCC" to 4, "TFLOW" to 3, "TENTER" to 3, "ENROLLED" to 4, "EDUCATED" to 3, "GROWTH" to 4, "KNOWN" to 3, "SEEKING" to 2, "UTIL_NODE" to 5, "UTIL_EDGE" to 4, "SVC_FAC" to 4, "SVC_DEM" to 3, "END" to 1,
+            "ARRIVAL" to 7, "ROUTE" to 5, "CLOSED" to 2, "OCC" to 4, "FLOW" to 3, "HOUSEHOLD" to 3, "WORKPLACE" to 3, "STOCK" to 4, "TRANSIT" to 3, "WAIT" to 6, "TPLACE" to 5, "TOCC" to 4, "TFLOW" to 3, "TENTER" to 3, "ENROLLED" to 4, "EDUCATED" to 3, "GROWTH" to 4, "KNOWN" to 3, "SEEKING" to 2, "UTIL_NODE" to 5, "UTIL_EDGE" to 4, "SVC_FAC" to 4, "SVC_DEM" to 3, "CLIMATE" to 3, "VISITORS" to 2, "RESOURCE" to 4, "TRADE" to 4, "DIST_POL" to 5, "DIST_ASN" to 3, "DISASTER" to 6, "TLINE" to 5, "END" to 1,
         )
 
         /*

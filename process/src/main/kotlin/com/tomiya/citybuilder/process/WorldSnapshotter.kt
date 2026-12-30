@@ -5,8 +5,14 @@ import com.tomiya.citybuilder.shared.EducationRecord
 import com.tomiya.citybuilder.shared.GrowthRecord
 import com.tomiya.citybuilder.shared.KnownWorkerRecord
 import com.tomiya.citybuilder.shared.SeekingRecord
+import com.tomiya.citybuilder.shared.DisasterRecord
+import com.tomiya.citybuilder.shared.DistrictAssignRecord
+import com.tomiya.citybuilder.shared.DistrictPolicyRecord
+import com.tomiya.citybuilder.shared.ResourceReserveRecord
 import com.tomiya.citybuilder.shared.ServiceDemandRecord
 import com.tomiya.citybuilder.shared.ServiceFacilityRecord
+import com.tomiya.citybuilder.shared.TradeRecord
+import com.tomiya.citybuilder.shared.TransitLineRecord
 import com.tomiya.citybuilder.shared.UtilityEdgeRecord
 import com.tomiya.citybuilder.shared.UtilityNodeRecord
 import com.tomiya.citybuilder.shared.EnrolledRecord
@@ -68,6 +74,12 @@ final class WorldSnapshotter {
         reassignment: WorkplaceReassignment? = null,
         utilities: CityUtilities? = null,
         services: CityServices? = null,
+        climate: CityClimate? = null,
+        resources: CityResources? = null,
+        externalPort: ExternalPortLedger? = null,
+        districts: DistrictRegistry? = null,
+        disasters: DisasterTracker? = null,
+        transit: TransitNetwork? = null,
     ): WorldSnapshot {
         val trafficState = traffic?.state()
         val reassignState = reassignment?.exportState()
@@ -154,6 +166,23 @@ final class WorldSnapshotter {
             utilityEdges = utilityEdgeRecords(utilities),
             serviceFacilities = services?.exportFacilities()?.map { ServiceFacilityRecord(it.first.ordinal, it.second.raw, it.third) } ?: emptyList(),
             serviceDemands = services?.exportDemands()?.entries?.sortedBy { it.key.ordinal }?.map { ServiceDemandRecord(it.key.ordinal, it.value) } ?: emptyList(),
+            climateSeason = climate?.snapshot()?.season?.ordinal ?: 0,
+            climateWeather = climate?.snapshot()?.weather?.ordinal ?: 0,
+            resources = resources?.exportReserves()?.map { ResourceReserveRecord(it.first.raw, it.second.ordinal, it.third) } ?: emptyList(),
+            tradeRecords = tradeRecordsOf(externalPort),
+            portVisitors = externalPort?.totalVisitors() ?: 0L,
+            districtPolicies = districts?.exportPolicies()?.entries?.sortedBy { it.key.raw }?.map { (id, p) ->
+                DistrictPolicyRecord(id.raw, p.taxAdjustmentPercent, if (p.ecoFriendly) 1 else 0, if (p.priorityServices) 1 else 0)
+            } ?: emptyList(),
+            districtAssignments = districts?.exportAssignments()?.entries?.sortedBy { it.key.raw }?.map { (b, d) ->
+                DistrictAssignRecord(b.raw, d.raw)
+            } ?: emptyList(),
+            disasters = disasters?.exportAll()?.map { d ->
+                DisasterRecord(d.id.raw, d.kind.ordinal, d.severity, if (d.active) 1 else 0, d.affectedBuildings.map { it.raw }.sorted())
+            } ?: emptyList(),
+            transitLines = transit?.exportLines()?.map { line ->
+                TransitLineRecord(line.id.raw, line.mode.ordinal, line.vehicleCapacity, line.stops.map { it.raw })
+            } ?: emptyList(),
         )
     }
 
@@ -450,6 +479,125 @@ final class WorldSnapshotter {
             services.setDemand(kind, record.demand)
         }
         return services
+    }
+
+    /*
+    {
+      "責務": { "tradeRecordsOf": "域外貿易の輸出入記録を決定順のリストにする" }
+    }
+    */
+    private fun tradeRecordsOf(port: ExternalPortLedger?): List<TradeRecord> {
+        if (port == null) return emptyList()
+        val imports = port.exportImports().entries.sortedBy { it.key.ordinal }.map { TradeRecord(0, it.key.name, it.value) }
+        val exports = port.exportExports().entries.sortedBy { it.key.ordinal }.map { TradeRecord(1, it.key.name, it.value) }
+        return imports + exports
+    }
+
+    /*
+    {
+      "責務": { "restoreClimate": "保存値から季節と天候を復元する" }
+    }
+    */
+    fun restoreClimate(snapshot: WorldSnapshot): CityClimate {
+        val season = Season.entries.getOrNull(snapshot.climateSeason)
+            ?: throw IllegalArgumentException("未知の季節です: ${snapshot.climateSeason}")
+        val weather = WeatherKind.entries.getOrNull(snapshot.climateWeather)
+            ?: throw IllegalArgumentException("未知の天候です: ${snapshot.climateWeather}")
+        return CityClimate(season, weather)
+    }
+
+    /*
+    {
+      "責務": { "restoreResources": "保存値から資源埋蔵量を復元する" }
+    }
+    */
+    fun restoreResources(snapshot: WorldSnapshot): CityResources {
+        val resources = CityResources()
+        for (record in snapshot.resources) {
+            val kind = ResourceKind.entries.getOrNull(record.kind)
+                ?: throw IllegalArgumentException("未知の資源種類です: ${record.kind}")
+            resources.setReserve(PlotId(record.plot), kind, record.amount)
+        }
+        return resources
+    }
+
+    /*
+    {
+      "責務": { "restoreExternalPort": "保存値から域外貿易・来訪者記録を復元する" }
+    }
+    */
+    fun restoreExternalPort(snapshot: WorldSnapshot): ExternalPortLedger {
+        val port = ExternalPortLedger()
+        for (record in snapshot.tradeRecords) {
+            val good = goodOf(record.good)
+            if (parseFlag(record.isExport)) port.recordExport(good, record.amount) else port.recordImport(good, record.amount)
+        }
+        port.recordVisitors(snapshot.portVisitors)
+        return port
+    }
+
+    /*
+    {
+      "責務": { "restoreDistricts": "保存値から地区政策と建物割当を復元する" }
+    }
+    */
+    fun restoreDistricts(snapshot: WorldSnapshot): DistrictRegistry {
+        val districts = DistrictRegistry()
+        for (record in snapshot.districtPolicies) {
+            districts.setPolicy(
+                DistrictId(record.district),
+                DistrictPolicy(record.taxAdjustment, parseFlag(record.ecoFriendly), parseFlag(record.priorityServices)),
+            )
+        }
+        for (record in snapshot.districtAssignments) {
+            districts.assignBuilding(BuildingId(record.building), DistrictId(record.district))
+        }
+        return districts
+    }
+
+    /*
+    {
+      "責務": { "restoreDisasters": "保存値から災害記録を復元する" }
+    }
+    */
+    fun restoreDisasters(snapshot: WorldSnapshot): DisasterTracker {
+        val tracker = DisasterTracker()
+        for (record in snapshot.disasters) {
+            val kind = DisasterKind.entries.getOrNull(record.kind)
+                ?: throw IllegalArgumentException("未知の災害種類です: ${record.kind}")
+            tracker.restoreIncident(
+                DisasterIncident(
+                    DisasterId(record.id),
+                    kind,
+                    record.severity,
+                    record.affected.map { BuildingId(it) }.toSet(),
+                    parseFlag(record.active),
+                ),
+            )
+        }
+        return tracker
+    }
+
+    /*
+    {
+      "責務": { "restoreTransit": "保存値から公共交通路線を復元する" }
+    }
+    */
+    fun restoreTransit(snapshot: WorldSnapshot): TransitNetwork {
+        val transit = TransitNetwork()
+        for (record in snapshot.transitLines) {
+            val mode = TransitMode.entries.getOrNull(record.mode)
+                ?: throw IllegalArgumentException("未知の交通種別です: ${record.mode}")
+            transit.registerLine(
+                TransitLine(
+                    TransitLineId(record.id),
+                    mode,
+                    record.stops.map { TransitStopId(it) },
+                    record.capacity,
+                ),
+            )
+        }
+        return transit
     }
 
     /*

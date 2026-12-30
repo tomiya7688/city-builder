@@ -172,6 +172,14 @@ final class TransitNetwork {
 
     /*
     {
+      "責務": { "exportLines": "登録済みの全路線を番号昇順で返す（保存用）" }
+    }
+    */
+    fun exportLines(): List<TransitLine> =
+        lines.values.sortedBy { it.id.raw }
+
+    /*
+    {
       "責務": { "requireLine": "登録済み路線を返す。未登録なら例外を投げる" },
       "引数": { "id": "路線ID" },
       "戻り値": { "TransitLine": "登録済み路線" }

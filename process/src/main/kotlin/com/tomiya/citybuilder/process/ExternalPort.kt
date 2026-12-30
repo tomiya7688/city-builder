@@ -68,4 +68,18 @@ final class ExternalPortLedger {
     }
     */
     fun totalVisitors(): Long = visitors
+
+    /*
+    {
+      "責務": { "exportImports": "商品ごとの輸入量の写しを返す（保存用）" }
+    }
+    */
+    fun exportImports(): Map<GoodCategory, Long> = imports.toMap()
+
+    /*
+    {
+      "責務": { "exportExports": "商品ごとの輸出量の写しを返す（保存用）" }
+    }
+    */
+    fun exportExports(): Map<GoodCategory, Long> = exports.toMap()
 }

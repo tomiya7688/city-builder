@@ -85,4 +85,18 @@ final class DistrictRegistry {
         val district = buildingDistrict[building] ?: return null
         return policies[district]
     }
+
+    /*
+    {
+      "責務": { "exportPolicies": "地区政策の写しを返す（保存用）" }
+    }
+    */
+    fun exportPolicies(): Map<DistrictId, DistrictPolicy> = policies.toMap()
+
+    /*
+    {
+      "責務": { "exportAssignments": "建物の地区割当の写しを返す（保存用）" }
+    }
+    */
+    fun exportAssignments(): Map<BuildingId, DistrictId> = buildingDistrict.toMap()
 }

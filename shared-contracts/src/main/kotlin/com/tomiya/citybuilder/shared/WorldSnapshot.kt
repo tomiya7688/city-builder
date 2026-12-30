@@ -76,6 +76,15 @@ final data class WorldSnapshot(
     val utilityEdges: List<UtilityEdgeRecord> = emptyList(),
     val serviceFacilities: List<ServiceFacilityRecord> = emptyList(),
     val serviceDemands: List<ServiceDemandRecord> = emptyList(),
+    val climateSeason: Int = 0,
+    val climateWeather: Int = 0,
+    val resources: List<ResourceReserveRecord> = emptyList(),
+    val tradeRecords: List<TradeRecord> = emptyList(),
+    val portVisitors: Long = 0L,
+    val districtPolicies: List<DistrictPolicyRecord> = emptyList(),
+    val districtAssignments: List<DistrictAssignRecord> = emptyList(),
+    val disasters: List<DisasterRecord> = emptyList(),
+    val transitLines: List<TransitLineRecord> = emptyList(),
 )
 
 /*
@@ -374,3 +383,45 @@ final data class ServiceFacilityRecord(val kind: Int, val building: Long, val ca
 }
 */
 final data class ServiceDemandRecord(val kind: Int, val demand: Long)
+
+/*
+{
+  "責務": { "ResourceReserveRecord": "敷地の資源残量を保存用に表す" }
+}
+*/
+final data class ResourceReserveRecord(val plot: Long, val kind: Int, val amount: Long)
+
+/*
+{
+  "責務": { "TradeRecord": "域外貿易の輸出入記録を保存用に表す" }
+}
+*/
+final data class TradeRecord(val isExport: Int, val good: String, val amount: Long)
+
+/*
+{
+  "責務": { "DistrictPolicyRecord": "地区政策を保存用に表す" }
+}
+*/
+final data class DistrictPolicyRecord(val district: Long, val taxAdjustment: Int, val ecoFriendly: Int, val priorityServices: Int)
+
+/*
+{
+  "責務": { "DistrictAssignRecord": "建物の地区割当を保存用に表す" }
+}
+*/
+final data class DistrictAssignRecord(val building: Long, val district: Long)
+
+/*
+{
+  "責務": { "DisasterRecord": "災害記録を保存用に表す" }
+}
+*/
+final data class DisasterRecord(val id: Long, val kind: Int, val severity: Int, val active: Int, val affected: List<Long>)
+
+/*
+{
+  "責務": { "TransitLineRecord": "公共交通路線を保存用に表す" }
+}
+*/
+final data class TransitLineRecord(val id: Long, val mode: Int, val capacity: Int, val stops: List<Long>)

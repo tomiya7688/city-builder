@@ -67,4 +67,14 @@ final class CityResources {
             }
         }
     }
+
+    /*
+    {
+      "責務": { "exportReserves": "敷地ごとの資源残量を昇順で返す（保存用）" }
+    }
+    */
+    fun exportReserves(): List<Triple<PlotId, ResourceKind, Long>> =
+        reserves.entries
+            .sortedWith(compareBy({ it.key.first.raw }, { it.key.second.ordinal }))
+            .map { Triple(it.key.first, it.key.second, it.value) }
 }

@@ -291,6 +291,12 @@ private fun saveWorld(
         education = world.education,
         utilities = world.utilities,
         services = world.services,
+        climate = world.climate,
+        resources = world.resources,
+        externalPort = world.externalPort,
+        districts = world.districts,
+        disasters = world.disasters,
+        transit = world.transit,
     )
     store.save(slot, snapshot, "default")
     CommandResult.success()
@@ -318,6 +324,12 @@ private fun verifySavedWorld(
     snapshotter.restore(snapshot, TrafficGraph.create(emptyList(), emptyList(), emptySet()))
     snapshotter.restoreUtilities(snapshot)
     snapshotter.restoreServices(snapshot)
+    snapshotter.restoreClimate(snapshot)
+    snapshotter.restoreResources(snapshot)
+    snapshotter.restoreExternalPort(snapshot)
+    snapshotter.restoreDistricts(snapshot)
+    snapshotter.restoreDisasters(snapshot)
+    snapshotter.restoreTransit(snapshot)
     CommandResult.success()
 } catch (error: Exception) {
     CommandResult.rejected(error.message ?: "読込に失敗しました")

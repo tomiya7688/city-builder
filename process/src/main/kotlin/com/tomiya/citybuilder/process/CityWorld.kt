@@ -106,6 +106,12 @@ final class CityWorld(
             expansionPerPeriod: Int = CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD,
             utilities: CityUtilities = CityUtilities(),
             services: CityServices = CityServices(),
+            transit: TransitNetwork = TransitNetwork(),
+            districts: DistrictRegistry = DistrictRegistry(),
+            climate: CityClimate = CityClimate(),
+            disasters: DisasterTracker = DisasterTracker(),
+            resources: CityResources = CityResources(),
+            externalPort: ExternalPortLedger = ExternalPortLedger(),
         ): CityWorld {
             val parts = WorldParts.empty(clock, GroupRegistry(), EventQueue(), terrain, treasury = Treasury(startingFunds))
             return assemble(
@@ -167,6 +173,12 @@ final class CityWorld(
             expansionPerPeriod: Int = CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD,
             utilities: CityUtilities = CityUtilities(),
             services: CityServices = CityServices(),
+            transit: TransitNetwork = TransitNetwork(),
+            districts: DistrictRegistry = DistrictRegistry(),
+            climate: CityClimate = CityClimate(),
+            disasters: DisasterTracker = DisasterTracker(),
+            resources: CityResources = CityResources(),
+            externalPort: ExternalPortLedger = ExternalPortLedger(),
         ): CityWorld {
             val snapshotter = WorldSnapshotter()
             val parts = snapshotter.restore(snapshot, graph)
@@ -175,11 +187,18 @@ final class CityWorld(
             val employment = snapshotter.restoreEmployment(snapshot, parts, population.jobsPerBuilding)
             val utilities = snapshotter.restoreUtilities(snapshot)
             val services = snapshotter.restoreServices(snapshot)
+            val climate = snapshotter.restoreClimate(snapshot)
+            val resources = snapshotter.restoreResources(snapshot)
+            val externalPort = snapshotter.restoreExternalPort(snapshot)
+            val districts = snapshotter.restoreDistricts(snapshot)
+            val disasters = snapshotter.restoreDisasters(snapshot)
+            val transit = snapshotter.restoreTransit(snapshot)
             return assemble(
                 parts, education, inventory, employment,
                 recipes, productionSlotUnits, purchaseQuantities, storeSlotUnits,
                 economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding, upkeepPerBuilding,
-                buildCost, notificationCapacity, population, housingCapacity, expansionPerPeriod, utilities, services,
+                buildCost, notificationCapacity, population, housingCapacity, expansionPerPeriod,
+                utilities, services, transit, districts, climate, disasters, resources, externalPort,
             )
         }
 
@@ -234,6 +253,12 @@ final class CityWorld(
             expansionPerPeriod: Int = CityBalanceReader.DEFAULT_EXPANSION_PER_PERIOD,
             utilities: CityUtilities = CityUtilities(),
             services: CityServices = CityServices(),
+            transit: TransitNetwork = TransitNetwork(),
+            districts: DistrictRegistry = DistrictRegistry(),
+            climate: CityClimate = CityClimate(),
+            disasters: DisasterTracker = DisasterTracker(),
+            resources: CityResources = CityResources(),
+            externalPort: ExternalPortLedger = ExternalPortLedger(),
         ): CityWorld {
             val manufacturing = Manufacturing(parts.lifecycle, inventory, recipes, productionSlotUnits)
             val purchases = PurchasePlan(parts.lifecycle, inventory, storeSlotUnits, purchaseQuantities)
@@ -249,7 +274,10 @@ final class CityWorld(
                 ResidentArrivals(PopulationGrowth(parts.lifecycle, employment, parts.households), parts.lifecycle, population.jobsPerBuilding, population.arrivalsPerPeriod),
             )
             val commands = CityCommands(parts, parts.treasury, buildCost, education, expansionPerPeriod, fiscalPeriodMs)
-            return CityWorld(parts, education, inventory, runner, commands, employment, housingCapacity, utilities, services)
+            return CityWorld(
+                parts, education, inventory, runner, commands, employment, housingCapacity,
+                utilities, services, transit, CityEnvironment(), districts, climate, disasters, resources, externalPort,
+            )
         }
     }
 }

@@ -88,4 +88,22 @@ final class DisasterTracker {
     */
     fun activeAffectedBuildings(): Set<BuildingId> =
         activeIncidents().flatMap { it.affectedBuildings }.toSet()
+
+    /*
+    {
+      "責務": { "exportAll": "全災害記録を番号昇順で返す（保存用）" }
+    }
+    */
+    fun exportAll(): List<DisasterIncident> =
+        incidents.values.sortedBy { it.id.raw }
+
+    /*
+    {
+      "責務": { "restoreIncident": "保存済みの災害記録を状態込みで復元する（復元専用）" }
+    }
+    */
+    fun restoreIncident(incident: DisasterIncident) {
+        require(incident.id !in incidents) { "災害IDが重複しています: ${incident.id.raw}" }
+        incidents[incident.id] = incident
+    }
 }
