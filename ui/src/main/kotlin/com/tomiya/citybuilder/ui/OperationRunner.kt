@@ -129,6 +129,18 @@ final class OperationRunner(
             world.externalPort.recordVisitors(operation.count)
             "来訪を記録しました（+${operation.count} 人）"
         }
+        is DistrictPolicyOperation -> {
+            world.districts.setPolicy(operation.id, operation.policy)
+            "地区政策を更新しました（地区 ${operation.id.raw}）"
+        }
+        is DistrictAssignOperation -> runCatching {
+            world.districts.assignBuilding(operation.building, operation.district)
+            "建物を地区へ割り当てました（建物 ${operation.building.raw} → 地区 ${operation.district.raw}）"
+        }.getOrElse { "できません: ${it.message}" }
+        is TransitLineAddOperation -> runCatching {
+            world.transit.registerLine(operation.line)
+            "路線を登録しました（路線 ${operation.line.id.raw}）"
+        }.getOrElse { "できません: ${it.message}" }
     }
 
     /*
@@ -246,7 +258,8 @@ final class OperationRunner(
         // 操作の書き方（ヘルプ）
         const val HELP = "道路 <x1> <y1> <x2> <y2> / 区画 <番号> <x1> <y1> <x2> <y2> / 用途 <区画> <住宅|商業|工業|オフィス|学校> / " +
             "建設 <建物> <区画> <用途> <期間ms> <容量> / 撤去 <建物> / 経済 / 時刻 <ミリ秒> または 時刻 <歩数>歩 / 状態 / " +
-            "視点 回転 <度> / 視点 傾き <度> / 視点 ズーム <倍率> / 視点 戻す / 保存 <名前> / 読込 <名前>"
+            "視点 回転 <度> / 視点 傾き <度> / 視点 ズーム <倍率> / 視点 戻す / 保存 <名前> / 読込 <名前> / " +
+            "インフラ / 公共 / 環境 / 天候 / 災害 / 資源 / 貿易 / 地区 / 交通"
 
         // 商品と用途の表示名
         val GOOD_LABELS = mapOf(

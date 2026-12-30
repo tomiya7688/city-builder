@@ -87,6 +87,8 @@ object OperationParser {
             "災害" -> disaster(args)
             "資源" -> resource(args)
             "貿易" -> trade(args)
+            "地区" -> district(args)
+            "交通" -> transit(args)
             "視点" -> view(line)
             "設定" -> if (args.isEmpty()) exact(args, SettingsViewOperation, "設定") else ParseRejected("設定の変更は次の起動から、設定ファイルで行います")
             else -> ParseRejected("不明な操作です: ${words[0]}。$HELP_HINT")
@@ -410,6 +412,101 @@ object OperationParser {
 
     /*
     {
+      "責務": { "district": "地区政策・建物割当を解析する" }
+    }
+    */
+    private fun district(args: List<String>): ParseResult {
+        if (args.isEmpty()) return badUsage("地区 <政策|割当> ...", args)
+        return when (args[0]) {
+            "政策" -> districtPolicy(args)
+            "割当" -> districtAssign(args)
+            else -> ParseRejected("地区の操作は 政策 / 割当 です: ${args[0]}")
+        }
+    }
+
+    /*
+    {
+      "責務": { "districtPolicy": "地区政策の引数を解析する" }
+    }
+    */
+    private fun districtPolicy(args: List<String>): ParseResult {
+        if (args.size != 5) return badUsage("地区 政策 <ID> <税増減%> <環境0|1> <優先0|1>", args)
+        val id = positive(args[1]) ?: return ParseRejected("地区IDは 1 以上の整数です: ${args[1]}")
+        val tax = args[2].toIntOrNull() ?: return ParseRejected("税増減は整数です: ${args[2]}")
+        val eco = flag(args[3]) ?: return ParseRejected("環境フラグは 0 または 1 です: ${args[3]}")
+        val priority = flag(args[4]) ?: return ParseRejected("優先フラグは 0 または 1 です: ${args[4]}")
+        return ParsedOperation(
+            DistrictPolicyOperation(
+                com.tomiya.citybuilder.process.DistrictId(id.toLong()),
+                com.tomiya.citybuilder.process.DistrictPolicy(tax, eco, priority),
+            ),
+        )
+    }
+
+    /*
+    {
+      "責務": { "districtAssign": "建物の地区割当を解析する" }
+    }
+    */
+    private fun districtAssign(args: List<String>): ParseResult {
+        if (args.size != 3) return badUsage("地区 割当 <建物> <地区ID>", args)
+        val building = positive(args[1]) ?: return ParseRejected("建物番号は 1 以上の整数です: ${args[1]}")
+        val district = positive(args[2]) ?: return ParseRejected("地区IDは 1 以上の整数です: ${args[2]}")
+        return ParsedOperation(
+            DistrictAssignOperation(
+                BuildingId(building.toLong()),
+                com.tomiya.citybuilder.process.DistrictId(district.toLong()),
+            ),
+        )
+    }
+
+    /*
+    {
+      "責務": { "transit": "公共交通の路線登録を解析する" }
+    }
+    */
+    private fun transit(args: List<String>): ParseResult {
+        if (args.size != 5 || args[0] != "路線") return badUsage("交通 路線 <ID> <バス|鉄道> <定員> <停留所1,停留所2,...>", args)
+        val id = positive(args[1]) ?: return ParseRejected("路線IDは 1 以上の整数です: ${args[1]}")
+        val mode = TRANSIT_MODES[args[2]] ?: return ParseRejected("交通種別は バス / 鉄道 です: ${args[2]}")
+        val cap = positive(args[3]) ?: return ParseRejected("定員は 1 以上の整数です: ${args[3]}")
+        val stops = parseStops(args[4]) ?: return ParseRejected("停留所は 1 以上の整数をカンマ区切りで 2 つ以上指定してください: ${args[4]}")
+        return runCatching {
+            val line = com.tomiya.citybuilder.process.TransitLine(
+                com.tomiya.citybuilder.process.TransitLineId(id.toLong()),
+                mode,
+                stops,
+                cap,
+            )
+            ParsedOperation(TransitLineAddOperation(line))
+        }.getOrElse { ParseRejected(it.message ?: "路線の指定が不正です") }
+    }
+
+    /*
+    {
+      "責務": { "parseStops": "カンマ区切りの停留所ID列を読む" }
+    }
+    */
+    private fun parseStops(text: String): List<com.tomiya.citybuilder.process.TransitStopId>? {
+        val parts = text.split(",")
+        if (parts.size < 2) return null
+        val ids = parts.map { positive(it) ?: return null }
+        return ids.map { com.tomiya.citybuilder.process.TransitStopId(it.toLong()) }
+    }
+
+    /*
+    {
+      "責務": { "flag": "0/1 の文字列を真偽値へ変換する" }
+    }
+    */
+    private fun flag(word: String): Boolean? = when (word) {
+        "0" -> false
+        "1" -> true
+        else -> null
+    }
+
+    /*
+    {
       "責務": { "nonNegativeLong": "0 以上の整数の語を読む" }
     }
     */
@@ -538,5 +635,9 @@ object OperationParser {
         "建材" to com.tomiya.citybuilder.process.GoodCategory.BUILDING_MATERIAL,
         "燃料" to com.tomiya.citybuilder.process.GoodCategory.FUEL,
         "工業材料" to com.tomiya.citybuilder.process.GoodCategory.INDUSTRIAL_MATERIAL,
+    )
+    private val TRANSIT_MODES = mapOf(
+        "バス" to com.tomiya.citybuilder.process.TransitMode.BUS,
+        "鉄道" to com.tomiya.citybuilder.process.TransitMode.RAIL,
     )
 }

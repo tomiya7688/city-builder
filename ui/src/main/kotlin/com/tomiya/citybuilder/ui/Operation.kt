@@ -263,6 +263,35 @@ final data class VisitorsOperation(val count: Long) : Operation
 
 /*
 {
+  "責務": { "DistrictPolicyOperation": "地区政策を登録・更新する操作" }
+}
+*/
+final data class DistrictPolicyOperation(
+    val id: com.tomiya.citybuilder.process.DistrictId,
+    val policy: com.tomiya.citybuilder.process.DistrictPolicy,
+) : Operation
+
+/*
+{
+  "責務": { "DistrictAssignOperation": "建物を地区へ所属させる操作" }
+}
+*/
+final data class DistrictAssignOperation(
+    val building: BuildingId,
+    val district: com.tomiya.citybuilder.process.DistrictId,
+) : Operation
+
+/*
+{
+  "責務": { "TransitLineAddOperation": "公共交通の路線を登録する操作" }
+}
+*/
+final data class TransitLineAddOperation(
+    val line: com.tomiya.citybuilder.process.TransitLine,
+) : Operation
+
+/*
+{
   "責務": { "ViewOperation": "視点（カメラ）への命令を運ぶ操作。盤面の状態は変えず、カメラへの指示として返す" },
   "フィールド": { "command": "視点の命令（回転・傾き・ズーム・戻す）" },
   "処理": ["OperationRunner は盤面へ触れず、表示の文字だけを返す", "カメラへの反映は、この操作を受けた画面の側が行う"],
