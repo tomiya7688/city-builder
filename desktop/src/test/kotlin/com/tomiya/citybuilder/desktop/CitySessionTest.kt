@@ -43,6 +43,22 @@ final class CitySessionTest {
         assertEquals(80000L, session.world.parts.clock.tick)
     }
 
+    // 保存した期の増設回数は読込でも残り、同じ期にもう一度は増設できない
+    @Test
+    fun loadKeepsTheExpansionCountOfThePeriod(@TempDir dir: Path) {
+        val session = session(dir)
+        session.run("道路 0 5 20 5")
+        session.run("区画 1 1 6 3 8")
+        session.run("区画 2 5 6 7 8")
+        session.run("用途 1 住宅")
+        session.run("用途 2 住宅")
+        session.run("増設 1 1 住宅 1000")
+        session.run("保存 slot1")
+        session.run("読込 slot1")
+        assertEquals("できません: 今期の増設は上限に達しています", session.run("増設 2 2 住宅 1000"))
+        assertEquals(1, session.world.parts.lifecycle.exportBuildings().size)
+    }
+
     // 無い保存枠の読込は拒否し、今の都市をそのまま残す
     @Test
     fun failedLoadKeepsTheCurrentCity(@TempDir dir: Path) {

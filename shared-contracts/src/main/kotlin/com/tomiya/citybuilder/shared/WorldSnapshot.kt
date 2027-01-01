@@ -85,6 +85,9 @@ final data class WorldSnapshot(
     val districtAssignments: List<DistrictAssignRecord> = emptyList(),
     val disasters: List<DisasterRecord> = emptyList(),
     val transitLines: List<TransitLineRecord> = emptyList(),
+    // 増設の回数を数えている期の番号と、その期の増設数
+    val expansionPeriod: Long = 0L,
+    val expansionsThisPeriod: Int = 0,
 )
 
 /*

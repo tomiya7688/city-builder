@@ -90,6 +90,7 @@ final class CitySession(
             districts = current.districts,
             disasters = current.disasters,
             transit = current.transit,
+            commands = current.commands,
         )
         store.save(slot, snapshot, "default")
         CommandResult.success()

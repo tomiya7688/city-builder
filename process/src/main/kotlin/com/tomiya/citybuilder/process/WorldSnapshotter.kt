@@ -80,7 +80,9 @@ final class WorldSnapshotter {
         districts: DistrictRegistry? = null,
         disasters: DisasterTracker? = null,
         transit: TransitNetwork? = null,
+        commands: CityCommands? = null,
     ): WorldSnapshot {
+        val expansion = commands?.exportExpansion() ?: (0L to 0)
         val trafficState = traffic?.state()
         val reassignState = reassignment?.exportState()
         val educationState = education?.exportState()
@@ -183,6 +185,8 @@ final class WorldSnapshotter {
             transitLines = transit?.exportLines()?.map { line ->
                 TransitLineRecord(line.id.raw, line.mode.ordinal, line.vehicleCapacity, line.stops.map { it.raw })
             } ?: emptyList(),
+            expansionPeriod = expansion.first,
+            expansionsThisPeriod = expansion.second,
         )
     }
 

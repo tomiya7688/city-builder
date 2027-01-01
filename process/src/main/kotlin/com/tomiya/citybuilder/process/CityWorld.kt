@@ -193,13 +193,15 @@ final class CityWorld(
             val districts = snapshotter.restoreDistricts(snapshot)
             val disasters = snapshotter.restoreDisasters(snapshot)
             val transit = snapshotter.restoreTransit(snapshot)
-            return assemble(
+            val world = assemble(
                 parts, education, inventory, employment,
                 recipes, productionSlotUnits, purchaseQuantities, storeSlotUnits,
                 economyPeriodMs, fiscalPeriodMs, taxPerResident, businessTaxPerBuilding, upkeepPerBuilding,
                 buildCost, notificationCapacity, population, housingCapacity, expansionPerPeriod,
                 utilities, services, transit, districts, climate, disasters, resources, externalPort,
             )
+            world.commands.restoreExpansion(snapshot.expansionPeriod, snapshot.expansionsThisPeriod)
+            return world
         }
 
         /*

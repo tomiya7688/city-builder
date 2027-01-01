@@ -46,6 +46,27 @@ final class CityCommands(
 
     /*
     {
+      "責務": { "exportExpansion": "保存のために、今の期の番号と増設数を返す" },
+      "戻り値": { "state": "期の番号と、その期の増設数の組" }
+    }
+    */
+    fun exportExpansion(): Pair<Long, Int> = expansionPeriod to expansionsThisPeriod
+
+    /*
+    {
+      "責務": { "restoreExpansion": "保存した期の番号と増設数に戻す（読込で増設の上限を回復させない）" },
+      "引数": { "period": "期の番号", "count": "その期の増設数" },
+      "エラー": { "IllegalArgumentException": "期の番号か増設数が負" }
+    }
+    */
+    fun restoreExpansion(period: Long, count: Int) {
+        require(period >= 0L && count >= 0) { "増設の状態が不正です: 期 $period、回数 $count" }
+        expansionPeriod = period
+        expansionsThisPeriod = count
+    }
+
+    /*
+    {
       "責務": { "placeRoad": "直線の道路を置く操作" },
       "処理": ["配置の検査を通して道路を置く", "拒否の理由を結果にする"],
       "引数": { "from": "始点のセル", "to": "終点のセル" },

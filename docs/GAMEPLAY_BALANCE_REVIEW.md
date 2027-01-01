@@ -300,7 +300,7 @@ python3 tools/gameplay/design_score.py --input tools/gameplay/examples/sample_pl
 ### 配線（設定の読み取り）
 
 - 増設の上限は `city.expansion.perPeriod`（既定 1、1 以上）で設定します。キーが無い設定ファイルでも既定の 1 で動きます。
-- 期の番号は `city.fiscal.periodMs` で決めます。`CityWorld` がこの値を `CityCommands` に渡し、期が変わると増設の上限が戻ります。
+- 期の番号は `city.fiscal.periodMs` で決めます。`CityWorld` がこの値を `CityCommands` に渡し、期が変わると増設の上限が戻ります。今期の増設数は保存に含めます。保存した期に読み込んでも、上限は回復しません。この記録が無い古い保存は、増設していない状態で読みます。
 - 画面の操作の経路は `ExpandOperation`（`OperationRunner` から `CityCommands.expandBuilding` を呼ぶ）です。入力欄に `増設 <建物> <区画> <用途> <建設時間> [定員]` と打ちます。ボタンや見た目はまだありません。
 - 増設の区画の番号は、開始手順の番号の最大値の次から始めます（開始手順が増えても重なりません）。
 - 遊びの記録の試験は、環境変数 `CITY_EXPANSION`（既定 0）で増設を入れられます。未設定の時の出力は変わりません。増設の結果は各期の `expansions` に入ります。

@@ -105,6 +105,7 @@ final class WorldSnapshotCodec {
         snapshot.serviceDemands.forEach { out.append("SVC_DEM ${it.kind} ${it.demand}\n") }
         out.append("CLIMATE ${snapshot.climateSeason} ${snapshot.climateWeather}\n")
         out.append("VISITORS ${snapshot.portVisitors}\n")
+        out.append("EXPANSION ${snapshot.expansionPeriod} ${snapshot.expansionsThisPeriod}\n")
         snapshot.resources.forEach { out.append("RESOURCE ${it.plot} ${it.kind} ${it.amount}\n") }
         snapshot.tradeRecords.forEach { out.append("TRADE ${it.isExport} ${it.good} ${it.amount}\n") }
         snapshot.districtPolicies.forEach { out.append("DIST_POL ${it.district} ${it.taxAdjustment} ${it.ecoFriendly} ${it.priorityServices}\n") }
@@ -255,6 +256,9 @@ final class WorldSnapshotCodec {
         private var climateSeason = 0
         private var climateWeather = 0
         private var portVisitors = 0L
+        // この行が無い古い保存は、増設していない状態で読む
+        private var expansionPeriod = 0L
+        private var expansionsThisPeriod = 0
         private val resources = mutableListOf<ResourceReserveRecord>()
         private val tradeRecords = mutableListOf<TradeRecord>()
         private val districtPolicies = mutableListOf<DistrictPolicyRecord>()
@@ -321,6 +325,8 @@ final class WorldSnapshotCodec {
                 resources = resources,
                 tradeRecords = tradeRecords,
                 portVisitors = portVisitors,
+                expansionPeriod = expansionPeriod,
+                expansionsThisPeriod = expansionsThisPeriod,
                 districtPolicies = districtPolicies,
                 districtAssignments = districtAssignments,
                 disasters = disasters,
@@ -398,6 +404,7 @@ final class WorldSnapshotCodec {
                 "SVC_DEM" -> serviceDemands.add(ServiceDemandRecord(p[1].toInt(), p[2].toLong()))
                 "CLIMATE" -> { climateSeason = p[1].toInt(); climateWeather = p[2].toInt() }
                 "VISITORS" -> portVisitors = p[1].toLong()
+                "EXPANSION" -> { expansionPeriod = p[1].toLong(); expansionsThisPeriod = p[2].toInt() }
                 "RESOURCE" -> resources.add(ResourceReserveRecord(p[1].toLong(), p[2].toInt(), p[3].toLong()))
                 "TRADE" -> tradeRecords.add(TradeRecord(p[1].toInt(), p[2], p[3].toLong()))
                 "DIST_POL" -> districtPolicies.add(DistrictPolicyRecord(p[1].toLong(), p[2].toInt(), p[3].toInt(), p[4].toInt()))
