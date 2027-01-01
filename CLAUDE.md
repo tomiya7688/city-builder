@@ -13,6 +13,7 @@
 - **環境とインストール**:
   - C ドライブは極力使わず、余裕のあるドライブ（例: `E:\program_files\soft\...`）を使う。
   - 検証・開発手順は [efficient-dev](.claude/skills/efficient-dev/SKILL.md) と `python tools/verify.py`（`--fast` / `--module` / `--full`）を使う。
+- **使用量の節約**: 会話が約120kトークンを超えたら [HANDOFF.md](.claude/cloud-rules/HANDOFF.md) に従い、新しいセッション（題名は `citybuilder N` の連番）へ引き継ぐ。大きな出力は読み込まず、必要な部分だけを読む。
 - **コーディングと境界**:
   - [AGENTS.md](AGENTS.md) / [CODING_RULES.md](docs/CODING_RULES.md) / [ENGINEERING.md](docs/ENGINEERING.md) に従う（UPD 境界・`final`・オーバーロード禁止・ネスト 2 段まで）。
   - 設計を変えたら該当設計書（[docs/README.md](docs/README.md) から辿る）を同じ変更で更新する。
