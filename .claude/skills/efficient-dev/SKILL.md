@@ -30,7 +30,7 @@ description: City Builder で使用量と速度を最適化しながら、設計
    - 編集中: `python tools/verify.py --module <対象モジュール> --test '*対象*'`（数秒〜十数秒）
    - 機能完了時: `python tools/verify.py --fast` + 対象モジュール全テスト
    - `main` への統合・push 前: `python tools/verify.py --full`（または `./gradlew check`）
-   - **Gradle が依存の取得で止まる場合（429 など、環境側の失敗）**: `python tools/verify.py --fast` と、変更箇所の文字列・境界の検査で確かめる。Gradle の検証は `tools/verify.py --module <対象>` を背景で再試行し、結果が出るまでその変更を「Gradle 未検証」と commit メッセージに書く。コードの失敗と取れないだけの失敗は混同しない。テストを飛ばして通すことはしない。
+   - **Gradle が依存の取得で止まる場合（429 など、環境側の失敗）**: クラウドのコンテナでは、まず `mkdir -p ~/.gradle/init.d && cp tools/cloud/maven-mirror.gradle ~/.gradle/init.d/` で Maven Central の公式ミラーに向けて再実行する。それでも取れない時だけ、`python tools/verify.py --fast` と、変更箇所の文字列・境界の検査で確かめる。Gradle の検証は `tools/verify.py --module <対象>` を背景で再試行し、結果が出るまでその変更を「Gradle 未検証」と commit メッセージに書く。コードの失敗と取れないだけの失敗は混同しない。テストを飛ばして通すことはしない。
 4. **コミット・反映**:
    - 検証が通ったら `main`（または作業ブランチ→マージ）に統合して `git push`。
    - 完了した項目は `WORK_BACKLOG.json` の `done` を `true` に更新する。

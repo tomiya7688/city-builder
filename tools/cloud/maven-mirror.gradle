@@ -1,0 +1,9 @@
+// このコンテナ専用。Maven Central が 429 を返すため、Google の公式ミラーを先に参照する。
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def addMirror = { repos ->
+    def m = repos.maven { url = mirror; name = 'centralMirror' }
+    repos.remove(m); repos.addFirst(m)
+}
+beforeSettings { s -> addMirror(s.pluginManagement.repositories); s.pluginManagement.repositories.gradlePluginPortal() }
+settingsEvaluated { s -> addMirror(s.dependencyResolutionManagement.repositories) }
+allprojects { afterEvaluate { if (!repositories.isEmpty()) addMirror(repositories) } }
