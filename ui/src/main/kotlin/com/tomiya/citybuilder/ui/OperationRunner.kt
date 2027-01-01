@@ -57,7 +57,7 @@ final class OperationRunner(
             world.commands.expandBuilding(operation.id, operation.plot, operation.use, operation.durationMs, operation.capacity),
         )
         is EvictOperation -> evict(operation)
-        is DemolishOperation -> report("撤去しました（建物 ${operation.id.raw}）", world.commands.demolishBuilding(operation.id))
+        is DemolishOperation -> demolish(operation)
         is AdvanceOperation -> advance(operation.targetMs)
         is AdvanceStepsOperation -> advanceSteps(operation.steps)
         EconomyOperation -> economy()
@@ -196,6 +196,21 @@ final class OperationRunner(
         "${count}人が退去しました（建物 ${operation.id.raw}）"
     } catch (rejected: IllegalArgumentException) {
         "できません: ${rejected.message}"
+    }
+
+    /*
+    {
+      "責務": { "demolish": "建物を撤去し、その建物の供給と施設の登録も外す" },
+      "戻り値": { "message": "結果の文字" }
+    }
+    */
+    private fun demolish(operation: DemolishOperation): String {
+        val result = world.commands.demolishBuilding(operation.id)
+        if (result.ok) {
+            world.utilities.removeBuilding(operation.id)
+            world.services.removeFacility(operation.id)
+        }
+        return report("撤去しました（建物 ${operation.id.raw}）", result)
     }
 
     /*

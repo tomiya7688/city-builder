@@ -184,9 +184,23 @@ private final class CityRuntime(
 
 /*
 {
+  "責務": { "balanceText": "バランスの設定の文字を返す。ファイルが無ければ同梱の見本を使い、その旨を表示する" },
+  "引数": { "file": "利用者の設定ファイル" },
+  "戻り値": { "text": "設定の文字" }
+}
+*/
+private fun balanceText(file: java.io.File): String {
+    if (file.isFile) return file.readText(Charsets.UTF_8)
+    System.err.println("${file.path} が無いため、同梱の見本の設定で始めます")
+    val bundled = checkNotNull(object {}.javaClass.getResourceAsStream("/city-builder.balance.example")) { "同梱の設定がありません" }
+    return bundled.use { it.readBytes().toString(Charsets.UTF_8) }
+}
+
+/*
+{
   "責務": { "cityRuntime": "バランスの設定（環境変数 CITY_BUILDER_BALANCE、無ければ ./city-builder.balance）から都市を組み立て、操作の入り口と盤面の供給元を作る" },
   "処理": [
-    "設定が無ければ、都市は未接続の応答を返す入り口を作り、盤面は出さない",
+    "CITY_BUILDER_BALANCE で指定した設定が無ければ未接続の応答を返し、指定も ./city-builder.balance も無ければ同梱の見本を使う",
     "設定があれば読み、この時計を持つ都市を組み立てる",
     "一行の操作は CityCommandText（解析と実行）へ渡す"
   ],
@@ -197,12 +211,14 @@ private final class CityRuntime(
 }
 */
 private fun cityRuntime(clock: SimulationClock, viewQueue: ViewCommandQueue): CityRuntime {
-    val path = System.getenv("CITY_BUILDER_BALANCE") ?: "city-builder.balance"
+    val named = System.getenv("CITY_BUILDER_BALANCE")
+    val path = named ?: "city-builder.balance"
     val file = java.io.File(path)
-    if (!file.isFile) {
+    // 指定した設定が無い時は黙って別の値にしない。指定も置き場のファイルも無い初回は、同梱の見本で始める
+    if (named != null && !file.isFile) {
         return CityRuntime(CommandSession { "都市は未接続です（バランスの設定 $path がありません）: $it" }, { null }, { clock.tick })
     }
-    val balance = CityBalanceReader.parse(file.readText(Charsets.UTF_8))
+    val balance = CityBalanceReader.parse(balanceText(file))
     // 一歩の長さは設定の simulation.step_ms から決める
     val simulation = SimulationSettings.from(settingsPairs())
     val saveStore = SaveFileStore(java.nio.file.Paths.get(System.getenv("CITY_BUILDER_SAVES") ?: "saves"))

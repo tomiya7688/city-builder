@@ -18,3 +18,8 @@ dependencies {
 application {
     mainClass.set("com.tomiya.citybuilder.desktop.MainKt")
 }
+
+// 設定ファイルが無い初回起動のために、見本のバランス設定を同梱する（正本は config の1か所）
+tasks.processResources {
+    from(rootProject.file("config/city-builder.balance.example"))
+}
