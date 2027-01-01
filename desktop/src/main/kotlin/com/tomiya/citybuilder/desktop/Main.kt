@@ -3,21 +3,16 @@ package com.tomiya.citybuilder.desktop
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.badlogic.gdx.utils.GdxRuntimeException
-import com.tomiya.citybuilder.ui.CityStatisticsView
 import com.tomiya.citybuilder.ui.RealtimeStepper
 import com.tomiya.citybuilder.ui.UiaStateFile
 import com.tomiya.citybuilder.data.SaveFileStore
 import com.tomiya.citybuilder.process.CityBalanceReader
-import com.tomiya.citybuilder.process.CommandResult
-import com.tomiya.citybuilder.process.DemandReport
 import com.tomiya.citybuilder.process.CityBoard
 import com.tomiya.citybuilder.process.CityBoardSnapshot
 import com.tomiya.citybuilder.process.CityWorld
 import com.tomiya.citybuilder.process.SettingsText
 import com.tomiya.citybuilder.process.SimulationClock
 import com.tomiya.citybuilder.process.SimulationSettings
-import com.tomiya.citybuilder.process.TrafficGraph
-import com.tomiya.citybuilder.process.WorldSnapshotter
 import com.tomiya.citybuilder.ui.GraphicsSettings
 import com.tomiya.citybuilder.ui.CityBuilderApp
 import com.tomiya.citybuilder.ui.CityCommandText
@@ -63,10 +58,10 @@ fun main(args: Array<String>) {
     }
     val commands = city.commands
     // 盤面は、都市がある時だけ写しを作って描く（未接続の時は盤面を出さない）
-    val board: () -> CityBoardSnapshot? = { city.world?.let { CityBoard.snapshot(it) } }
+    val board: () -> CityBoardSnapshot? = { city.world()?.let { CityBoard.snapshot(it) } }
     // 文字だけの画面を指定された時は、GPUの画面を作らずに起動する
     if (System.getenv(UI_MODE_ENV) == "text") {
-        exitProcess(runTextFrontEnd(clock, commands))
+        exitProcess(runTextFrontEnd(city.tick, commands))
     }
     val graphics = loadGraphicsSettings()
     val config = Lwjgl3ApplicationConfiguration().apply {
@@ -84,13 +79,13 @@ fun main(args: Array<String>) {
     try {
         // UIA が読む状態ファイル（環境変数で場所を指定した時だけ書く）
         val uiaState = System.getenv("CITY_BUILDER_UIA_STATE")?.takeIf { it.isNotBlank() }?.let { UiaStateFile(java.nio.file.Paths.get(it)) }
-        Lwjgl3Application(CityBuilderApp(clock, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState, onFrame = city.onFrame, balance = { city.world?.parts?.treasury?.balance() ?: 0L }, statistics = city.statistics, viewQueue = viewQueue, threeD = threeD), config)
+        Lwjgl3Application(CityBuilderApp(city.tick, smokeFrames, commands = commands, graphics = graphics, board = board, uiaState = uiaState, onFrame = city.onFrame, balance = { city.world()?.parts?.treasury?.balance() ?: 0L }, statistics = city.statistics, viewQueue = viewQueue, threeD = threeD), config)
     } catch (error: GdxRuntimeException) {
         // GPU の画面（OpenGL）を作れない環境でも、文字だけの画面で同じ操作ができるようにする
-        exitProcess(fallBackToText(error, clock, commands))
+        exitProcess(fallBackToText(error, city.tick, commands))
     } catch (error: LinkageError) {
         // ネイティブライブラリの読み込みに失敗した時（UnsatisfiedLinkError など）も同じ退避先へ回す
-        exitProcess(fallBackToText(error, clock, commands))
+        exitProcess(fallBackToText(error, city.tick, commands))
     }
 }
 
@@ -147,9 +142,9 @@ private fun settingsPairs(): Map<String, String> {
   "副作用": { "標準エラー": "理由を書く" }
 }
 */
-private fun fallBackToText(error: Throwable, clock: SimulationClock, commands: CommandSession): Int {
+private fun fallBackToText(error: Throwable, tick: () -> Long, commands: CommandSession): Int {
     System.err.println("GPU の画面を作れないため、文字だけの画面で起動します: ${error.message}")
-    return runTextFrontEnd(clock, commands)
+    return runTextFrontEnd(tick, commands)
 }
 
 /*
@@ -160,11 +155,11 @@ private fun fallBackToText(error: Throwable, clock: SimulationClock, commands: C
   "副作用": { "標準入出力": "画面の文字を書き、入力を読む" }
 }
 */
-private fun runTextFrontEnd(clock: SimulationClock, commands: CommandSession): Int {
+private fun runTextFrontEnd(tick: () -> Long, commands: CommandSession): Int {
     val input = BufferedReader(InputStreamReader(System.`in`, Charsets.UTF_8))
     // 出力は UTF-8 に固定する（環境の既定の文字コードに頼らない）
     val output = PrintStream(FileOutputStream(FileDescriptor.out), true, Charsets.UTF_8)
-    return TextFrontEnd(clock, commands, input, output).run()
+    return TextFrontEnd(tick, commands, input, output).run()
 }
 
 /*
@@ -172,14 +167,16 @@ private fun runTextFrontEnd(clock: SimulationClock, commands: CommandSession): I
   "責務": { "CityRuntime": "起動時に組み立てた都市の入り口と、盤面の供給元を一組にして渡す" },
   "フィールド": {
     "commands": "一行の入力を処理する入り口",
-    "world": "盤面の写しを作る元の都市（未接続の時は null）"
+    "world": "現在の都市を読む口（未接続の時は null。読込で入れ替わる）",
+    "tick": "現在の論理時刻を読む口"
   },
   "補足": ["画面と文字の画面は、この一組を共有する"]
 }
 */
 private final class CityRuntime(
     val commands: CommandSession,
-    val world: CityWorld?,
+    val world: () -> CityWorld?,
+    val tick: () -> Long,
     val onFrame: ((Long) -> Unit)? = null,
     // 右側の統計パネルの文字。都市が無い時は null
     val statistics: (() -> String)? = null,
@@ -203,49 +200,33 @@ private fun cityRuntime(clock: SimulationClock, viewQueue: ViewCommandQueue): Ci
     val path = System.getenv("CITY_BUILDER_BALANCE") ?: "city-builder.balance"
     val file = java.io.File(path)
     if (!file.isFile) {
-        return CityRuntime(CommandSession { "都市は未接続です（バランスの設定 $path がありません）: $it" }, null)
+        return CityRuntime(CommandSession { "都市は未接続です（バランスの設定 $path がありません）: $it" }, { null }, { clock.tick })
     }
     val balance = CityBalanceReader.parse(file.readText(Charsets.UTF_8))
-    val world = balance.newWorld(clock)
     // 一歩の長さは設定の simulation.step_ms から決める
     val simulation = SimulationSettings.from(settingsPairs())
     val saveStore = SaveFileStore(java.nio.file.Paths.get(System.getenv("CITY_BUILDER_SAVES") ?: "saves"))
-    val snapshotter = WorldSnapshotter()
-    val runner = OperationRunner(
-        world,
-        simulation.stepMillis,
-        loadGraphicsSettings(),
-        simulation,
-        viewQueue = viewQueue,
-        onSave = { slot -> saveWorld(saveStore, snapshotter, world, slot) },
-        onLoad = { slot -> verifySavedWorld(saveStore, snapshotter, slot) },
-    )
-    val text = CityCommandText(runner, balance.housingCapacity)
+    val session = CitySession(balance, clock, simulation, loadGraphicsSettings(), viewQueue, saveStore)
     // 自動の時刻の進みは設定で有効にした時だけ、毎フレームの経過時間で一歩ずつ進める
     val onFrame: ((Long) -> Unit)? = if (simulation.realtime) {
         val stepper = RealtimeStepper(simulation.stepMillis)
         val advance: (Long) -> Unit = { elapsed ->
             val steps = stepper.add(elapsed)
-            if (steps > 0) runner.advanceSteps(steps)
+            if (steps > 0) session.advanceSteps(steps)
         }
         advance
     } else {
         null
     }
-    // 右側の統計パネルは、都市の状態から毎フレーム集計する
-    val view = CityStatisticsView(
-        world.parts.lifecycle,
-        world.parts.households,
-        DemandReport(world.parts.lifecycle, balance.jobsPerBuilding),
-        world.parts.treasury,
-        // 就業数と雇用の空きは、都市の勤務先の登録（CityWorld.employment）から読む
-        employment = world.employment,
-        utilities = world.utilities,
-        services = world.services,
-    )
     // 起動時に、設定された操作の文を順に実行する（撮影と検査の準備に使う）
-    startupScriptLines().forEach { line -> System.err.println("起動時の操作: ${text.run(line)}") }
-    return CityRuntime(CommandSession { text.run(it) }, world, onFrame, statistics = { view.render() })
+    startupScriptLines().forEach { line -> System.err.println("起動時の操作: ${session.run(line)}") }
+    return CityRuntime(
+        CommandSession { session.run(it) },
+        world = { session.world },
+        tick = { session.world.parts.clock.tick },
+        onFrame = onFrame,
+        statistics = { session.statistics() },
+    )
 }
 
 /*
@@ -264,73 +245,4 @@ private fun startupScriptLines(): List<String> {
     val file = java.io.File(path)
     check(file.isFile) { "起動時の操作の文書が見つかりません: $path" }
     return file.readLines(Charsets.UTF_8).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
-}
-
-/*
-{
-  "責務": { "saveWorld": "現在の都市を SaveFileStore へ保存し、結果を CommandResult で返す" },
-  "引数": {
-    "store": "保存先ストア",
-    "snapshotter": "スナップショット変換器",
-    "world": "保存対象の都市",
-    "slot": "セーブ枠名"
-  },
-  "戻り値": { "CommandResult": "成功または拒否理由" }
-}
-*/
-private fun saveWorld(
-    store: SaveFileStore,
-    snapshotter: WorldSnapshotter,
-    world: CityWorld,
-    slot: String,
-): CommandResult = try {
-    val snapshot = snapshotter.capture(
-        parts = world.parts,
-        employment = world.employment,
-        inventory = world.inventory,
-        education = world.education,
-        utilities = world.utilities,
-        services = world.services,
-        climate = world.climate,
-        resources = world.resources,
-        externalPort = world.externalPort,
-        districts = world.districts,
-        disasters = world.disasters,
-        transit = world.transit,
-    )
-    store.save(slot, snapshot, "default")
-    CommandResult.success()
-} catch (error: Exception) {
-    CommandResult.rejected(error.message ?: "保存に失敗しました")
-}
-
-/*
-{
-  "責務": { "verifySavedWorld": "セーブ枠を読み込んでチェックサムと整合を検査し、結果を CommandResult で返す" },
-  "引数": {
-    "store": "保存先ストア",
-    "snapshotter": "スナップショット検証器",
-    "slot": "セーブ枠名"
-  },
-  "戻り値": { "CommandResult": "成功または拒否理由" }
-}
-*/
-private fun verifySavedWorld(
-    store: SaveFileStore,
-    snapshotter: WorldSnapshotter,
-    slot: String,
-): CommandResult = try {
-    val snapshot = store.load(slot)
-    snapshotter.restore(snapshot, TrafficGraph.create(emptyList(), emptyList(), emptySet()))
-    snapshotter.restoreUtilities(snapshot)
-    snapshotter.restoreServices(snapshot)
-    snapshotter.restoreClimate(snapshot)
-    snapshotter.restoreResources(snapshot)
-    snapshotter.restoreExternalPort(snapshot)
-    snapshotter.restoreDistricts(snapshot)
-    snapshotter.restoreDisasters(snapshot)
-    snapshotter.restoreTransit(snapshot)
-    CommandResult.success()
-} catch (error: Exception) {
-    CommandResult.rejected(error.message ?: "読込に失敗しました")
 }

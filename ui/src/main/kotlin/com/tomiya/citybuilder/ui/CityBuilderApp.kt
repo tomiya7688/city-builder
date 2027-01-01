@@ -13,14 +13,13 @@ import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.badlogic.gdx.graphics.GL20
 import com.tomiya.citybuilder.process.BoardPlot
 import com.tomiya.citybuilder.process.CityBoardSnapshot
-import com.tomiya.citybuilder.process.SimulationClock
 import kotlin.math.roundToInt
 
 /*
 {
   "責務": { "CityBuilderApp": "libGDXの画面ループを受け持ち、Processの論理時刻を表示する画面。盤面は既定で3Dの斜め俯瞰で描き、文字と統計は2Dで上に重ねる" },
   "フィールド": {
-    "clock": "表示元の論理時刻（UIからは進めない）",
+    "tick": "現在の論理時刻を読む口（UIからは進めない）",
     "overlay": "時刻の表示文字列を作る部品",
     "exitAfterFrames": "指定フレーム数の描画後に終了する。nullなら終了しない（起動試験用）",
     "renderedFrames": "描画済みフレーム数",
@@ -38,7 +37,7 @@ import kotlin.math.roundToInt
 }
 */
 final class CityBuilderApp(
-    private val clock: SimulationClock,
+    private val tick: () -> Long,
     private val exitAfterFrames: Int?,
     private val commands: CommandSession = CommandSession { "操作は未接続です: $it" },
     private val graphics: GraphicsSettings = GraphicsSettings(),
@@ -56,7 +55,7 @@ final class CityBuilderApp(
     private val viewQueue: ViewCommandQueue = ViewCommandQueue(),
 ) : ApplicationListener {
 
-    private val overlay = ClockOverlayText(clock)
+    private val overlay = ClockOverlayText(tick)
     // Tab で切り替える道路モード（true の時は、ドラッグの始点と終点で道路を引く）
     private var roadMode = false
     // 道路モードでドラッグを始めたセル

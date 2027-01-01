@@ -1,5 +1,6 @@
 package com.tomiya.citybuilder.process
 
+import com.tomiya.citybuilder.shared.WorldSnapshot
 /*
 {
   "責務": { "CityBalance": "都市を組み立てるための、バランスの値の全体（経済・地形・財政・建設・記録）を持つ" },
@@ -82,6 +83,33 @@ final data class CityBalance(
         buildCost = buildCost,
         notificationCapacity = notificationCapacity,
         startingFunds = startingFunds,
+        population = PopulationRules(jobsPerBuilding = jobsPerBuilding, arrivalsPerPeriod = arrivalsPerPeriod),
+        housingCapacity = housingCapacity,
+        expansionPerPeriod = expansionPerPeriod,
+    )
+
+    /*
+    {
+      "責務": { "restoreWorld": "この値で、保存の状態から都市を組み立て直す（newWorld と同じ値を使う）" },
+      "引数": { "snapshot": "保存された都市の状態", "graph": "保存に対応する交通の網" },
+      "戻り値": { "world": "復元した都市（時計は保存の時刻を持つ新しいもの）" },
+      "エラー": { "IllegalArgumentException": "保存値の整合が取れない" }
+    }
+    */
+    fun restoreWorld(snapshot: WorldSnapshot, graph: TrafficGraph): CityWorld = CityWorld.restore(
+        snapshot = snapshot,
+        graph = graph,
+        recipes = economy.recipes,
+        productionSlotUnits = economy.productionSlotUnits,
+        purchaseQuantities = economy.purchaseQuantities,
+        storeSlotUnits = economy.storeSlotUnits,
+        economyPeriodMs = economy.periodMs,
+        fiscalPeriodMs = fiscalPeriodMs,
+        taxPerResident = taxPerResident,
+        businessTaxPerBuilding = businessTaxPerBuilding,
+        upkeepPerBuilding = upkeepPerBuilding,
+        buildCost = buildCost,
+        notificationCapacity = notificationCapacity,
         population = PopulationRules(jobsPerBuilding = jobsPerBuilding, arrivalsPerPeriod = arrivalsPerPeriod),
         housingCapacity = housingCapacity,
         expansionPerPeriod = expansionPerPeriod,

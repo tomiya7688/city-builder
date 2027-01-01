@@ -1,6 +1,5 @@
 package com.tomiya.citybuilder.ui
 
-import com.tomiya.citybuilder.process.SimulationClock
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -19,7 +18,7 @@ final class TextFrontEndTest {
         val commands = CommandSession { received.add(it); "結果: $it" }
         val bytes = ByteArrayOutputStream()
         val front = TextFrontEnd(
-            SimulationClock(),
+            { 0L },
             commands,
             BufferedReader(StringReader("撤去 1\n")),
             PrintStream(bytes, true, "UTF-8"),
@@ -37,7 +36,7 @@ final class TextFrontEndTest {
     fun emptyInputRendersOnce() {
         val bytes = ByteArrayOutputStream()
         val front = TextFrontEnd(
-            SimulationClock(),
+            { 0L },
             CommandSession { "" },
             BufferedReader(StringReader("")),
             PrintStream(bytes, true, "UTF-8"),

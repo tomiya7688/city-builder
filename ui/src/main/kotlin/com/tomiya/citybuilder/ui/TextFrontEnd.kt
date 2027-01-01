@@ -1,6 +1,5 @@
 package com.tomiya.citybuilder.ui
 
-import com.tomiya.citybuilder.process.SimulationClock
 import java.io.BufferedReader
 import java.io.PrintStream
 
@@ -8,7 +7,7 @@ import java.io.PrintStream
 {
   "責務": { "TextFrontEnd": "GPUが使えない環境で、同じ操作と表示を文字だけの画面で行う" },
   "フィールド": {
-    "clock": "表示元の論理時刻（UIからは進めない）",
+    "tick": "現在の論理時刻を読む口（UIからは進めない）",
     "commands": "一行の入力を処理へ渡す入力の組み立て",
     "input": "操作を読む入力（一行ずつ読み、終端で終了する）",
     "out": "画面の文字を書く先"
@@ -19,12 +18,12 @@ import java.io.PrintStream
 }
 */
 final class TextFrontEnd(
-    private val clock: SimulationClock,
+    private val tick: () -> Long,
     private val commands: CommandSession,
     private val input: BufferedReader,
     private val out: PrintStream,
 ) {
-    private val overlay = ClockOverlayText(clock)
+    private val overlay = ClockOverlayText(tick)
 
     /*
     {

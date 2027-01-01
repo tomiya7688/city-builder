@@ -11,7 +11,7 @@ final class ClockOverlayTextTest {
     @Test
     fun reflectsCurrentTick() {
         val clock = SimulationClock(3L)
-        val text = ClockOverlayText(clock)
+        val text = ClockOverlayText { clock.tick }
         assertEquals("tick=3", text.label())
         clock.advanceTo(8L)
         assertEquals("tick=8", text.label())
