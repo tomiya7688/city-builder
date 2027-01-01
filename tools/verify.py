@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -38,6 +39,20 @@ def gradle_cmd(args: list[str]) -> list[str]:
     return [str(ROOT / wrapper), *args, "--no-daemon", "--console=plain"]
 
 
+def failure_summary(output: str, root: Path = ROOT) -> list[str]:
+    """失敗の出力から雑音（JVM の環境の通知・スタックの行）を除き、落ちた試験の名前と理由を足す。"""
+    lines = [line for line in output.strip().splitlines()
+             if not line.startswith("Picked up ") and not line.lstrip().startswith("at ")]
+    failed = []
+    for report in sorted(root.glob("*/build/test-results/test/*.xml")):
+        for case in ElementTree.parse(report).getroot().iter("testcase"):
+            failure = case.find("failure")
+            if failure is not None:
+                message = (failure.get("message") or "").splitlines()[:1]
+                failed.append(f"{case.get('classname')}.{case.get('name')}: {''.join(message)[:200]}")
+    return lines[-25:] + failed[:20]
+
+
 def run_step(label: str, cmd: list[str], env: dict[str, str]) -> bool:
     """コマンドを実行し、成否と失敗時の末尾ログだけを表示する。"""
     print(f"[RUN] {label}: {' '.join(cmd)}", flush=True)
@@ -46,8 +61,7 @@ def run_step(label: str, cmd: list[str], env: dict[str, str]) -> bool:
         print(f"[OK]  {label}")
         return True
     print(f"[FAIL] {label} (exit={proc.returncode})")
-    lines = (proc.stdout + "\n" + proc.stderr).strip().splitlines()
-    for line in lines[-40:]:
+    for line in failure_summary(proc.stdout + "\n" + proc.stderr):
         print("  " + line)
     return False
 
