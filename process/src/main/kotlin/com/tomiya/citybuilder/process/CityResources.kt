@@ -70,6 +70,16 @@ final class CityResources {
 
     /*
     {
+      "責務": { "forget": "撤去した敷地の資源残量を消す（同じ番号の別の敷地へ引き継がない）" },
+      "引数": { "plot": "敷地ID" }
+    }
+    */
+    fun forget(plot: PlotId) {
+        reserves.keys.removeAll { it.first == plot }
+    }
+
+    /*
+    {
       "責務": { "exportReserves": "敷地ごとの資源残量を昇順で返す（保存用）" }
     }
     */

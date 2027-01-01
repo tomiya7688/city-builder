@@ -74,6 +74,8 @@ object OperationParser {
             "建設" -> build(args, defaultHousingCapacity)
             "増設" -> expand(args, defaultHousingCapacity)
             "撤去" -> demolish(args)
+            "道路撤去" -> removeRoad(args)
+            "区画撤去" -> removePlot(args)
             "経済" -> exact(args, EconomyOperation, "経済")
             "時刻" -> advance(args)
             "状態" -> exact(args, StatusOperation, "状態")
@@ -214,6 +216,32 @@ object OperationParser {
             positive(args[4]) ?: return ParseRejected("容量は 1 以上の整数です: ${args[4]}")
         }
         return ParsedOperation(make(BuildingId(id.toLong()), PlotId(plot.toLong()), use, duration, capacity))
+    }
+
+    /*
+    {
+      "責務": { "removeRoad": "道路撤去の引数（始点と終点の x y）を読む" },
+      "引数": { "args": "引数の語" },
+      "戻り値": { "ParseResult": "撤去の操作、または理由" }
+    }
+    */
+    private fun removeRoad(args: List<String>): ParseResult {
+        if (args.size != 4) return badUsage("道路撤去 <x1> <y1> <x2> <y2>", args)
+        val n = ints(args) ?: return badUsage("道路撤去 <x1> <y1> <x2> <y2>", args)
+        return ParsedOperation(RemoveRoadOperation(CellPos(n[0], n[1]), CellPos(n[2], n[3])))
+    }
+
+    /*
+    {
+      "責務": { "removePlot": "区画撤去の引数（区画番号）を読む" },
+      "引数": { "args": "引数の語" },
+      "戻り値": { "ParseResult": "撤去の操作、または理由" }
+    }
+    */
+    private fun removePlot(args: List<String>): ParseResult {
+        if (args.size != 1) return badUsage("区画撤去 <区画番号>", args)
+        val id = positive(args[0]) ?: return ParseRejected("区画番号は 1 以上の整数です: ${args[0]}")
+        return ParsedOperation(RemovePlotOperation(PlotId(id.toLong())))
     }
 
     /*
@@ -587,7 +615,7 @@ object OperationParser {
     private const val MAX_PLOT_SIDE = 64L
 
     private val SEPARATOR = Regex("[\\s　]+")
-    private const val HELP_HINT = "操作: 道路 区画 用途 建設 増設 撤去 経済 時刻 状態 保存 読込 ヘルプ（ヘルプ で書き方）"
+    private const val HELP_HINT = "操作: 道路 区画 用途 建設 増設 撤去 道路撤去 区画撤去 経済 時刻 状態 保存 読込 ヘルプ（ヘルプ で書き方）"
     private val USES = mapOf(
         "住宅" to ZoneUse.RESIDENTIAL,
         "商業" to ZoneUse.COMMERCIAL,

@@ -307,3 +307,19 @@ final data class ViewOperation(val command: ViewCommand) : Operation
 }
 */
 data object SettingsViewOperation : Operation
+
+/*
+{
+  "責務": { "RemoveRoadOperation": "道路を撤去する操作" },
+  "フィールド": { "from": "始点のセル", "to": "終点のセル" }
+}
+*/
+final data class RemoveRoadOperation(val from: CellPos, val to: CellPos) : Operation
+
+/*
+{
+  "責務": { "RemovePlotOperation": "敷地（区画）を撤去する操作" },
+  "フィールド": { "id": "敷地ID" }
+}
+*/
+final data class RemovePlotOperation(val id: PlotId) : Operation

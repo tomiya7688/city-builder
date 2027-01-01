@@ -122,6 +122,48 @@ final class CityLayout(private val terrain: TerrainGrid) {
       "戻り値": { "exists": "配置済みならtrue" }
     }
     */
+    /*
+    {
+      "責務": { "removeRoad": "直線上の道路を撤去する。敷地の接道が無くなる撤去はしない" },
+      "処理": ["全セルに指定の向きの道路があるか検査する", "撤去後も全敷地が接道するか検査する", "道路を外す"],
+      "引数": { "from": "始点のセル", "to": "終点のセル（始点と同じなら1セル）" },
+      "戻り値": { "cellCount": "撤去したセル数" },
+      "副作用": { "roadCells": "経路上のセルを外す" },
+      "エラー": { "IllegalArgumentException": "斜め、道路がない、接道しなくなる敷地がある（何も変えない）" }
+    }
+    */
+    fun removeRoad(from: CellPos, to: CellPos): Int {
+        require(from.x == to.x || from.y == to.y) { "道路は直線でなければなりません（斜めは未対応）" }
+        val line = straightLine(from, to)
+        // 2点なら指定の向きだけ、1点ならそのセルの両方の向きを撤去する
+        val single = from == to
+        val removedHorizontal = if (single || from.y == to.y) line.toSet() else emptySet()
+        val removedVertical = if (single || from.x == to.x) line.toSet() else emptySet()
+        val covered = removedHorizontal.intersect(horizontalRoads) + removedVertical.intersect(verticalRoads)
+        val missing = line.firstOrNull { it !in covered }
+        require(missing == null) { "道路がありません (${missing?.x},${missing?.y})" }
+        val remaining = (horizontalRoads - removedHorizontal) + (verticalRoads - removedVertical)
+        val cutOff = plotRects.filterValues { rect -> rect.borderNeighbors().none { it in remaining } }
+        require(cutOff.isEmpty()) { "接道しなくなる区画があります: ${cutOff.keys.map { it.raw }.sorted().joinToString(", ")}" }
+        horizontalRoads.removeAll(removedHorizontal)
+        verticalRoads.removeAll(removedVertical)
+        return line.size
+    }
+
+    /*
+    {
+      "責務": { "removePlot": "敷地を撤去して、セルを空き地に戻す" },
+      "引数": { "id": "敷地ID" },
+      "副作用": { "plotOwner": "敷地のセルを外す", "plotRects": "敷地を外す" },
+      "エラー": { "IllegalArgumentException": "敷地がない" }
+    }
+    */
+    fun removePlot(id: PlotId) {
+        require(id in plotRects) { "敷地がありません" }
+        plotOwner.values.removeAll { it == id }
+        plotRects.remove(id)
+    }
+
     fun hasPlot(id: PlotId): Boolean = id in plotRects
 
     /*

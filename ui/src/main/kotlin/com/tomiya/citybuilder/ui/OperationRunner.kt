@@ -44,6 +44,8 @@ final class OperationRunner(
     fun run(operation: Operation): String = when (operation) {
         is RoadOperation -> report("道路を引きました", world.commands.placeRoad(operation.from, operation.to))
         is PlotOperation -> report("区画を置きました（${operation.id.raw}）", world.commands.placePlot(operation.id, operation.rect))
+        is RemoveRoadOperation -> report("道路を撤去しました", world.commands.removeRoad(operation.from, operation.to))
+        is RemovePlotOperation -> removePlot(operation)
         is ZoneOperation -> report("用途を決めました（区画 ${operation.plot.raw}）", world.commands.zonePlot(operation.plot, operation.use))
         is BuildOperation -> report(
             "建設を始めました（建物 ${operation.id.raw}）",
@@ -182,6 +184,18 @@ final class OperationRunner(
 
     /*
     {
+      "責務": { "removePlot": "区画を撤去し、その資源残量も消す" },
+      "戻り値": { "message": "結果の文字" }
+    }
+    */
+    private fun removePlot(operation: RemovePlotOperation): String {
+        val result = world.commands.removePlot(operation.id)
+        if (result.ok) world.resources.forget(operation.id)
+        return report("区画を撤去しました（${operation.id.raw}）", result)
+    }
+
+    /*
+    {
       "責務": { "report": "CommandResult を、成功か拒否の文字にする" },
       "引数": { "success": "成功した時の文字", "result": "Process の結果" },
       "戻り値": { "message": "利用者に見せる文字" }
@@ -257,7 +271,7 @@ final class OperationRunner(
 
         // 操作の書き方（ヘルプ）
         const val HELP = "道路 <x1> <y1> <x2> <y2> / 区画 <番号> <x1> <y1> <x2> <y2> / 用途 <区画> <住宅|商業|工業|オフィス|学校> / " +
-            "建設 <建物> <区画> <用途> <期間ms> <容量> / 増設 <建物> <区画> <用途> <期間ms> [容量] / 撤去 <建物> / 経済 / 時刻 <ミリ秒> または 時刻 <歩数>歩 / 状態 / " +
+            "建設 <建物> <区画> <用途> <期間ms> <容量> / 増設 <建物> <区画> <用途> <期間ms> [容量] / 撤去 <建物> / 道路撤去 <x1> <y1> <x2> <y2> / 区画撤去 <区画> / 経済 / 時刻 <ミリ秒> または 時刻 <歩数>歩 / 状態 / " +
             "視点 回転 <度> / 視点 傾き <度> / 視点 ズーム <倍率> / 視点 戻す / 保存 <名前> / 読込 <名前> / " +
             "インフラ / 公共 / 環境 / 天候 / 災害 / 資源 / 貿易 / 地区 / 交通"
 

@@ -107,4 +107,24 @@ final class CityLayoutTest {
         // 遠い敷地は接道しない
         assertFalse(layout.hasFrontage(PlotRect(CellPos(5, 4), 2, 2)))
     }
+
+    // 道路の撤去は、接道が無くなる敷地があれば何も変えず、区画を撤去した後は通ることを確認する
+    @Test
+    fun roadRemovalKeepsPlotsConnected() {
+        val layout = CityLayout(terrain)
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        layout.placeRoad(CellPos(5, 0), CellPos(5, 10))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(1, 6), 2, 2))
+        assertThrows(IllegalArgumentException::class.java) { layout.removeRoad(CellPos(0, 5), CellPos(4, 5)) }
+        // 道路の無いセルを含む撤去も、何も変えない
+        assertThrows(IllegalArgumentException::class.java) { layout.removeRoad(CellPos(8, 5), CellPos(12, 5)) }
+        assertEquals(21, layout.roadCellCount())
+        // 交差点の横向きだけを撤去すると、縦の道路は残る
+        layout.removeRoad(CellPos(5, 5), CellPos(10, 5))
+        assertEquals(16, layout.roadCellCount())
+        layout.removePlot(PlotId(1L))
+        layout.removeRoad(CellPos(0, 5), CellPos(4, 5))
+        assertEquals(11, layout.roadCellCount())
+        assertNull(layout.plotAt(CellPos(1, 6)))
+    }
 }

@@ -91,6 +91,31 @@ final class CityCommands(
 
     /*
     {
+      "責務": { "removeRoad": "道路を撤去する操作（接道が無くなる敷地がある撤去は理由つきで拒否）" },
+      "引数": { "from": "始点", "to": "終点" },
+      "戻り値": { "result": "成功、または拒否の理由" }
+    }
+    */
+    fun removeRoad(from: CellPos, to: CellPos): CommandResult = attempt {
+        parts.layout.removeRoad(from, to)
+    }
+
+    /*
+    {
+      "責務": { "removePlot": "建物の無い敷地を、用途の指定ごと撤去する操作" },
+      "引数": { "plot": "敷地ID" },
+      "戻り値": { "result": "成功、または拒否の理由" }
+    }
+    */
+    fun removePlot(plot: PlotId): CommandResult = attempt {
+        require(parts.layout.hasPlot(plot)) { "敷地がありません" }
+        require(parts.lifecycle.buildingOnPlot(plot) == null) { "建物がある敷地は撤去できません（先に建物を撤去してください）" }
+        parts.layout.removePlot(plot)
+        parts.zoning.clearZone(plot)
+    }
+
+    /*
+    {
       "責務": { "zonePlot": "敷地の用途を指定する操作" },
       "処理": ["敷地が配置済みか確かめる", "用途を指定する"],
       "引数": { "plot": "敷地ID", "use": "用途" },

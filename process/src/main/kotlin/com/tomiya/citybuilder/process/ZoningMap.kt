@@ -27,6 +27,16 @@ final class ZoningMap {
 
     /*
     {
+      "責務": { "clearZone": "敷地の用途の指定を消す（敷地の撤去で使う）" },
+      "引数": { "plot": "敷地ID" },
+      "副作用": { "uses": "敷地の用途を外す" }
+    }
+    */
+    fun clearZone(plot: PlotId) {
+        uses.remove(plot)
+    }
+    /*
+    {
       "責務": { "zoneOf": "敷地の用途を返す（未指定ならnull）" },
       "処理": ["敷地IDから用途を引く"],
       "引数": { "plot": "敷地ID" },
