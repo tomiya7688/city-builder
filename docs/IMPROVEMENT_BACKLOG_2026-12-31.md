@@ -46,3 +46,9 @@
 - 3D表示と文字画面の都市情報レイヤーの情報量と操作性。
 - 施設の休業/改修中の予約、住民・雇用・学校定員の整合。
 - 既存ゲーム比較の追加: Transport Fever 2の旅客/貨物、SimCity 4の地区経済と景観。
+
+## 確認の記録（2027-01-01）
+
+- #128: 期ごとの増設回数を保存に含めた（`CitySessionTest.loadKeepsTheExpansionCountOfThePeriod`）。読込後の続行が保存内容まで一致する（`loadedCityContinuesLikeTheUninterruptedOne`）。乱数・待機購読・網は現在のアプリの都市に無い。
+- #130: 建設は完成の予約が通った後に支払う順で、失敗では何も変わらない（`CityCommandsTest.rejectsOverflowingDurationAndResentConstructionWithoutCharging`）。CommandId と費用予約の仕組みは未実装。
+- #133: 時刻の進め方を分けても、期の境目で読み込んでも、保存内容が一致する（`periodsAreSettledOnceHoweverTimeIsAdvanced`）。TransactionId/ShipmentId は未実装。

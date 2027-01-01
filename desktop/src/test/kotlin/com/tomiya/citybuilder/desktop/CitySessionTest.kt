@@ -86,6 +86,28 @@ final class CitySessionTest {
         assertEquals(straight, session.statistics())
     }
 
+    // 時刻の進め方を細かく分けても（期の境目での保存と読込を挟んでも）、一度に進めた都市と保存内容が一致する
+    @Test
+    fun periodsAreSettledOnceHoweverTimeIsAdvanced(@TempDir dir: Path) {
+        val opening = listOf(
+            "道路 0 5 20 5",
+            "区画 1 1 6 3 8", "区画 2 5 6 7 8", "区画 3 9 6 11 8",
+            "用途 1 住宅", "用途 2 商業", "用途 3 工業",
+            "建設 1 1 住宅 1000", "建設 2 2 商業 1000", "建設 3 3 工業 1000",
+        )
+        val once = session(dir)
+        opening.forEach { assertDone(once, it) }
+        assertDone(once, "時刻 600000")
+        assertDone(once, "保存 once")
+
+        val split = session(dir)
+        opening.forEach { assertDone(split, it) }
+        (7_000L..600_000L step 7_000L).forEach { assertDone(split, "時刻 $it") }
+        listOf("時刻 600000", "保存 boundary", "読込 boundary", "時刻 600000", "保存 split").forEach { assertDone(split, it) }
+
+        assertEquals(savedText(dir, "once"), savedText(dir, "split"))
+    }
+
     // 操作が拒否されていないことを確かめて実行する
     private fun assertDone(session: CitySession, line: String) {
         val message = session.run(line)
