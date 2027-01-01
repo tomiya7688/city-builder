@@ -7,6 +7,7 @@ import com.tomiya.citybuilder.process.SimulationSettings
 import com.tomiya.citybuilder.ui.GraphicsSettings
 import com.tomiya.citybuilder.ui.ViewCommandQueue
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -58,6 +59,42 @@ final class CitySessionTest {
         assertEquals("できません: 今期の増設は上限に達しています", session.run("増設 2 2 住宅 1000"))
         assertEquals(1, session.world.parts.lifecycle.exportBuildings().size)
     }
+
+    // 読込の後に同じ操作を続けると、読込をせずに続けた都市と、保存の内容と統計が一致する
+    @Test
+    fun loadedCityContinuesLikeTheUninterruptedOne(@TempDir dir: Path) {
+        val session = session(dir)
+        listOf(
+            "道路 0 5 20 5",
+            "区画 1 1 6 3 8", "区画 2 5 6 7 8", "区画 3 9 6 11 8", "区画 4 13 6 15 8",
+            "用途 1 住宅", "用途 2 商業", "用途 3 工業", "用途 4 住宅",
+            "建設 1 1 住宅 1000", "建設 2 2 商業 1000", "建設 3 3 工業 1000",
+            "時刻 130000",
+            "保存 middle",
+        ).forEach { assertDone(session, it) }
+        val rest = listOf("時刻 250000", "増設 4 4 住宅 1000", "時刻 400000", "撤去 2", "時刻 700000")
+
+        val straightMessages = rest.map { session.run(it) }
+        assertDone(session, "保存 straight")
+        val straight = session.statistics()
+
+        assertDone(session, "読込 middle")
+        assertEquals(straightMessages, rest.map { session.run(it) })
+        assertDone(session, "保存 reloaded")
+
+        assertEquals(savedText(dir, "straight"), savedText(dir, "reloaded"))
+        assertEquals(straight, session.statistics())
+    }
+
+    // 操作が拒否されていないことを確かめて実行する
+    private fun assertDone(session: CitySession, line: String) {
+        val message = session.run(line)
+        assertFalse(message.startsWith("できません"), "$line -> $message")
+    }
+
+    // 保存枠のファイルの中身
+    private fun savedText(dir: Path, slot: String): String =
+        dir.toFile().walk().single { it.isFile && it.nameWithoutExtension == slot }.readText(Charsets.UTF_8)
 
     // 無い保存枠の読込は拒否し、今の都市をそのまま残す
     @Test
