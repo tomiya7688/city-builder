@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""入力のたびに会話の大きさを測り、上限を超えたら引き継ぎを促す（UserPromptSubmit）。
+"""入力のたびにキャッシュ読み取りの累計を測り、肥大化したら引き継ぎを促す（UserPromptSubmit）。
 
-大きさは、記録の最後の本体の応答の input + cache_read + cache_creation。測れない時は何も出さない。
+累計は、記録にある本体の応答の cache_read_input_tokens の合計（同じ応答は一度だけ数える）。
+会話の大きさそのものでは判定しない。測れない時は何も出さない。
 """
 import json
 import sys
 
-LIMIT = 120_000
+LIMIT = 20_000_000
 
 
-def context_tokens(path):
-    size = 0
+def cache_read_tokens(path):
+    per_response = {}
     with open(path, encoding="utf-8") as file:
-        for line in file:
+        for number, line in enumerate(file):
             try:
                 record = json.loads(line)
             except ValueError:
@@ -20,18 +21,17 @@ def context_tokens(path):
             message = record.get("message")
             usage = message.get("usage") if isinstance(message, dict) else None
             if usage and not record.get("isSidechain"):
-                size = sum(usage.get(key) or 0 for key in
-                           ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
-    return size
+                per_response[message.get("id") or number] = usage.get("cache_read_input_tokens") or 0
+    return sum(per_response.values())
 
 
 def main():
     try:
-        size = context_tokens(json.load(sys.stdin)["transcript_path"])
+        total = cache_read_tokens(json.load(sys.stdin)["transcript_path"])
     except (OSError, ValueError, KeyError):
         return
-    if size > LIMIT:
-        print(f"会話が約{size // 1000}kトークンです（上限{LIMIT // 1000}k）。区切りの良い所で "
+    if total > LIMIT:
+        print(f"キャッシュ読み取りの累計が約{total // 1_000_000}Mトークンです（上限{LIMIT // 1_000_000}M）。区切りの良い所で "
               ".claude/cloud-rules/HANDOFF.md の手順に従い、新しいセッションへ引き継いでください。")
 
 
