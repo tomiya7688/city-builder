@@ -2,6 +2,7 @@ package com.tomiya.citybuilder.process
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 // 新しい住民は、住宅の空きと雇用の空きの少ない方までしか受け入れられないことを確認する
@@ -157,5 +158,33 @@ final class PopulationGrowthTest {
         assertEquals(setOf(CitizenId(2L)), households.membersOf(HouseholdId(2L)))
         assertEquals(setOf(CitizenId(2L)), lifecycle.buildingOf(BuildingId(1L))?.residents)
         assertNull(lifecycle.residenceOf(CitizenId(1L)))
+    }
+
+    // 住民のいる住宅は撤去できず、全員を退去させると勤務も外れて撤去できることを確認する
+    @Test
+    fun dismissAllFreesTheHouseForDemolition() {
+        val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        layout.placePlot(PlotId(2L), PlotRect(CellPos(7, 6), 2, 2))
+        val zoning = ZoningMap()
+        zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
+        zoning.setZone(PlotId(2L), ZoneUse.OFFICE)
+        val queue = EventQueue()
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 10L, 2)
+        lifecycle.start(BuildingId(2L), PlotId(2L), ZoneUse.OFFICE, 0L, 10L, 0)
+        while (true) {
+            val event = queue.popNext() ?: break
+            lifecycle.handleEvent(event)
+        }
+        val employment = EmploymentRegistry(lifecycle, jobsPerBuilding = 2)
+        val growth = PopulationGrowth(lifecycle, employment)
+        growth.admit(listOf(CitizenId(1L), CitizenId(2L)), DemandReport(lifecycle, jobsPerBuilding = 2))
+        assertThrows(IllegalArgumentException::class.java) { lifecycle.beginDemolition(BuildingId(1L)) }
+        assertEquals(2, growth.dismissAll(BuildingId(1L)))
+        assertNull(employment.workplaceOf(CitizenId(1L)))
+        assertThrows(IllegalArgumentException::class.java) { growth.dismissAll(BuildingId(1L)) }
+        lifecycle.beginDemolition(BuildingId(1L))
     }
 }

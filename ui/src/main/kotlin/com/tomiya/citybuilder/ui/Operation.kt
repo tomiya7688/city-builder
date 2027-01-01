@@ -323,3 +323,11 @@ final data class RemoveRoadOperation(val from: CellPos, val to: CellPos) : Opera
 }
 */
 final data class RemovePlotOperation(val id: PlotId) : Operation
+
+/*
+{
+  "責務": { "EvictOperation": "住宅の住民全員を退去させる操作" },
+  "フィールド": { "id": "建物ID" }
+}
+*/
+final data class EvictOperation(val id: BuildingId) : Operation

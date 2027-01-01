@@ -1,5 +1,6 @@
 package com.tomiya.citybuilder.ui
 
+import com.tomiya.citybuilder.process.PopulationGrowth
 import com.tomiya.citybuilder.process.CommandResult
 import com.tomiya.citybuilder.process.CityWorld
 import com.tomiya.citybuilder.process.GoodCategory
@@ -55,6 +56,7 @@ final class OperationRunner(
             "増設を始めました（建物 ${operation.id.raw}）",
             world.commands.expandBuilding(operation.id, operation.plot, operation.use, operation.durationMs, operation.capacity),
         )
+        is EvictOperation -> evict(operation)
         is DemolishOperation -> report("撤去を始めました（建物 ${operation.id.raw}）", world.commands.demolishBuilding(operation.id))
         is AdvanceOperation -> advance(operation.targetMs)
         is AdvanceStepsOperation -> advanceSteps(operation.steps)
@@ -184,6 +186,20 @@ final class OperationRunner(
 
     /*
     {
+      "責務": { "evict": "住宅の住民を全員退去させ、人数を返す" },
+      "戻り値": { "message": "退去した人数の文字、または拒否の理由" }
+    }
+    */
+    private fun evict(operation: EvictOperation): String = try {
+        val growth = PopulationGrowth(world.parts.lifecycle, world.employment, world.parts.households)
+        val count = growth.dismissAll(operation.id)
+        "${count}人が退去しました（建物 ${operation.id.raw}）"
+    } catch (rejected: IllegalArgumentException) {
+        "できません: ${rejected.message}"
+    }
+
+    /*
+    {
       "責務": { "removePlot": "区画を撤去し、その資源残量も消す" },
       "戻り値": { "message": "結果の文字" }
     }
@@ -271,7 +287,7 @@ final class OperationRunner(
 
         // 操作の書き方（ヘルプ）
         const val HELP = "道路 <x1> <y1> <x2> <y2> / 区画 <番号> <x1> <y1> <x2> <y2> / 用途 <区画> <住宅|商業|工業|オフィス|学校> / " +
-            "建設 <建物> <区画> <用途> <期間ms> <容量> / 増設 <建物> <区画> <用途> <期間ms> [容量] / 撤去 <建物> / 道路撤去 <x1> <y1> <x2> <y2> / 区画撤去 <区画> / 経済 / 時刻 <ミリ秒> または 時刻 <歩数>歩 / 状態 / " +
+            "建設 <建物> <区画> <用途> <期間ms> <容量> / 増設 <建物> <区画> <用途> <期間ms> [容量] / 退去 <建物> / 撤去 <建物> / 道路撤去 <x1> <y1> <x2> <y2> / 区画撤去 <区画> / 経済 / 時刻 <ミリ秒> または 時刻 <歩数>歩 / 状態 / " +
             "視点 回転 <度> / 視点 傾き <度> / 視点 ズーム <倍率> / 視点 戻す / 保存 <名前> / 読込 <名前> / " +
             "インフラ / 公共 / 環境 / 天候 / 災害 / 資源 / 貿易 / 地区 / 交通"
 

@@ -58,6 +58,22 @@ final class PopulationGrowth(
 
     /*
     {
+      "責務": { "dismissAll": "建物の住民全員を退去させる（勤務と世帯の登録も外す）" },
+      "引数": { "id": "住宅の建物ID" },
+      "戻り値": { "count": "退去した人数" },
+      "エラー": { "IllegalArgumentException": "建物がない、住民がいない" }
+    }
+    */
+    fun dismissAll(id: BuildingId): Int {
+        val building = lifecycle.buildingOf(id) ?: throw IllegalArgumentException("建物がありません: ${id.raw}")
+        require(building.residents.isNotEmpty()) { "住民がいません" }
+        val leaving = building.residents.sortedBy { it.raw }
+        leaving.forEach { dismiss(id, it) }
+        return leaving.size
+    }
+
+    /*
+    {
       "責務": { "dismiss": "住民を住宅から退去させ、勤務を辞めさせ、世帯の登録からも外す" },
       "処理": [
         "住宅から退去させる（失敗すれば何も変えない）",

@@ -74,6 +74,7 @@ object OperationParser {
             "建設" -> build(args, defaultHousingCapacity)
             "増設" -> expand(args, defaultHousingCapacity)
             "撤去" -> demolish(args)
+            "退去" -> evict(args)
             "道路撤去" -> removeRoad(args)
             "区画撤去" -> removePlot(args)
             "経済" -> exact(args, EconomyOperation, "経済")
@@ -242,6 +243,19 @@ object OperationParser {
         if (args.size != 1) return badUsage("区画撤去 <区画番号>", args)
         val id = positive(args[0]) ?: return ParseRejected("区画番号は 1 以上の整数です: ${args[0]}")
         return ParsedOperation(RemovePlotOperation(PlotId(id.toLong())))
+    }
+
+    /*
+    {
+      "責務": { "evict": "退去の引数（建物番号）を読む" },
+      "引数": { "args": "引数の語" },
+      "戻り値": { "ParseResult": "退去の操作、または理由" }
+    }
+    */
+    private fun evict(args: List<String>): ParseResult {
+        if (args.size != 1) return badUsage("退去 <建物番号>", args)
+        val id = positive(args[0]) ?: return ParseRejected("建物番号は 1 以上の整数です: ${args[0]}")
+        return ParsedOperation(EvictOperation(BuildingId(id.toLong())))
     }
 
     /*
@@ -615,7 +629,7 @@ object OperationParser {
     private const val MAX_PLOT_SIDE = 64L
 
     private val SEPARATOR = Regex("[\\s　]+")
-    private const val HELP_HINT = "操作: 道路 区画 用途 建設 増設 撤去 道路撤去 区画撤去 経済 時刻 状態 保存 読込 ヘルプ（ヘルプ で書き方）"
+    private const val HELP_HINT = "操作: 道路 区画 用途 建設 増設 退去 撤去 道路撤去 区画撤去 経済 時刻 状態 保存 読込 ヘルプ（ヘルプ で書き方）"
     private val USES = mapOf(
         "住宅" to ZoneUse.RESIDENTIAL,
         "商業" to ZoneUse.COMMERCIAL,

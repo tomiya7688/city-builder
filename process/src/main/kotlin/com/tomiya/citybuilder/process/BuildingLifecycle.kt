@@ -172,7 +172,7 @@ final class BuildingLifecycle(
         require(building.state == BuildingState.OPERATING || building.state == BuildingState.VACANT || building.state == BuildingState.ABANDONED) {
             "稼働中・空室・放棄の建物だけ撤去できます"
         }
-        require(building.residents.isEmpty()) { "住民がいる建物は先に退去させてください" }
+        require(building.residents.isEmpty()) { "住民がいる建物は先に退去させてください（退去 <建物番号>）" }
         buildings[id] = building.copy(state = BuildingState.DEMOLISHING)
     }
 
