@@ -22,7 +22,7 @@ final class DemolitionCommandTextTest {
     fun successfulDemolitionReportsTheBuilding() {
         val recorder = Recorder(CommandResult.success())
         val text = DemolitionCommandText(recorder::demolish)
-        assertEquals("撤去を始めました（建物 12）", text.run("  撤去   12 "))
+        assertEquals("撤去しました（建物 12）", text.run("  撤去   12 "))
         assertEquals(listOf(BuildingId(12L)), recorder.calls)
     }
 
@@ -40,9 +40,9 @@ final class DemolitionCommandTextTest {
     fun numberBoundariesAreRespected() {
         val recorder = Recorder(CommandResult.success())
         val text = DemolitionCommandText(recorder::demolish)
-        assertEquals("撤去を始めました（建物 1）", text.run("撤去 1"))
-        assertEquals("撤去を始めました（建物 7）", text.run("撤去 007"))
-        assertEquals("撤去を始めました（建物 9223372036854775807）", text.run("撤去 9223372036854775807"))
+        assertEquals("撤去しました（建物 1）", text.run("撤去 1"))
+        assertEquals("撤去しました（建物 7）", text.run("撤去 007"))
+        assertEquals("撤去しました（建物 9223372036854775807）", text.run("撤去 9223372036854775807"))
         assertEquals("建物番号が大きすぎます: 9223372036854775808", text.run("撤去 9223372036854775808"))
         assertEquals(
             listOf(BuildingId(1L), BuildingId(7L), BuildingId(Long.MAX_VALUE)),

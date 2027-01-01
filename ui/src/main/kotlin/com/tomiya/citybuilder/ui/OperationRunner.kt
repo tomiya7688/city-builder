@@ -57,7 +57,7 @@ final class OperationRunner(
             world.commands.expandBuilding(operation.id, operation.plot, operation.use, operation.durationMs, operation.capacity),
         )
         is EvictOperation -> evict(operation)
-        is DemolishOperation -> report("撤去を始めました（建物 ${operation.id.raw}）", world.commands.demolishBuilding(operation.id))
+        is DemolishOperation -> report("撤去しました（建物 ${operation.id.raw}）", world.commands.demolishBuilding(operation.id))
         is AdvanceOperation -> advance(operation.targetMs)
         is AdvanceStepsOperation -> advanceSteps(operation.steps)
         EconomyOperation -> economy()

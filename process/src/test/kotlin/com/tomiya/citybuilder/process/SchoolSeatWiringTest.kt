@@ -3,6 +3,7 @@ package com.tomiya.citybuilder.process
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -112,7 +113,7 @@ final class SchoolSeatWiringTest {
         assertEquals(5, fixture.enrollUntilFull(5))
         val result = fixture.commands.demolishBuilding(BuildingId(1L))
         assertTrue(result.ok)
-        assertEquals(BuildingState.DEMOLISHING, fixture.parts.lifecycle.buildingOf(BuildingId(1L))?.state)
+        assertNull(fixture.parts.lifecycle.buildingOf(BuildingId(1L)))
         // 枠は10に縮む。在学は五人なので、あと五人しか入らない
         assertEquals(5, fixture.enrollUntilFull(100, start = 6))
     }

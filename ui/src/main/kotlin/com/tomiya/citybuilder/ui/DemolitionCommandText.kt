@@ -42,7 +42,7 @@ final class DemolitionCommandText(
         if (raw < 1L) return "建物番号は 1 以上です: $raw"
         val id = BuildingId(raw)
         val result = demolish(id)
-        return if (result.ok) "撤去を始めました（建物 $raw）" else "撤去できません: ${result.reason}"
+        return if (result.ok) "撤去しました（建物 $raw）" else "撤去できません: ${result.reason}"
     }
 
     private companion object {

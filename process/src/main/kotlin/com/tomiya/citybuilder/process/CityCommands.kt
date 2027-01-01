@@ -204,7 +204,9 @@ final class CityCommands(
                 "在学が残る枠を超えるため、学校は撤去できません（在学 ${ledger.enrolledCount()}、撤去後の枠 $seatsAfter）"
             }
         }
-        parts.lifecycle.beginDemolition(id)
+        // 撤去の時間は仕様に無いので、その場で完了させて敷地を空ける（撤去中のまま残った建物もここで完了する）
+        if (target.state != BuildingState.DEMOLISHING) parts.lifecycle.beginDemolition(id)
+        parts.lifecycle.finishDemolition(id)
         ledger?.updateSeats(SchoolSeats(parts.lifecycle).count())
     }
 
