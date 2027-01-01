@@ -74,4 +74,24 @@ final class CityCommandsTest {
         assertEquals(null, parts.lifecycle.buildingOf(BuildingId(1L)))
         assertEquals(100L, treasury.balance())
     }
+
+    // 完成の時刻が扱える範囲を超える建設と、同じ建設の再送は拒否され、建物も資金も二重に変わらないことを確認する
+    @Test
+    fun rejectsOverflowingDurationAndResentConstructionWithoutCharging() {
+        val parts = world()
+        val treasury = Treasury(1_000L)
+        val commands = CityCommands(parts, treasury, 300L)
+        commands.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        commands.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        commands.zonePlot(PlotId(1L), ZoneUse.RESIDENTIAL)
+        parts.clock.advanceTo(1_000L)
+        val overflow = commands.startBuilding(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, Long.MAX_VALUE, 2)
+        assertFalse(overflow.ok)
+        assertEquals(null, parts.lifecycle.buildingOf(BuildingId(1L)))
+        assertEquals(1_000L, treasury.balance())
+        assertTrue(parts.queue.exportState().events.isEmpty())
+        assertTrue(commands.startBuilding(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 100L, 2).ok)
+        assertFalse(commands.startBuilding(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 100L, 2).ok)
+        assertEquals(700L, treasury.balance())
+    }
 }
