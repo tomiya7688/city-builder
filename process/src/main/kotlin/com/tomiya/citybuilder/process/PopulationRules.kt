@@ -13,8 +13,13 @@ package com.tomiya.citybuilder.process
 final data class PopulationRules(
     val jobsPerBuilding: Int = CityBalanceReader.DEFAULT_JOBS_PER_BUILDING,
     val arrivalsPerPeriod: Int = 0,
+    val arrivalsPerThousandPeriods: Int = arrivalsPerPeriod * 1_000,
 ) {
     init {
+        // 端数を含む指定も、一期間の上限の範囲にする
+        require(arrivalsPerThousandPeriods in 0..ResidentArrivals.MAX_PER_PERIOD * 1_000) {
+            "1000期間に来る人数は 0 から ${ResidentArrivals.MAX_PER_PERIOD * 1_000} までです: $arrivalsPerThousandPeriods"
+        }
         // 雇用は一棟あたり 1 人以上
         require(jobsPerBuilding >= 1) { "一棟あたりの雇用は 1 以上である必要があります: $jobsPerBuilding" }
         // 来る人数は 0 から上限まで

@@ -273,7 +273,7 @@ final class CityWorld(
                 fiscalPeriodMs,
                 economy,
                 education,
-                ResidentArrivals(PopulationGrowth(parts.lifecycle, employment, parts.households), parts.lifecycle, population.jobsPerBuilding, population.arrivalsPerPeriod),
+                ResidentArrivals(PopulationGrowth(parts.lifecycle, employment, parts.households), parts.lifecycle, population.jobsPerBuilding, population.arrivalsPerThousandPeriods),
             )
             val commands = CityCommands(parts, parts.treasury, buildCost, education, expansionPerPeriod, fiscalPeriodMs)
             return CityWorld(

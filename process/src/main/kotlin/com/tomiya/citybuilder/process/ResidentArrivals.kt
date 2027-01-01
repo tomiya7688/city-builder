@@ -24,7 +24,7 @@ final class ResidentArrivals(
     private val growth: PopulationGrowth,
     private val lifecycle: BuildingLifecycle,
     private val jobsPerBuilding: Int,
-    private val perPeriod: Int,
+    private val perThousandPeriods: Int,
 ) {
     /*
     {
@@ -36,9 +36,24 @@ final class ResidentArrivals(
     }
     */
     fun admitForPeriod(period: Long): Int {
-        if (perPeriod == 0) return 0
-        val arrivals = (0 until perPeriod).map { CitizenId(ARRIVAL_BASE + period * MAX_PER_PERIOD + it) }
+        val count = arrivalsIn(period)
+        if (count == 0) return 0
+        val arrivals = (0 until count).map { CitizenId(ARRIVAL_BASE + period * MAX_PER_PERIOD + it) }
         return growth.admit(arrivals, DemandReport(lifecycle, jobsPerBuilding))
+    }
+
+    /*
+    {
+      "責務": { "arrivalsIn": "その期に来る人数を返す。1人未満の端数は次の期へ繰り越す" },
+      "処理": ["期の終わりまでの累計から、期の始まりまでの累計を引く（期の番号だけで決まり、保存は要らない）"],
+      "引数": { "period": "期の番号（0 から）" },
+      "戻り値": { "count": "来る人数" }
+    }
+    */
+    private fun arrivalsIn(period: Long): Int {
+        // 累計の式は 1000 期で一巡するので、余りで計算して桁あふれを避ける
+        val phase = period % 1_000L
+        return ((phase + 1L) * perThousandPeriods / 1_000L - phase * perThousandPeriods / 1_000L).toInt()
     }
 
     companion object {

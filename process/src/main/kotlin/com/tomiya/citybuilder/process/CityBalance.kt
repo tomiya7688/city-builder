@@ -39,6 +39,7 @@ final data class CityBalance(
     val jobsPerBuilding: Int = CityBalanceReader.DEFAULT_JOBS_PER_BUILDING,
     // 一期間に来る住民の数（仮の値。0 なら受け入れない）
     val arrivalsPerPeriod: Int = CityBalanceReader.DEFAULT_ARRIVALS_PER_PERIOD,
+    val arrivalsPerThousandPeriods: Int = arrivalsPerPeriod * 1_000,
     // 住宅一棟あたりの住民の定員（設定値。1 以上。既定は CityBalanceReader の値）
     val housingCapacity: Int = CityBalanceReader.DEFAULT_HOUSING_CAPACITY,
     // 一期間に増設できる建物の数の上限（1 以上。設定 city.expansion.perPeriod。既定は CityBalanceReader の値）
@@ -83,7 +84,7 @@ final data class CityBalance(
         buildCost = buildCost,
         notificationCapacity = notificationCapacity,
         startingFunds = startingFunds,
-        population = PopulationRules(jobsPerBuilding = jobsPerBuilding, arrivalsPerPeriod = arrivalsPerPeriod),
+        population = PopulationRules(jobsPerBuilding = jobsPerBuilding, arrivalsPerPeriod = arrivalsPerPeriod, arrivalsPerThousandPeriods = arrivalsPerThousandPeriods),
         housingCapacity = housingCapacity,
         expansionPerPeriod = expansionPerPeriod,
     )
@@ -110,7 +111,7 @@ final data class CityBalance(
         upkeepPerBuilding = upkeepPerBuilding,
         buildCost = buildCost,
         notificationCapacity = notificationCapacity,
-        population = PopulationRules(jobsPerBuilding = jobsPerBuilding, arrivalsPerPeriod = arrivalsPerPeriod),
+        population = PopulationRules(jobsPerBuilding = jobsPerBuilding, arrivalsPerPeriod = arrivalsPerPeriod, arrivalsPerThousandPeriods = arrivalsPerThousandPeriods),
         housingCapacity = housingCapacity,
         expansionPerPeriod = expansionPerPeriod,
     )

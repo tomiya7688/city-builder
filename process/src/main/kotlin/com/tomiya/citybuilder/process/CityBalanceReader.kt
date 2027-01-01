@@ -41,6 +41,9 @@ object CityBalanceReader {
             startingFunds = city["city.treasury.start"]?.let { long(city, "city.treasury.start") } ?: DEFAULT_STARTING_FUNDS,
             jobsPerBuilding = city["city.jobs.perBuilding"]?.let { int(city, "city.jobs.perBuilding") } ?: DEFAULT_JOBS_PER_BUILDING,
             arrivalsPerPeriod = city["city.population.arrivalsPerPeriod"]?.let { int(city, "city.population.arrivalsPerPeriod") } ?: DEFAULT_ARRIVALS_PER_PERIOD,
+            // 端数の指定があれば、整数の指定より優先する
+            arrivalsPerThousandPeriods = city["city.population.arrivalsPerThousandPeriods"]?.let { int(city, "city.population.arrivalsPerThousandPeriods") }
+                ?: ((city["city.population.arrivalsPerPeriod"]?.let { int(city, "city.population.arrivalsPerPeriod") } ?: DEFAULT_ARRIVALS_PER_PERIOD) * 1_000),
             housingCapacity = city["city.housing.capacity"]?.let { int(city, "city.housing.capacity") } ?: DEFAULT_HOUSING_CAPACITY,
             expansionPerPeriod = city["city.expansion.perPeriod"]?.let { int(city, "city.expansion.perPeriod") } ?: DEFAULT_EXPANSION_PER_PERIOD,
         )
@@ -101,7 +104,7 @@ object CityBalanceReader {
     )
 
     // 省略できる都市のキー。省略時は DEFAULT_STARTING_FUNDS を使い、既存の設定ファイルも起動できるようにする
-    private val OPTIONAL = setOf("city.treasury.start", "city.jobs.perBuilding", "city.population.arrivalsPerPeriod", "city.upkeep.perBuilding", "city.housing.capacity", "city.expansion.perPeriod")
+    private val OPTIONAL = setOf("city.treasury.start", "city.jobs.perBuilding", "city.population.arrivalsPerPeriod", "city.population.arrivalsPerThousandPeriods", "city.upkeep.perBuilding", "city.housing.capacity", "city.expansion.perPeriod")
 
     // 開始資金の既定値（仮の値。住宅を二棟建てられる額）
     const val DEFAULT_STARTING_FUNDS = 1500L

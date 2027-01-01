@@ -1,5 +1,6 @@
 package com.tomiya.citybuilder.process
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -115,5 +116,28 @@ final class ResidentArrivalsWiringTest {
             return
         }
         throw AssertionError("IllegalArgumentException が投げられませんでした")
+    }
+
+    // 期待値 0.2 人/期なら 5期目に 1 人が来て、端数は捨てずに繰り越すことを確認する
+    @Test
+    fun fractionalArrivalsCarryOver() {
+        val layout = CityLayout(TerrainGrid(20, 20, emptySet()))
+        layout.placeRoad(CellPos(0, 5), CellPos(10, 5))
+        layout.placePlot(PlotId(1L), PlotRect(CellPos(3, 6), 2, 2))
+        layout.placePlot(PlotId(2L), PlotRect(CellPos(7, 6), 2, 2))
+        val zoning = ZoningMap()
+        zoning.setZone(PlotId(1L), ZoneUse.RESIDENTIAL)
+        zoning.setZone(PlotId(2L), ZoneUse.OFFICE)
+        val queue = EventQueue()
+        val lifecycle = BuildingLifecycle(queue, layout, zoning, SimulationClock(), 1_000L)
+        lifecycle.start(BuildingId(1L), PlotId(1L), ZoneUse.RESIDENTIAL, 0L, 10L, 10)
+        lifecycle.start(BuildingId(2L), PlotId(2L), ZoneUse.OFFICE, 0L, 10L, 0)
+        while (true) {
+            val event = queue.popNext() ?: break
+            lifecycle.handleEvent(event)
+        }
+        val employment = EmploymentRegistry(lifecycle, jobsPerBuilding = 10)
+        val arrivals = ResidentArrivals(PopulationGrowth(lifecycle, employment), lifecycle, 10, 200)
+        assertEquals(listOf(0, 0, 0, 0, 1, 0, 0, 0, 0, 1), (0L until 10L).map { arrivals.admitForPeriod(it) })
     }
 }

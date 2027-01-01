@@ -16,6 +16,8 @@ city.treasury.start=1500
 city.jobs.perBuilding=12
 # 一期間に来る住民の数（仮の値）。住宅と雇用に空きがある時だけ入居する。省略時は 2。
 city.population.arrivalsPerPeriod=2
+# 1人未満の割合で来させる時は、下の行を使う（1000期あたりの人数。200 なら 5期に1人）。指定すると上の行より優先する
+# city.population.arrivalsPerThousandPeriods=200
 # 稼働中の建物一棟あたりの維持費（財政の周期ごと）。収入と釣り合う範囲に置く
 city.upkeep.perBuilding=5
 # 住宅一棟あたりの住民の定員（人）。省略時は 4。設定として読む（建設の操作で指定する定員とは、まだ結び付けていない）。
