@@ -1,5 +1,6 @@
 package com.tomiya.citybuilder.ui
 
+import com.tomiya.citybuilder.process.DemandReport
 import com.tomiya.citybuilder.process.PopulationGrowth
 import com.tomiya.citybuilder.process.CommandResult
 import com.tomiya.citybuilder.process.CityWorld
@@ -288,12 +289,26 @@ final class OperationRunner(
         // 40 桁で折り返されないように、用途の数は二行に分ける
         val half = ZoneUse.entries.size / 2 + 1
         return listOf(
-            "時刻: ${world.parts.clock.tick} ms",
+            // 文字の画面は結果を5行までしか出さないため、時刻と残高は一行にする
+            "時刻: ${world.parts.clock.tick} ms / 残高: ${world.parts.treasury.balance()}",
             "操業中の建物:",
             "  " + ZoneUse.entries.take(half).joinToString(" / ") { "${USE_LABELS.getValue(it)} ${world.parts.lifecycle.countOperating(it)}" },
             "  " + ZoneUse.entries.drop(half).joinToString(" / ") { "${USE_LABELS.getValue(it)} ${world.parts.lifecycle.countOperating(it)}" },
-            "残高: ${world.parts.treasury.balance()}",
+            vacancyLine(),
         ).joinToString("\n")
+    }
+
+    /*
+    {
+      "責務": { "vacancyLine": "住民が来る条件（住宅と雇用の空き）を一行にする" },
+      "戻り値": { "line": "空きの数。どちらかが無ければ、住民が来ないことを添える" }
+    }
+    */
+    private fun vacancyLine(): String {
+        val housing = DemandReport(world.parts.lifecycle, 0).housingVacancy()
+        val jobs = world.employment.vacantJobs()
+        val note = if (housing == 0 || jobs == 0) "（住民は来ない）" else ""
+        return "空き: 住宅 $housing / 雇用 $jobs$note"
     }
 
     private companion object {
